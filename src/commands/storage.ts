@@ -62,8 +62,8 @@ export async function inventoryStorage(
     throw new Error("Unknown storage family; choose " + allowed.join(", "));
   const selected = (family: string) => !families.length || families.includes(family);
   const limit = options.maxEntries ?? "20000";
-  if (!/^\d+$/u.test(limit) || Number(limit) < 1 || Number(limit) > 100000)
-    throw new Error("--max-entries must be between 1 and 100000");
+  if (!/^\d+$/u.test(limit) || Number(limit) < 1 || Number(limit) > 1_000_000)
+    throw new Error("--max-entries must be between 1 and 1000000");
   const budget = { remaining: Number(limit) };
   const platform = deps.platform ?? process.platform;
   const catalog = localStorageLocations(home, platform, deps.systemRoot);
