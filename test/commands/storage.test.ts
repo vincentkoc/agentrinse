@@ -12,6 +12,19 @@ async function fixture() {
   return realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-storage-")));
 }
 
+it("keeps the default storage budget and allows larger bounded scans", async () => {
+  const home = await fixture();
+  const options = { home, rule: ["npm.content"] };
+  const deps = { platform: "linux" as const, readMounts: async () => local };
+  expect((await inventoryStorage(options, deps)).data.entryBudget).toBe(20_000);
+  expect(
+    (await inventoryStorage({ ...options, maxEntries: "1000000" }, deps)).data.entryBudget,
+  ).toBe(1_000_000);
+  await expect(inventoryStorage({ ...options, maxEntries: "1000001" }, deps)).rejects.toThrow(
+    "--max-entries must be between 1 and 1000000",
+  );
+});
+
 it("accounts only direct regular files and leaves protected state opaque", async () => {
   const home = await fixture(),
     graphs = join(home, ".cache/codebase-memory-mcp"),
