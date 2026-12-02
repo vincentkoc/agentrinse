@@ -1,6 +1,18 @@
-import { lstat, link, mkdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  link,
+  mkdir,
+  readFile,
+  readlink,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executeGitInventory,
@@ -8,20 +20,31 @@ import {
   type GitInventoryOptions,
 } from "../../src/commands/git-inventory.js";
 import * as pinned from "../../src/core/pinned-file.js";
+import * as projectFile from "../../src/core/project-file.js";
+import * as gitCommand from "../../src/adapters/git/inventory-command.js";
 import { observePackHeader } from "../../src/rules/git/temporary-pack-header.js";
 import * as loose from "../../src/rules/git/inventory-loose.js";
+import { executeWorktreeGrades } from "../../src/commands/worktree-grades.js";
 import { parseStorageMounts } from "../../src/core/storage-mounts.js";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { runFixtureGit } from "../helpers/git.js";
 
 const mounts = async () => parseStorageMounts("linux", "1 0 1:0 / / rw - ext4 /dev/fixture rw");
-async function setup() {
+async function setup({ disableAutoMaintenance = false } = {}) {
   const home = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-git-inventory-")));
   const parent = join(home, "repos"),
     repo = join(parent, ".github");
   await mkdir(parent);
   await runFixtureGit(["init", "-b", "main", repo]);
-  await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "fixture"]);
+  await runFixtureGit([
+    "-C",
+    repo,
+    ...(disableAutoMaintenance ? ["-c", "maintenance.auto=false"] : []),
+    "commit",
+    "--allow-empty",
+    "-m",
+    "fixture",
+  ]);
   const options: GitInventoryOptions = { home, repo: [], repoRoot: [parent], worktreeRoot: [] };
   return { home, parent, repo, options };
 }
@@ -30,6 +53,23 @@ const input = (value: unknown) =>
     yield Buffer.from(JSON.stringify(value));
   })();
 const lock = "gwt-finish.v2:11223344-1234-1234-1234-123456789abc";
+async function snapshotTree(root: string) {
+  const entries: string[] = [];
+  async function visit(path: string) {
+    const stats = await lstat(path, { bigint: true });
+    const relative = path === root ? "." : path.slice(root.length + 1);
+    entries.push(
+      `${relative}\0${stats.dev}:${stats.ino}:${stats.mode}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`,
+    );
+    if (stats.isDirectory()) {
+      for (const name of (await readdir(path)).sort()) await visit(join(path, name));
+    } else if (stats.isFile())
+      entries.push(`data\0${relative}\0${(await readFile(path)).toString("base64")}`);
+    else if (stats.isSymbolicLink()) entries.push(`link\0${relative}\0${await readlink(path)}`);
+  }
+  await visit(root);
+  return entries;
+}
 describe("git-inventory", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -383,6 +423,488 @@ describe("git-inventory", () => {
       scope: "project-local",
     });
     expect(registrations?.reasons["absent-backlink"]).toBe(1);
+  });
+  it("reports protected admin HEAD without reading its checkout and leaves sibling inventory stable", async () => {
+    const { repo, home, options } = await setup(),
+      profiles = join(home, ".openclaw", "agents", "fixture-agent"),
+      detached = join(profiles, "detached"),
+      symbolic = join(profiles, "symbolic"),
+      sibling = join(home, "ordinary-sibling"),
+      detachedAdmin = join(repo, ".git", "worktrees", basename(detached)),
+      symbolicAdmin = join(repo, ".git", "worktrees", basename(symbolic)),
+      marker = join(detached, ".git"),
+      sentinel = join(home, "unreadable-marker-sentinel");
+    await mkdir(profiles, { recursive: true });
+    await writeFile(join(profiles, "profile-config.json"), "FAKE_PROFILE_CONFIG_SENTINEL");
+    await writeFile(join(profiles, "profile-state.json"), "FAKE_PROFILE_STATE_SENTINEL");
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", detached, "HEAD"]);
+    await runFixtureGit([
+      "-C",
+      repo,
+      "worktree",
+      "add",
+      "-b",
+      "topic/inspection",
+      symbolic,
+      "HEAD",
+    ]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", sibling, "HEAD"]);
+    const unresolvedAdmin = join(repo, ".git", "worktrees", "unresolved-admin");
+    await mkdir(unresolvedAdmin);
+    await writeFile(join(unresolvedAdmin, "gitdir"), "not-a-gitdir\n");
+
+    const fixtureHead = (await runFixtureGit(["-C", repo, "rev-parse", "HEAD"])).stdout.trim();
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile"),
+      projectReads = vi.spyOn(projectFile, "readProjectFile"),
+      gitCalls = vi.spyOn(gitCommand, "inventoryGit"),
+      beforeTree = await snapshotTree(home);
+    const inventory = async (redact = false) =>
+      JSON.parse(await executeGitInventory({ ...options, json: true, redact }, { mounts })).data;
+    const rowAt = (data: any, path: string) =>
+      data.repositories
+        .flatMap((r: any) => r.worktrees?.entries ?? [])
+        .find((r: any) => r.path === path);
+    const first = await inventory();
+    const firstReadPaths = projectReads.mock.calls.map(([path]) => path);
+    expect(firstReadPaths).toContain(join(detachedAdmin, "HEAD"));
+    expect(firstReadPaths).toContain(join(symbolicAdmin, "HEAD"));
+    expect(await snapshotTree(home)).toEqual(beforeTree);
+    const detachedRow = rowAt(first, detached),
+      symbolicRow = rowAt(first, symbolic),
+      siblingRow = rowAt(first, sibling);
+    expect(detachedRow).toMatchObject({
+      presence: "withheld",
+      source: "admin-backlink",
+      nativeListed: null,
+      prunable: null,
+      locked: null,
+      nativeReview: "retain",
+      adminInspection: {
+        source: "admin-slot",
+        authority: "observation-only",
+        identity: "unverified",
+        status: "observed",
+        detached: true,
+      },
+    });
+    expect(detachedRow.adminInspection.head).toMatch(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
+    expect(detachedRow.adminInspection.head).toBe(fixtureHead);
+    expect(symbolicRow.adminInspection).toEqual({
+      source: "admin-slot",
+      authority: "observation-only",
+      identity: "unverified",
+      status: "observed",
+      detached: false,
+      branch: "refs/heads/topic/inspection",
+    });
+    expect(siblingRow).toMatchObject({
+      presence: "reciprocal",
+      source: "admin-backlink",
+      nativeListed: null,
+    });
+    expect(siblingRow).not.toHaveProperty("adminInspection");
+    expect(first.summary).toMatchObject({
+      linkedRegistrations: 3,
+      nativeListedRegistrations: 0,
+      adminBacklinkOnly: 3,
+      reciprocal: 1,
+      unresolved: 2,
+      unmatchedGwtPaths: 0,
+      finishedHeadAndRelease: null,
+      enrolledUnpinnedMatchingLock: null,
+      nativeCloseoutReview: null,
+    });
+    const protectedAdminPaths = [detachedAdmin, symbolicAdmin];
+    const protectedReads = projectReads.mock.calls
+      .map(([path]) => path)
+      .filter((path) => protectedAdminPaths.some((admin) => path.startsWith(admin + "/")));
+    expect(protectedReads.length).toBeGreaterThan(0);
+    expect(
+      protectedReads.every((path) => ["HEAD", "gitdir", "commondir"].includes(basename(path))),
+    ).toBe(true);
+    expect(protectedReads.some((path) => path.endsWith("/HEAD"))).toBe(true);
+    expect(protectedReads.some((path) => path.endsWith("/gitdir"))).toBe(true);
+    expect(protectedReads.some((path) => path.endsWith("/commondir"))).toBe(true);
+    expect(JSON.stringify(first)).not.toContain("FAKE_PROFILE_CONFIG_SENTINEL");
+    expect(JSON.stringify(first)).not.toContain("FAKE_PROFILE_STATE_SENTINEL");
+    expect(
+      first.repositories
+        .flatMap((r: any) => r.worktrees?.entries ?? [])
+        .some((r: any) => r.path.endsWith("not-a-gitdir")),
+    ).toBe(false);
+
+    await writeFile(sentinel, "UNREADABLE_MARKER_SENTINEL_71b2");
+    await rm(marker);
+    await symlink(sentinel, marker);
+    const symlinked = await inventory();
+    expect(rowAt(symlinked, detached).adminInspection).toEqual(detachedRow.adminInspection);
+    expect(rowAt(symlinked, symbolic).adminInspection).toEqual(symbolicRow.adminInspection);
+    expect(rowAt(symlinked, sibling)).toEqual(siblingRow);
+    expect(JSON.stringify(symlinked)).not.toContain("UNREADABLE_MARKER_SENTINEL_71b2");
+
+    await rm(detached, { recursive: true });
+    const missing = await inventory();
+    expect(rowAt(missing, detached).adminInspection).toEqual(detachedRow.adminInspection);
+    expect(rowAt(missing, sibling)).toEqual(siblingRow);
+    const redactedOutput = await executeGitInventory(
+      { ...options, json: true, redact: true },
+      { mounts },
+    );
+    expect(redactedOutput).not.toContain(detached);
+    expect(redactedOutput).not.toContain(symbolic);
+    expect(redactedOutput).not.toContain(detachedRow.adminInspection.head);
+    expect(redactedOutput).not.toContain(symbolicRow.adminInspection.branch);
+    const redacted = JSON.parse(redactedOutput).data;
+    expect(
+      redacted.repositories
+        .flatMap((r: any) => r.worktrees?.entries ?? [])
+        .find((r: any) => r.adminInspection?.detached === true)?.adminInspection,
+    ).toMatchObject({
+      source: "admin-slot",
+      authority: "observation-only",
+      identity: "unverified",
+      status: "observed",
+      detached: true,
+    });
+    expect(
+      opened.mock.calls.filter(
+        ([path]) => path.startsWith(detached) || path === marker || path === sentinel,
+      ),
+    ).toHaveLength(0);
+    expect(
+      opened.mock.calls.filter(([path]) => path.startsWith(symbolic) || path.startsWith(profiles)),
+    ).toHaveLength(0);
+    expect(projectReads.mock.calls.some(([path]) => path.startsWith(profiles))).toBe(false);
+    expect(gitCalls.mock.calls.some(([path]) => path === detached || path === symbolic)).toBe(
+      false,
+    );
+    expect(
+      gitCalls.mock.calls.some(([, args]) => args.includes("worktree") && args.includes("list")),
+    ).toBe(false);
+    expect(
+      gitCalls.mock.calls.some(
+        ([, args]) =>
+          args.includes("--git-dir") &&
+          [detachedAdmin, symbolicAdmin].includes(args[args.indexOf("--git-dir") + 1] ?? ""),
+      ),
+    ).toBe(false);
+    expect(symlinked.summary).toMatchObject({
+      linkedRegistrations: first.summary.linkedRegistrations,
+      adminBacklinkOnly: first.summary.adminBacklinkOnly,
+      finishedHeadAndRelease: first.summary.finishedHeadAndRelease,
+      enrolledUnpinnedMatchingLock: first.summary.enrolledUnpinnedMatchingLock,
+      nativeCloseoutReview: first.summary.nativeCloseoutReview,
+    });
+    const gradeConfig = join(home, "grade-config.json");
+    const adapters = Object.fromEntries(
+      [
+        "codex",
+        "claude",
+        "cursor",
+        "copilot",
+        "zed",
+        "opencode",
+        "openclaw",
+        "grok",
+        "runtime",
+        "git",
+        "docker",
+      ].map((id) => [id, { enabled: false, root: join(home, "disabled", id) }]),
+    );
+    await writeFile(
+      gradeConfig,
+      JSON.stringify({ schemaVersion: 1, adapters, artifacts: { projects: [] }, pins: [] }),
+    );
+    let rosterReads = 0;
+    const statusCommands: string[][] = [];
+    const grade = JSON.parse(
+      await executeWorktreeGrades(
+        {
+          home,
+          repo: [repo],
+          worktree: [symbolic],
+          config: gradeConfig,
+          json: true,
+          redact: false,
+        },
+        (path, args, ...rest) => {
+          if (args.includes("worktree") && args.includes("list")) rosterReads++;
+          if (args.includes("status")) statusCommands.push(args);
+          return gitCommand.inventoryGit(path, args, ...rest);
+        },
+      ),
+    );
+    expect(rosterReads).toBeGreaterThan(0);
+    expect(grade.data.registered).toBeGreaterThan(0);
+    expect(statusCommands).toEqual([]);
+    expect(grade.status).toBe("degraded");
+    expect(grade.data).toMatchObject({
+      selected: 1,
+      graded: 0,
+      unknown: 1,
+      rows: [{ state: "unknown", reasons: ["checkout-identity-unverified"] }],
+    });
+  });
+  it.skipIf(process.platform !== "darwin")(
+    "keeps protected registrations rowless when a volume alias cannot be resolved",
+    async () => {
+      // Detached Git maintenance can prune this deliberately unbound admin slot.
+      const { repo, home, options } = await setup({ disableAutoMaintenance: true });
+      const admin = join(repo, ".git", "worktrees", "unresolved-volume");
+      await mkdir(admin, { recursive: true });
+      await writeFile(join(admin, "gitdir"), "/Volumes/agentrinse-unmounted-fixture/.git\n");
+      await writeFile(join(admin, "commondir"), "../..\n");
+      await writeFile(join(admin, "HEAD"), "a".repeat(40) + "\n");
+      const before = await snapshotTree(home);
+      const result = await inventoryGitOwners(options, { mounts });
+      expect(result.data.repositories[0]?.worktrees?.entries).toEqual([]);
+      expect(result.data.repositories[0]?.worktrees?.reasons).toMatchObject({
+        "withheld-checkout": 1,
+      });
+      expect(await snapshotTree(home)).toEqual(before);
+    },
+  );
+  it("rejects malformed, linked, drifting and cross-mount admin HEAD evidence", async () => {
+    const { repo, home, options } = await setup(),
+      profiles = join(home, ".openclaw", "agents", "fixture-agent"),
+      profile = join(profiles, "symbolic"),
+      admin = join(repo, ".git", "worktrees", basename(profile)),
+      headFile = join(admin, "HEAD"),
+      sentinel = join(home, "head-sentinel");
+    await mkdir(profiles, { recursive: true });
+    await runFixtureGit(["-C", repo, "worktree", "add", "-b", "topic/valid", profile, "HEAD"]);
+    const inspect = async (mountProvider = mounts) => {
+      const data = JSON.parse(
+        await executeGitInventory(
+          { ...options, json: true, redact: false },
+          { mounts: mountProvider },
+        ),
+      ).data;
+      return {
+        data,
+        row: data.repositories
+          .flatMap((r: any) => r.worktrees?.entries ?? [])
+          .find((r: any) => r.path === profile),
+      };
+    };
+    for (const malformed of [
+      "ref: refs/heads/../sentinel\n",
+      "ref: refs/heads/.hidden\n",
+      "ref: refs/heads/topic.lock\n",
+      "ref: refs/heads/a//b\n",
+      "ref: refs/heads/a@{x}\n",
+      "ref: refs/heads/has space\n",
+      "ref: refs/heads/a\\b\n",
+      "ref: refs/heads/" + "a".repeat(1025) + "\n",
+      "A".repeat(40) + "\n",
+    ]) {
+      await writeFile(headFile, malformed);
+      expect((await inspect()).row.adminInspection).toMatchObject({
+        status: "unknown",
+        reason: "head-malformed",
+      });
+    }
+    await writeFile(sentinel, "UNREADABLE_HEAD_SENTINEL_86c1");
+    const traversalSentinel = join(repo, "a".repeat(40));
+    await writeFile(traversalSentinel, "HEX_TRAVERSAL_SENTINEL_NEVER_READ");
+    await writeFile(headFile, "ref: refs/heads/../../../../" + "a".repeat(40) + "\n");
+    const traversalReads = vi.spyOn(projectFile, "readProjectFile");
+    const traversal = await inspect();
+    expect(traversal.row.adminInspection).toMatchObject({
+      status: "unknown",
+      reason: "head-malformed",
+    });
+    expect(traversalReads.mock.calls.some(([path]) => path === traversalSentinel)).toBe(false);
+    expect(JSON.stringify(traversal.data)).not.toContain("HEX_TRAVERSAL_SENTINEL_NEVER_READ");
+    traversalReads.mockRestore();
+    await rm(headFile);
+    await symlink(sentinel, headFile);
+    const linked = await inspect();
+    expect(linked.row.adminInspection).toMatchObject({
+      status: "unknown",
+      reason: "head-unavailable",
+    });
+    expect(JSON.stringify(linked.data)).not.toContain("UNREADABLE_HEAD_SENTINEL_86c1");
+    await rm(headFile);
+    await link(sentinel, headFile);
+    expect((await inspect()).row.adminInspection).toMatchObject({
+      status: "unknown",
+      reason: "head-unavailable",
+    });
+
+    await rm(headFile);
+    await writeFile(headFile, "ref: refs/heads/topic/valid\n");
+    const originalRead = projectFile.readProjectFile;
+    let armed = false,
+      changed = false;
+    vi.spyOn(projectFile, "readProjectFile").mockImplementation(async (path, device, limit) => {
+      const value = await originalRead(path, device, limit);
+      if (path === headFile && value && !armed) armed = true;
+      if (path === join(admin, "commondir") && value && armed && !changed) {
+        armed = false;
+        changed = true;
+        await writeFile(headFile, "ref: refs/heads/topic/replaced\n");
+      }
+      return value;
+    });
+    expect((await inspect()).row.adminInspection).toMatchObject({
+      status: "unknown",
+      reason: "admin-changed",
+    });
+    expect(changed).toBe(true);
+
+    const root = "1 0 1:0 / / rw - ext4 /dev/fixture rw",
+      foreignHeadMount = `2 0 2:0 / ${headFile} rw - ext4 /dev/head rw`,
+      mountsWithHeadBoundary = async () =>
+        parseStorageMounts("linux", `${root}\n${foreignHeadMount}`);
+    vi.restoreAllMocks();
+    expect((await inspect(mountsWithHeadBoundary)).row.adminInspection).toMatchObject({
+      status: "unknown",
+      reason: "head-unavailable",
+    });
+  });
+  it("clears admin inspection on duplicate and cross-owner command conflicts", async () => {
+    const { repo, home, parent, options } = await setup(),
+      profile = join(home, ".openclaw", "agents", "fixture-agent", "shared"),
+      secondRepo = join(parent, ".second");
+    await mkdir(join(home, ".openclaw", "agents", "fixture-agent"), { recursive: true });
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", profile, "HEAD"]);
+    await runFixtureGit(["init", "-b", "main", secondRepo]);
+    await runFixtureGit(["-C", secondRepo, "commit", "--allow-empty", "-m", "fixture"]);
+    const sameOwnerDuplicate = join(repo, ".git", "worktrees", "same-owner-duplicate");
+    await mkdir(sameOwnerDuplicate, { recursive: true });
+    await writeFile(join(sameOwnerDuplicate, "gitdir"), join(profile, ".git") + "\n");
+    await writeFile(join(sameOwnerDuplicate, "commondir"), "../..\n");
+    await writeFile(join(sameOwnerDuplicate, "HEAD"), "a".repeat(40) + "\n");
+    const duplicate = join(secondRepo, ".git", "worktrees", "shared-admin");
+    await mkdir(duplicate, { recursive: true });
+    await writeFile(join(duplicate, "gitdir"), join(profile, ".git") + "\n");
+    await writeFile(join(duplicate, "commondir"), "../..\n");
+    await writeFile(join(duplicate, "HEAD"), "a".repeat(40) + "\n");
+    const sameOwnerDuplicateHead = join(sameOwnerDuplicate, "HEAD");
+    const projectReads = vi.spyOn(projectFile, "readProjectFile");
+    const output = await executeGitInventory({ ...options, json: true, redact: false }, { mounts });
+    const sameOwnerDuplicateHeadReads = projectReads.mock.calls
+      .map(([path]) => path)
+      .filter((path) => path === sameOwnerDuplicateHead);
+    expect(sameOwnerDuplicateHeadReads).toEqual([]);
+    const data = JSON.parse(output).data,
+      rows = data.repositories
+        .flatMap((r: any) => r.worktrees?.entries ?? [])
+        .filter((r: any) => r.path === profile);
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r: any) => r.adminInspection)).toEqual([
+      {
+        source: "admin-slot",
+        authority: "observation-only",
+        identity: "unverified",
+        status: "unknown",
+        reason: "conflicting-registration",
+      },
+      {
+        source: "admin-slot",
+        authority: "observation-only",
+        identity: "unverified",
+        status: "unknown",
+        reason: "conflicting-registration",
+      },
+      {
+        source: "admin-slot",
+        authority: "observation-only",
+        identity: "unverified",
+        status: "unknown",
+        reason: "conflicting-registration",
+      },
+    ]);
+    expect(data.summary.conflictingRegistrations).toBe(3);
+    expect(
+      rows.every(
+        (r: any) => r.presence === "withheld" && r.nativeReview === "retain" && r.prunable === null,
+      ),
+    ).toBe(true);
+  });
+  it("keeps protected lifecycle joins non-authoritative without a GitWorktreeRecord", async () => {
+    const { repo, home, options } = await setup(),
+      profile = join(home, ".openclaw", "agents", "fixture-agent", "lifecycle"),
+      admin = join(repo, ".git", "worktrees", basename(profile));
+    await mkdir(join(home, ".openclaw", "agents", "fixture-agent"), { recursive: true });
+    await runFixtureGit(["-C", repo, "worktree", "add", "-b", "topic/lifecycle", profile, "HEAD"]);
+    const head = (await runFixtureGit(["-C", repo, "rev-parse", "HEAD"])).stdout.trim(),
+      gwtRow = {
+        worktree: profile,
+        state: "finished",
+        checkout: "retained",
+        retirement_state: "enrolled",
+        generation: 2,
+        finish_head: head,
+        cancellation_head: null,
+        branch: "refs/heads/topic/lifecycle",
+        lock_reason: lock,
+        pin_count: 0,
+        has_intent: false,
+        has_result: false,
+        owner_count: 1,
+        completed_count: 1,
+        released_count: 1,
+        cancelled_count: 0,
+        owner_signoff: "released",
+        identity: {
+          root: home,
+          repo: "example/project",
+          checkout: { path: profile, dev: "1", ino: "2" },
+          admin: { path: admin, dev: "1", ino: "3" },
+          common: { path: join(repo, ".git"), dev: "1", ino: "4" },
+          owner: { path: repo, dev: "1", ino: "5" },
+        },
+      },
+      unmatchedPath = join(home, "unmatched-lifecycle-checkout"),
+      projection = {
+        schema: "gwt-finish-inventory.v1",
+        source: "gwt finish-status --all --read-only --inventory-json",
+        records: [
+          gwtRow,
+          {
+            ...gwtRow,
+            worktree: unmatchedPath,
+            identity: {
+              ...gwtRow.identity,
+              checkout: { ...gwtRow.identity.checkout, path: unmatchedPath },
+            },
+          },
+        ],
+      };
+    const output = await executeGitInventory(
+      { ...options, gwtStatusStdin: true, json: true, redact: false },
+      { mounts, input: input(projection) },
+    );
+    const data = JSON.parse(output).data,
+      row = data.repositories
+        .flatMap((r: any) => r.worktrees?.entries ?? [])
+        .find((r: any) => r.path === profile);
+    expect(row).toMatchObject({
+      presence: "withheld",
+      source: "admin-backlink",
+      nativeListed: null,
+      prunable: null,
+      locked: null,
+      nativeReview: "retain",
+      lifecycle: "finished",
+      ownerSignoff: "released",
+      finishedEvidence: { signedHead: false, enrolledLock: false },
+      adminInspection: {
+        authority: "observation-only",
+        identity: "unverified",
+        status: "observed",
+      },
+    });
+    expect(data.summary).toMatchObject({
+      linkedRegistrations: 1,
+      unresolved: 1,
+      unmatchedGwtPaths: 1,
+      finishedHeadAndRelease: 0,
+      enrolledUnpinnedMatchingLock: 0,
+      nativeCloseoutReview: 0,
+    });
   });
   it("qualifies only exact enrolled identities and preserves an independent sibling when native listing is withheld", async () => {
     const { repo, home, options } = await setup(),

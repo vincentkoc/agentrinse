@@ -266,6 +266,14 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       r.presence = "withheld";
       r.nativeReview = "retain";
       r.finishedEvidence = null;
+      if (r.adminInspection)
+        r.adminInspection = {
+          source: "admin-slot",
+          authority: "observation-only",
+          identity: "unverified",
+          status: "unknown",
+          reason: "conflicting-registration",
+        };
       conflictingRegistrations++;
     }
   const headerCounts = packHeaderCounts();

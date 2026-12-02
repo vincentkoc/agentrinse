@@ -265,6 +265,10 @@ The shared direct-file budget defaults to 1,000,000 entries. Use `--max-entries`
 
 All registrations of selected owners are inspected regardless of location. `--worktree-root "$CONTAINER"` labels an additional managed scope. To discover unregistered directories, use `agentrinse worktrees --root "$CONTAINER"`. Where the allocator supports it, pipe `gwt finish-status --all --read-only --inventory-json` into `git-inventory --gwt-status-stdin` with the same owner options. A legacy status array supplies signoff only. Native closeout review requires matching live bindings and recorded enrollment. Holders, protected history, merge status and recovery remain the allocator's responsibility.
 
+For a protected profile checkout that resolves from an admin backlink, JSON may include `adminInspection` with a bounded observation of the admin slot's `HEAD`. It is explicitly unverified and observation-only, not checkout identity or Git-derived lifecycle evidence. The census does not open the protected checkout or run Git for that slot; it does not change grade, eligibility, or cleanup decisions.
+
+The definitions of `adminBacklinkOnly`, `unresolved`, and `unmatchedGwtPaths` are unchanged, but their values can change now that protected admin-backlink rows are withheld and included in counts. A supplied stdin lifecycle record may join a matching registration for display; a path that does not join remains unmatched. Any displayed lifecycle or owner-signoff fields are allocator statements, not identity proof or action authority. These rows remain retained and cannot qualify for native closeout or cleanup.
+
 Agent clients can load the operator instructions shipped at [skills/agentrinse/SKILL.md](skills/agentrinse/SKILL.md).
 
 ## commands

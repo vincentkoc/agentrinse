@@ -34,6 +34,50 @@ type Slot = {
   checkout: Observed;
   marker: Observed | undefined;
 };
+type ProtectedSlot = {
+  admin: string;
+  stats: BigIntStats;
+  target: string;
+  common: string;
+  path: string;
+};
+type SlotRead = {
+  slot?: Slot;
+  protectedSlot?: ProtectedSlot;
+  local?: boolean;
+  reason?: string;
+  inert?: boolean;
+};
+type AdminInspectionReason =
+  | "head-unavailable"
+  | "head-malformed"
+  | "admin-changed"
+  | "duplicate-admin"
+  | "conflicting-registration";
+export type AdminInspection =
+  | {
+      source: "admin-slot";
+      authority: "observation-only";
+      identity: "unverified";
+      status: "observed";
+      detached: true;
+      head: string;
+    }
+  | {
+      source: "admin-slot";
+      authority: "observation-only";
+      identity: "unverified";
+      status: "observed";
+      detached: false;
+      branch: `refs/heads/${string}`;
+    }
+  | {
+      source: "admin-slot";
+      authority: "observation-only";
+      identity: "unverified";
+      status: "unknown";
+      reason: AdminInspectionReason;
+    };
 export type Registration = {
   path: string;
   scope: string;
@@ -46,6 +90,7 @@ export type Registration = {
   ownerSignoff: ReturnType<typeof lifecycleEvidence>["ownerSignoff"];
   nativeReview: ReturnType<typeof nativeReview>;
   finishedEvidence: ReturnType<typeof finishedEvidence>;
+  adminInspection?: AdminInspection;
   missingAdmin?: {
     coverage: string;
     excluded: number;
@@ -88,7 +133,12 @@ function githubOrigin(value: string) {
     .exec(value.trim())?.[1]
     ?.toLowerCase();
 }
-async function readSlot(admin: string, stats: BigIntStats, owner: Owner, mounts: StorageMount[]) {
+async function readSlot(
+  admin: string,
+  stats: BigIntStats,
+  owner: Owner,
+  mounts: StorageMount[],
+): Promise<SlotRead> {
   const backlink = join(admin, "gitdir");
   const target = await pointer(backlink, stats.dev, mounts);
   if (!target || basename(target) !== ".git") {
@@ -103,8 +153,13 @@ async function readSlot(admin: string, stats: BigIntStats, owner: Owner, mounts:
     return { reason: "common-binding", inert: false };
   const literal = dirname(target),
     physical = await inventoryPath(literal, mounts);
-  if (!physical || protectedCheckout(physical))
-    return { reason: "withheld-checkout", inert: false };
+  if (!physical) return { reason: "withheld-checkout", inert: false };
+  if (protectedCheckout(physical))
+    return {
+      protectedSlot: { admin, stats, target, common, path: physical },
+      reason: "withheld-checkout",
+      local: false,
+    };
   const checkout = await observeStoragePath(physical, mounts);
   const marker = checkout.stats?.isDirectory()
     ? await observeStoragePath(join(physical, ".git"), mounts)
@@ -115,6 +170,90 @@ async function readSlot(admin: string, stats: BigIntStats, owner: Owner, mounts:
       (marker.status === "missing" || marker.stats?.isFile() === true) &&
       coveringMount(physical, mounts) === coveringMount(join(physical, ".git"), mounts));
   return { slot: { admin, stats, literal, path: physical, checkout, marker }, local };
+}
+function safeHeadsBranch(value: string): value is `refs/heads/${string}` {
+  if (!value.startsWith("refs/heads/")) return false;
+  const name = value.slice("refs/heads/".length);
+  if (
+    !name ||
+    name.length > 1024 ||
+    name.includes("..") ||
+    name.includes("//") ||
+    name.includes("@{")
+  )
+    return false;
+  const forbidden = new Set([" ", "~", "^", ":", "?", "*", "[", "\\"]);
+  for (const part of name.split("/")) {
+    if (!part || part.startsWith(".") || part.endsWith(".") || part.endsWith(".lock")) return false;
+    for (const char of part) {
+      const code = char.codePointAt(0)!;
+      if (code <= 0x20 || code === 0x7f || forbidden.has(char)) return false;
+    }
+  }
+  return true;
+}
+function unknownAdminInspection(reason: AdminInspectionReason): AdminInspection {
+  return {
+    source: "admin-slot",
+    authority: "observation-only",
+    identity: "unverified",
+    status: "unknown",
+    reason,
+  };
+}
+async function protectedAdminPointerBindingMatches(
+  owner: Owner,
+  slot: ProtectedSlot,
+  mounts: StorageMount[],
+): Promise<boolean> {
+  const target = await pointer(join(slot.admin, "gitdir"), slot.stats.dev, mounts);
+  const common = await pointer(join(slot.admin, "commondir"), slot.stats.dev, mounts);
+  if (
+    target !== slot.target ||
+    basename(target ?? "") !== ".git" ||
+    common !== slot.common ||
+    !common ||
+    (await inventoryPath(common, mounts)) !== owner.common
+  )
+    return false;
+  return true;
+}
+async function protectedAdminInspection(
+  owner: Owner,
+  slot: ProtectedSlot,
+  mounts: StorageMount[],
+): Promise<AdminInspection> {
+  const headPath = join(slot.admin, "HEAD"),
+    first = await textFile(headPath, slot.stats.dev, mounts);
+  if (!(await protectedAdminPointerBindingMatches(owner, slot, mounts)))
+    return unknownAdminInspection("admin-changed");
+  const second = await textFile(headPath, slot.stats.dev, mounts),
+    final = await observeStoragePath(slot.admin, mounts);
+  if (first !== second || !final.stats || !sameObservation(slot.stats, final.stats))
+    return unknownAdminInspection("admin-changed");
+  if (first === undefined) return unknownAdminInspection("head-unavailable");
+  if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(first))
+    return {
+      source: "admin-slot",
+      authority: "observation-only",
+      identity: "unverified",
+      status: "observed",
+      detached: true,
+      head: first,
+    };
+  if (first.startsWith("ref: ")) {
+    const branch = first.slice(5);
+    if (safeHeadsBranch(branch))
+      return {
+        source: "admin-slot",
+        authority: "observation-only",
+        identity: "unverified",
+        status: "observed",
+        detached: false,
+        branch,
+      };
+  }
+  return unknownAdminInspection("head-malformed");
 }
 async function lockFor(slot: Slot, mounts: StorageMount[]) {
   const path = join(slot.admin, "locked"),
@@ -248,7 +387,8 @@ export async function inventoryRegistrations(
     return { coverage: "mount-boundary", entries, reasons: { mountBoundary: 1 } };
   const scan = await directStorageEntries(base, mounts, slotsBudget);
   if (scan.coverage === "missing") return { coverage: "complete", entries, reasons };
-  const slots: Slot[] = [];
+  const slots: Slot[] = [],
+    protectedSlots: ProtectedSlot[] = [];
   let nativeSafe = scan.coverage === "direct-complete" && scan.excluded === 0;
   for (const entry of scan.entries) {
     if (!entry.stats.isDirectory()) {
@@ -256,7 +396,11 @@ export async function inventoryRegistrations(
       continue;
     }
     const result = await readSlot(entry.path, entry.stats, owner, mounts);
-    if (result.slot) {
+    if (result.protectedSlot) {
+      protectedSlots.push(result.protectedSlot);
+      issue(result.reason!);
+      nativeSafe = false;
+    } else if (result.slot) {
       slots.push(result.slot);
       nativeSafe &&= !!result.local;
     } else {
@@ -292,6 +436,7 @@ export async function inventoryRegistrations(
   } else issue("native-list-withheld");
   const candidates: { slot: Slot; record: GitWorktreeRecord; item: Registration }[] = [];
   for (const s of slots) seenPaths.set(s.path, (seenPaths.get(s.path) ?? 0) + 1);
+  for (const s of protectedSlots) seenPaths.set(s.path, (seenPaths.get(s.path) ?? 0) + 1);
   for (const slot of slots) {
     const { path, admin, checkout } = slot,
       records = native.get(path);
@@ -357,6 +502,25 @@ export async function inventoryRegistrations(
     if (item.presence === "withheld" || item.presence === "present-unverified")
       issue("checkout-unverified");
     entries.push(item);
+  }
+  for (const slot of protectedSlots) {
+    const { path } = slot;
+    entries.push({
+      path,
+      scope: scope(path, owner.path, roots),
+      presence: "withheld",
+      source: "admin-backlink",
+      nativeListed: null,
+      prunable: null,
+      locked: null,
+      ...lifecycleEvidence(statuses, path),
+      finishedEvidence: finishedEvidence(statuses, path),
+      nativeReview: "retain",
+      adminInspection:
+        seenPaths.get(path) === 1
+          ? await protectedAdminInspection(owner, slot, mounts)
+          : unknownAdminInspection("duplicate-admin"),
+    });
   }
   for (const [path, records] of native) {
     if (seenPaths.has(path)) continue;
