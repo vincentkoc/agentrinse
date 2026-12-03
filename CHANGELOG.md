@@ -6,6 +6,14 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- `git-inventory` reports bounded, observation-only `adminInspection` for selected protected admin-backlink registrations; an observed admin-slot `HEAD` does not identify or authorize the protected checkout.
+
+### Changed
+
+- Protected admin-backlink rows now enter existing registration counts and may join matching stdin lifecycle rows for display. Counter definitions are unchanged, but values can change. Allocator lifecycle/signoff fields remain non-authoritative; these rows remain retained and ineligible for native closeout or cleanup.
+
 ## [1.3.0] - 2026-11-27
 
 ### Added
