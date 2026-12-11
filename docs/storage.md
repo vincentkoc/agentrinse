@@ -30,6 +30,14 @@ Repeat `--rule`, `--at` or `--project` for additional locations. Combine them wi
 
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
+To measure flat hash-named files in a project's experimental Vitest transform location:
+
+```sh
+agentrinse storage --project /work/project --rule project.unverified-transform --measure --max-entries 600000 --json --redact
+```
+
+This counts immediate regular files with 40 lower-case hexadecimal characters in their names once per inode. It leaves metadata, results, nested directories, and symlinks unmeasured. Check coverage and the entry budget before interpreting the totals. A name and byte count establish neither producer ownership nor physical reclaim. Ordinary `--project` observations and explicit `--at` paths remain root-metadata only.
+
 ## Mounted filesystems
 
 `agentrinse storage --family mounts --volume /absolute/path` identifies the covering filesystem using the kernel mount table. AFP, SMB, NFS and automount paths stay opaque. To collect counters from an **already mounted local filesystem**, specify its exact mountpoint.

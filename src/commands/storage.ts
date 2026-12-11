@@ -10,6 +10,10 @@ import { literal, selectStorageLocations } from "./storage-selection.js";
 import { inspectNativeVolume } from "../rules/storage/native-volume.js";
 import { storageFamily } from "../rules/storage/location.js";
 import { localStorageLocations } from "../rules/storage/catalog.js";
+import {
+  projectTransformFilename,
+  projectTransformRule,
+} from "../rules/storage/supplied-locations.js";
 import { formatStorageReport } from "./storage-output.js";
 import { collectPackStorage } from "../rules/git/pack-storage.js";
 import { collectCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
@@ -209,8 +213,13 @@ export async function inventoryStorage(
       areas.push(await observeArea(area, mounts, budget, measure, selectFile));
     }
   }
-  for (const { project, ...area } of projectAreas) {
+  for (const { project, ...retainedArea } of projectAreas) {
     if (!selected("retained")) continue;
+    const measureFiles =
+      options.measure &&
+      retainedArea.rule === projectTransformRule &&
+      rules.has(projectTransformRule);
+    const area = measureFiles ? { ...retainedArea, scope: "file-group" as const } : retainedArea;
     if (mounts && coveringMount(project, mounts) !== coveringMount(area.path, mounts)) {
       areas.push({
         ...area,
@@ -218,7 +227,15 @@ export async function inventoryStorage(
         filesystem: coveringMount(area.path, mounts)?.filesystem ?? null,
       });
     } else {
-      areas.push(await observeArea(area, mounts, budget));
+      areas.push(
+        await observeArea(
+          area,
+          mounts,
+          budget,
+          false,
+          measureFiles ? projectTransformFilename : undefined,
+        ),
+      );
     }
   }
   for (const area of supplied) {

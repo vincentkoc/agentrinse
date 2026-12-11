@@ -1,7 +1,7 @@
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 import { storageLocations } from "../rules/storage/catalog.js";
 import { ownerEvidence } from "../rules/storage/owner-evidence.js";
-import { suppliedLocations } from "../rules/storage/supplied-locations.js";
+import { projectTransformRule, suppliedLocations } from "../rules/storage/supplied-locations.js";
 
 export function storageRuleCatalog() {
   const locations = storageLocations.map((rule) => ({
@@ -38,7 +38,10 @@ export function executeStorageRulesCommand(json: boolean): string {
       ),
       ...data.suppliedLocations.map(
         (rule) =>
-          `${rule.id}  --at ${rule.id}=<absolute-path>  retained  ${rule.owner}  ${rule.reason}`,
+          `${rule.id}  --at ${rule.id}=<absolute-path>  retained  ${rule.owner}  ${rule.reason}` +
+          (rule.id === projectTransformRule
+            ? "  --project <absolute-path> --rule " + rule.id + " --measure counts flat hash files"
+            : ""),
       ),
       ...data.ownerEvidence.map(
         (rule) =>
