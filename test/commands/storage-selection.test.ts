@@ -63,6 +63,14 @@ it("binds protected roots by rule and keeps project directories opaque across a 
     ["project.vendor", "stat-only"],
   ]);
   expect(result.data.entriesInspected).toBe(0);
+  const selected = await inventoryStorage(
+    { home, project: [project], rule: ["project.unverified-transform"], measure: true },
+    deps,
+  );
+  expect(
+    selected.data.areas.find((area) => area.rule === "project.unverified-transform"),
+  ).toMatchObject({ coverage: "linked" });
+  expect(selected.data.entriesInspected).toBe(0);
   const combined = await inventoryStorage(
     { home, at: ["npm.rescue=" + saved], system: true },
     deps,
@@ -74,6 +82,49 @@ it("binds protected roots by rule and keeps project directories opaque across a 
   await expect(inventoryStorage({ home, at: ["npm.rescue=" + home] }, deps)).rejects.toThrow(
     "specific",
   );
+});
+
+it("measures flat transform-shaped files only with explicit project, rule and measurement", async () => {
+  const { home, deps } = await fixture();
+  const project = join(home, "project");
+  const cache = join(project, "node_modules/.experimental-vitest-cache");
+  const options = {
+    home,
+    project: [project],
+    rule: ["project.unverified-transform"],
+    measure: true,
+  };
+  const transform = (result: Awaited<ReturnType<typeof inventoryStorage>>) =>
+    result.data.areas.find((area) => area.rule === "project.unverified-transform");
+  expect(transform(await inventoryStorage(options, deps))).toMatchObject({ coverage: "missing" });
+
+  const nested = join(cache, "nested");
+  const file = join(cache, "a".repeat(40));
+  await mkdir(nested, { recursive: true });
+  await writeFile(file, "abc");
+  await link(file, join(cache, "b".repeat(40)));
+  await writeFile(join(cache, "_metadata.json"), "opaque");
+  await writeFile(join(nested, "c".repeat(40)), "unmeasured");
+  const result = await inventoryStorage(options, deps);
+  expect(transform(result)).toMatchObject({
+    scope: "file-group",
+    coverage: "direct-complete",
+    directExtent: "complete",
+    fileBytes: { files: 1, logicalBytes: "3" },
+  });
+  expect(result.data.entriesInspected).toBe(4);
+  expect(result.data.reclaimableBytes).toBeNull();
+  for (const selectors of [{ rule: [] }, { measure: false }]) {
+    const metadata = await inventoryStorage({ ...options, ...selectors }, deps);
+    expect(transform(metadata)).toMatchObject({ scope: "retained", coverage: "stat-only" });
+    expect(metadata.data.entriesInspected).toBe(0);
+  }
+  const bounded = await inventoryStorage({ ...options, maxEntries: "1" }, deps);
+  expect(transform(bounded)).toMatchObject({
+    coverage: "entry-limit",
+    directExtent: "lower-bound",
+  });
+  expect(bounded.status).toBe("degraded");
 });
 
 it("counts immediate Codex database metadata once per inode and leaves sessions and unrelated entries opaque", async () => {

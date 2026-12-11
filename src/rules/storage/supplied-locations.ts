@@ -1,4 +1,7 @@
-// The caller supplies the exact path. These rules inspect root metadata only.
+export const projectTransformRule = "project.unverified-transform";
+export const projectTransformFilename = (name: string) => /^[0-9a-f]{40}$/u.test(name);
+
+// Explicit --at paths inspect root metadata only.
 export const suppliedLocations = [
   {
     id: "project.maintainer-reports",
@@ -37,7 +40,7 @@ export const suppliedLocations = [
     reason: "Vendored source can contain unpublished edits or offline dependencies.",
   },
   {
-    id: "project.unverified-transform",
+    id: projectTransformRule,
     projectRelative: "node_modules/.experimental-vitest-cache",
     owner: "Project",
     reason:

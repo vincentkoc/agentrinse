@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- `storage --project <path> --rule project.unverified-transform --measure` reports bounded metadata totals for flat hash-named files in a project's Vitest filesystem transform location. It creates no cleanup actions.
+
 - `git-inventory` reports bounded, observation-only `adminInspection` for selected protected admin-backlink registrations; an observed admin-slot `HEAD` does not identify or authorize the protected checkout.
 
 ### Changed
