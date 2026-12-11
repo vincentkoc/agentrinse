@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.4.0]
+
 ### Added
 
 - `storage --project <path> --rule project.unverified-transform --measure` reports bounded metadata totals for flat hash-named files in a project's Vitest filesystem transform location. It creates no cleanup actions.
@@ -13,6 +15,8 @@ The project follows semantic versioning after its first supported release.
 - `git-inventory` reports bounded, observation-only `adminInspection` for selected protected admin-backlink registrations; an observed admin-slot `HEAD` does not identify or authorize the protected checkout.
 
 ### Changed
+
+- Storage inventories accept an explicit entry budget of up to 1,000,000. The default remains 20,000.
 
 - Protected admin-backlink rows now enter existing registration counts and may join matching stdin lifecycle rows for display. Counter definitions are unchanged, but values can change. Allocator lifecycle/signoff fields remain non-authoritative; these rows remain retained and ineligible for native closeout or cleanup.
 
