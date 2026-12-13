@@ -21,6 +21,7 @@ import {
   inventoryRegistrations,
   type ReviewRegistrations,
 } from "../rules/git/inventory-registrations.js";
+import { checkoutAgeSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
 import { gitLifecycleInput } from "../rules/git/inventory-lifecycle.js";
 
 export type GitInventoryOptions = {
@@ -64,7 +65,8 @@ function repoPath(value: string, home: string) {
   return p;
 }
 export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dependencies = {}) {
-  const startedAt = new Date().toISOString(),
+  const started = new Date(),
+    startedAt = started.toISOString(),
     home = literal(options.home);
   const max = options.maxEntries ?? "1000000";
   if (
@@ -92,7 +94,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
   const env = deps.environment ?? process.env;
   const roots = [
     ...new Set([
-      join(home, ".codex", "worktrees"),
+      ...managedWorktreeRoots(home),
       ...(env.CODEX_HOME ? [join(literal(env.CODEX_HOME), "worktrees")] : []),
       ...(env.DOTFILES_WORKTREES_ROOT ? [literal(env.DOTFILES_WORKTREES_ROOT)] : []),
       ...options.worktreeRoot.map(literal),
@@ -201,6 +203,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       adminLedger,
       statuses,
       reviews,
+      started,
     );
     const loose = options.looseObjects
       ? await inventoryLooseObjects(owner.common, mounts, budget)
@@ -264,6 +267,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
   for (const r of registrations)
     if (counts.get(r.path) !== 1) {
       r.presence = "withheld";
+      delete r.checkoutAge;
       r.nativeReview = "retain";
       r.finishedEvidence = null;
       if (r.adminInspection)
@@ -322,6 +326,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       partialOwners: repositories.filter(
         (r) => !["complete", "duplicate-store"].includes(r.coverage),
       ).length,
+      checkoutAge: checkoutAgeSummary(registrations),
       linkedRegistrations: registrations.length,
       nativeListedRegistrations: registrations.filter((r) => r.nativeListed === true).length,
       adminBacklinkOnly: registrations.filter((r) => r.source === "admin-backlink").length,
@@ -411,6 +416,13 @@ export async function executeGitInventory(
         : "Temporary pack headers were not inspected. Use --pack-headers to inspect them.",
     `Loose objects: ${s.looseObjects.requested ? `${s.looseObjects.regularNames} observed regular names, ${s.looseObjects.completeStores}/${s.commonStores} complete stores` : "not measured; use --loose-objects"}.`,
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
+    `Linked checkout creation age: ${s.checkoutAge.over48h} over 48 hours, ${s.checkoutAge.within48h} within 48 hours, ${s.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
+    ...view.repositories.flatMap(
+      (repo) =>
+        repo.worktrees?.entries
+          .filter((r) => r.checkoutAge === "over-48h")
+          .map((r) => `  over-48h  ${r.path}`) ?? [],
+    ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
     `GWT evidence: ${s.gwtEvidence}; native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
     ...Object.entries(b.byKind).map(
