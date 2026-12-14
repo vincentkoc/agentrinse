@@ -179,7 +179,10 @@ it("rejects protected or overbroad selectors and requires stable local mount cov
   const nested = join(a, "scripts");
   const mounted = async () =>
     parseStorageMounts("linux", table + "\n2 1 8:2 / " + nested + " rw - apfs /dev/other rw");
-  const withheld = await inventoryStorage({ ...options, measure: true }, { readMounts: mounted });
+  const withheld = await inventoryStorage(
+    { ...options, measure: true },
+    { platform: "linux", readMounts: mounted },
+  );
   expect(withheld.data.prAnchors?.measurement?.anchorsObserved).toBe(0);
   expect(JSON.stringify(withheld)).not.toContain(nested);
   for (const change of ["mount", "binding", "unknown"]) {
@@ -187,6 +190,7 @@ it("rejects protected or overbroad selectors and requires stable local mount cov
     const result = await inventoryStorage(
       { ...options, measure: true },
       {
+        platform: "linux",
         readMounts: async () => {
           if (!calls++) return deps.readMounts();
           if (change === "mount") return mounted();
@@ -201,6 +205,44 @@ it("rejects protected or overbroad selectors and requires stable local mount cov
     expect(result.data.prAnchors?.coverage).toBe(change === "unknown" ? "unavailable" : "changed");
     expect(result.data.prAnchors?.measurement).toBeUndefined();
   }
+});
+
+it("withholds Darwin anchor observations across aliased mount boundaries", async () => {
+  const { root, options } = await fixture();
+  const dir = await anchor(root, v3);
+  const nested = join(dir, "src", "child");
+  await mkdir(nested, { recursive: true });
+  await writeFile(join(nested, "payload"), "sample");
+  const local = "/dev/root on / (apfs)\n/dev/data on /System/Volumes/Data (apfs)";
+  const mounted = `${local}\nmap on /System/Volumes/Data${nested.toUpperCase()} (autofs)`;
+  const measure = { ...options, measure: true };
+  const initial = await inventoryStorage(measure, {
+    platform: "darwin",
+    readMounts: async () => parseStorageMounts("darwin", mounted),
+  });
+  expect(initial.data.entriesInspected).toBe(0);
+  expect(initial.data.prAnchors?.coverage).toBe("mount-boundary");
+  expect(initial.data.prAnchors?.measurement).toBeUndefined();
+
+  const count = await inventoryStorage(options, {
+    platform: "darwin",
+    readMounts: async () => parseStorageMounts("darwin", mounted),
+  });
+  expect(count.data.prAnchors).toMatchObject({ coverage: "direct-complete", layouts: { v3: 1 } });
+  const direct = await inventoryStorage(options, {
+    platform: "darwin",
+    readMounts: async () =>
+      parseStorageMounts("darwin", `${local}\nmap on /System/Volumes/Data${dir} (autofs)`),
+  });
+  expect(direct.data.prAnchors?.coverage).toBe("mount-boundary");
+
+  let probes = 0;
+  const changed = await inventoryStorage(measure, {
+    platform: "darwin",
+    readMounts: async () => parseStorageMounts("darwin", probes++ ? mounted : local),
+  });
+  expect(changed.data.prAnchors?.coverage).toBe("changed");
+  expect(changed.data.prAnchors?.measurement).toBeUndefined();
 });
 
 it("blocks retained roots, descendants and overlapping explicit areas before probing", async () => {

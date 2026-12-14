@@ -1,5 +1,5 @@
 import type { BigIntStats } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isPathInside } from "../../core/safety.js";
 import { coveringMount, sameStorageMount, type StorageMount } from "../../core/storage-mounts.js";
 import { protectedStorageName } from "../../core/storage-measurement.js";
@@ -56,6 +56,18 @@ function publicTempVolume(mounts: StorageMount[]) {
   return data?.access === "local" ? data : undefined;
 }
 
+function hasDarwinMountBoundary(root: string, mounts: StorageMount[], measure: boolean) {
+  const rootKey = darwinAnchorPathKey(root);
+  return mounts.some((mount) => {
+    const key = darwinAnchorPathKey(mount.path);
+    if (key === rootKey) return mount.path !== root || mount.access !== "local";
+    if (isPathInside(rootKey, key)) {
+      return measure || (dirname(key) === rootKey && !!layout(basename(key)));
+    }
+    return mount.access !== "local" && isPathInside(key, rootKey);
+  });
+}
+
 type AnchorReport = {
   coverage: Coverage | "parent-churn";
   excluded: number;
@@ -98,6 +110,9 @@ export async function collectPrAnchors(
     return unknown("unavailable");
   const volume = shared ? publicTempVolume(mounts) : undefined;
   if (shared && !volume) return unknown("mount-boundary");
+  const privateDarwin = platform === "darwin" && !shared;
+  if (privateDarwin && roots.some((root) => hasDarwinMountBoundary(root, mounts, measure)))
+    return unknown("mount-boundary");
   const prefix = shared ? await observeStoragePath("/private", mounts) : undefined;
   if (
     prefix &&
@@ -247,6 +262,8 @@ export async function collectPrAnchors(
   }
   const current = await refresh();
   if (!current) return unknown("unavailable");
+  if (privateDarwin && roots.some((root) => hasDarwinMountBoundary(root, current, measure)))
+    return unknown("changed");
   if (volume && prefix?.stats) {
     const last = publicTempVolume(current);
     if (!last || !sameStorageMount(volume, last)) return unknown("changed");

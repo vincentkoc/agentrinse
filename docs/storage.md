@@ -105,6 +105,8 @@ The report groups directory mtimes by the strict 48-hour cutoff and omits paths,
 
 For a large parent, start with counts only and `--max-entries 50000`. The default is 20,000. Under disk or memory pressure, keep the smaller limit. Reserve the 1,000,000 maximum for a separate measurement when resources permit. Even that cap can cover only part of the tree.
 
+On macOS, private-root scans compare mount paths across Data-volume and case aliases. A mount at a matching wrapper withholds the counts. With `--measure`, a nested mount under any selected private root withholds the scan results.
+
 With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
 
 ## Add a storage location
