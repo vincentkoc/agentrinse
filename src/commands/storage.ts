@@ -226,7 +226,7 @@ export async function inventoryStorage(
           platform,
         )
       : undefined;
-  const areas: AreaReport[] = [];
+  const catalogAreas: (AreaReport | (() => Promise<AreaReport>))[] = [];
   for (const { id, owner, path, scope, reason, measureTree, optIn, base, selectFile } of catalog) {
     const requested = rules.has(id) || (base === "system" && options.system);
     if (!requested && (explicitLocations || optIn)) continue;
@@ -238,16 +238,21 @@ export async function inventoryStorage(
       mounts &&
       coveringMount(home, mounts) !== coveringMount(path, mounts)
     ) {
-      areas.push({
+      catalogAreas.push({
         ...area,
         filesystem: coveringMount(path, mounts)?.filesystem ?? null,
         coverage: "mount-boundary",
         ...(measure ? { measurement: { extent: "unknown" } } : {}),
       });
     } else {
-      areas.push(await observeArea(area, mounts, budget, measure, selectFile));
+      const observe = () => observeArea(area, mounts, budget, measure, selectFile);
+      // Spend the shared budget on direct scans before optional tree measurements.
+      catalogAreas.push(measure ? observe : await observe());
     }
   }
+  const areas: AreaReport[] = [];
+  for (const observation of catalogAreas)
+    areas.push(typeof observation === "function" ? await observation() : observation);
   for (const { project, ...retainedArea } of projectAreas) {
     if (!selected("retained")) continue;
     const measureFiles =
