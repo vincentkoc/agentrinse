@@ -389,6 +389,8 @@ direct, caller-owned mode 0700 OpenClaw wrapper directories under the verified
 root-owned mode 01777 parent. Keep this observation separate from other storage
 paths. Never descend into these wrappers, disclose names or infer reclaim.
 
+Check mount boundaries for private wrapper inventories using macOS Data-volume and case aliases before probing paths and again before reporting results.
+
 ## Terminology
 
 ### Resource
