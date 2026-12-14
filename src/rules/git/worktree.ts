@@ -5,11 +5,27 @@ import type { ReachabilityIndex } from "../../core/reachability.js";
 import { registrationProtections } from "./registration.js";
 
 export function sessionProtection(root: RootEvidence): boolean {
-  return ["recent-session", "active-session", "unknown-provider-state"].includes(root.code);
+  return [
+    "recent-session",
+    "active-session",
+    "unknown-provider-state",
+    "registered-project",
+    "provider-managed-worktree",
+  ].includes(root.code);
 }
 
 export function confirmedRetention(root: RootEvidence): boolean {
-  return root.code === "recent-resource" || sessionProtection(root);
+  return (
+    [
+      "recent-resource",
+      "git-lock",
+      "worktree-registration-unsafe",
+      "detached-worktree",
+      "live-process-worktree",
+      "unpushed-commit",
+      "ignored-worktree-content",
+    ].includes(root.code) || sessionProtection(root)
+  );
 }
 
 export function worktreeProtectionRoots(
@@ -92,7 +108,10 @@ export function worktreeProtectionRoots(
       "The configured upstream does not prove this checkout is pushed.",
     );
   }
-  if (facts.directoryMtimeMs !== undefined && roots.some(confirmedRetention))
+  if (
+    facts.directoryMtimeMs !== undefined &&
+    (roots.some(confirmedRetention) || facts.remoteHistoryComplete === false)
+  )
     return roots.sort((a, b) => a.code.localeCompare(b.code));
   if (facts.processOwnership === "unknown") {
     protect(

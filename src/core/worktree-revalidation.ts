@@ -139,7 +139,7 @@ export async function revalidateWorktreeQuarantine(
             home,
             config,
             adapters: createAuditAdapters(config, platform, {
-              gitRepositories: [{ root: action.target.path }],
+              gitRepositories: [{ root: action.target.path, revalidatePath: action.target.path }],
             }),
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
           })

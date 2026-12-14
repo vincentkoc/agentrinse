@@ -363,7 +363,8 @@ async function worktreeDecisions(
   if (previewSignal) {
     await Readable.from(rows).forEach(
       async (row: (typeof rows)[number]) => {
-        if (!row.directoryChangedAt || previewSignal.aborted) return;
+        if (!row.directoryChangedAt || row.changes !== "not checked" || previewSignal.aborted)
+          return;
         row.changes = await previewWorktreeChanges(
           row.path,
           byPath.get(row.path)!.facts,

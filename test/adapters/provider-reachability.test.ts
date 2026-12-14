@@ -286,29 +286,61 @@ describe("provider reachability metadata", () => {
     expect(JSON.stringify(diagnostics)).not.toContain(context.home);
   });
 
-  it("keeps the global hold alongside exact thread paths when Codex workspace metadata is missing", async () => {
+  it("uses native project roots and keeps unpinned threads as hints when the desktop file is absent", async () => {
     const context = await fixtureContext();
     const root = join(context.home, ".codex");
+    const project = join(context.home, "project");
+    const task = join(context.home, "task");
     await mkdir(root);
-    const path = join(context.home, "task");
-    const reachability = new ReachabilityIndex();
-    const adapter = new ProviderAuditAdapter(PROVIDER_SPECS.codex, {
-      root,
-      measureBytes: false,
-      maxEntries: 100,
-      reachability,
-    });
-    const read = vi.spyOn(codex, "storedThreadDirectories").mockResolvedValue([path]);
+    const index = new ReachabilityIndex();
+    const read = vi
+      .spyOn(codex, "codexWorkspaces")
+      .mockResolvedValue({ projects: [project], threads: [task] });
     try {
-      await adapter.collect(context, await adapter.probe(context));
-      const codes = (target: string) =>
-        reachability.rootsFor(target, context.now.toISOString()).map((r) => r.code);
-      expect(reachability.hasThreadDirectory(path)).toBe(true);
-      expect(codes(path)).toEqual(["unknown-provider-state"]);
-      expect(codes(join(path, "other"))).toEqual(["unknown-provider-state"]);
+      expect(await collectProviderReachability("codex", context, root, index)).toEqual([]);
+      expect(index.hasThreadDirectory(task)).toBe(true);
+      expect(
+        index.rootsForResource(
+          {
+            id: "artifact",
+            kind: "build-artifact",
+            adapter: "artifacts",
+            canonicalKey: "a",
+            displayName: "a",
+            path: task,
+          },
+          {},
+          context.now.toISOString(),
+        ),
+      ).toMatchObject([{ code: "unknown-provider-state" }]);
+      expect(index.rootsFor(task, context.now.toISOString())).toEqual([]);
+      expect(index.rootsFor(join(project, "child"), context.now.toISOString())).toMatchObject([
+        { code: "registered-project" },
+      ]);
     } finally {
       read.mockRestore();
     }
+  });
+
+  it("limits Claude directory evidence to matching checkouts and refuses incomplete session evidence", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".claude");
+    const project = join(context.home, "project");
+    await mkdir(join(root, "projects", project.replace(/[^a-zA-Z0-9]/gu, "-")), {
+      recursive: true,
+    });
+    await mkdir(join(root, "sessions"));
+    await writeFile(join(context.home, ".claude.json"), "{}");
+    const index = new ReachabilityIndex();
+    expect(await collectProviderReachability("claude", context, root, index)).toEqual([]);
+    expect(index.rootsFor(project, context.now.toISOString())).toMatchObject([
+      { code: "registered-project" },
+    ]);
+    expect(index.rootsFor(project + "-other", context.now.toISOString())).toEqual([]);
+    await writeFile(join(root, "sessions", "unknown"), "{}");
+    expect(await collectProviderReachability("claude", context, root, index)).toMatchObject([
+      { code: "CLAUDE_PROJECT_METADATA_INVALID" },
+    ]);
   });
 
   it("fails closed when supported provider metadata is malformed", async () => {

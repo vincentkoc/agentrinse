@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -141,7 +141,7 @@ function sqliteRunOptions(
 }
 
 async function querySqlite(
-  path: string,
+  path: string | URL,
   sql: string,
   dependencies: CodexDatabaseDependencies,
   timeoutMs = SQLITE_INSPECTION_TIMEOUT_MS,
@@ -157,7 +157,7 @@ async function querySqlite(
       SQLITE_SEPARATOR,
       "-cmd",
       ".timeout 1000",
-      `${pathToFileURL(path).href}?immutable=1`,
+      path instanceof URL ? path.href : `${pathToFileURL(path).href}?immutable=1`,
       sql,
     ],
     sqliteRunOptions(timeoutMs, dependencies),
@@ -171,25 +171,54 @@ async function querySqlite(
     .filter((line) => line !== "");
 }
 
-// Immutable reads can miss WAL updates. Only add positive hints, never clear
-// a provider hold or claim the recorded thread is currently active.
-export async function storedThreadDirectories(
-  root: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
+// Project ownership requires a current SQLite snapshot, including any WAL.
+// Immutable inspection is only appropriate for the offline maintenance queries.
+export async function codexWorkspaces(root: string, signal?: AbortSignal) {
   const path = join(root, CODEX_DATABASE_CONTRACTS["state_5.sqlite"].filename);
   try {
-    if (!(await optionalFile(path)) || (await realpath(path)) !== path) return [];
+    const before = await optionalFile(path);
+    if (!before || (await realpath(path)) !== path) return;
+    const wal = await optionalFile(path + "-wal");
+    const shm = await optionalFile(path + "-shm");
+    if (!!wal !== !!shm || (await optionalFile(path + "-journal"))) return;
+    const uri = pathToFileURL(path);
+    // Never let SQLite create missing WAL sidecars during discovery.
+    uri.search = wal ? "?mode=ro" : "?mode=ro&immutable=1";
     const rows = await querySqlite(
-      path,
-      "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY; " +
-        "SELECT DISTINCT hex(cwd) FROM threads WHERE archived=0 AND typeof(cwd)='text';",
+      uri,
+      `PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;
+       SELECT 'project:' || hex(path) FROM project_roots
+       UNION SELECT CASE WHEN is_pinned THEN 'project:' ELSE 'thread:' END || hex(cwd)
+         FROM threads WHERE archived=0
+       UNION SELECT 'invalid' FROM projects p WHERE NOT EXISTS
+         (SELECT 1 FROM project_roots r WHERE r.project_id=p.id)
+       UNION SELECT 'invalid' FROM threads t WHERE project_id IS NOT NULL AND NOT EXISTS
+         (SELECT 1 FROM projects p WHERE p.id=t.project_id);`,
       signal ? { signal } : {},
     );
-    return rows.map((row) => Buffer.from(row, "hex").toString("utf8"));
+    const after = await optionalFile(path);
+    if (
+      !after ||
+      after.device !== before.device ||
+      after.inode !== before.inode ||
+      (!wal && (before.mtimeMs !== after.mtimeMs || (await optionalFile(path + "-wal")))) ||
+      (await optionalFile(path + "-journal"))
+    )
+      return;
+    const projects: string[] = [],
+      threads: string[] = [];
+    for (const row of rows) {
+      const match = /^(project|thread):([0-9A-F]+)$/u.exec(row);
+      if (!match) return;
+      const directory = Buffer.from(match[2]!, "hex").toString("utf8");
+      if (!isAbsolute(directory) || directory.includes("\0") || directory.includes("\uFFFD"))
+        return;
+      (match[1] === "project" ? projects : threads).push(directory);
+    }
+    return { projects, threads };
   } catch {
     signal?.throwIfAborted();
-    return [];
+    return;
   }
 }
 

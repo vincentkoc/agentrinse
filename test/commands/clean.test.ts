@@ -446,6 +446,30 @@ describe("clean fleet profile", () => {
     expect(plan.actions).toEqual([]);
   });
 
+  it("distinguishes clean, staged and unstaged files in protected checkouts", async () => {
+    const { home, main, linked, configPath } = await pushedGitFixture();
+    await writeJsonAtomic(configPath, fixtureConfig([]));
+    const file = join(linked, "README.md");
+    for (const expected of ["clean", "unstaged", "staged"]) {
+      if (expected === "unstaged") await writeFile(file, "changed\n");
+      if (expected === "staged") await runFixtureGit(["-C", linked, "add", "README.md"], { home });
+      const result = await executeCleanCommand({
+        home,
+        config: configPath,
+        profile: "fleet",
+        repos: [main],
+        maxRisk: "recoverable",
+        apply: false,
+        yes: false,
+        json: true,
+      });
+      expect(result.summary.worktreeDecisions.find((r) => r.path === linked)).toMatchObject({
+        changes: expected === "clean" ? "clean" : "dirty",
+        planned: false,
+      });
+    }
+  });
+
   it("keeps a checkout with a missing upstream even when another remote ref contains HEAD", async () => {
     const { home, main, linked, configPath } = await pushedGitFixture();
     await runFixtureGit(["-C", main, "update-ref", "-d", "refs/remotes/origin/task"], { home });

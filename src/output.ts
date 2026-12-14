@@ -45,7 +45,7 @@ export function worktreeEvidence(facts: Record<string, unknown>) {
     return {
       directoryChangedAt: new Date(facts.directoryMtimeMs).toISOString(),
       lastActivity: null,
-      changes: "not checked",
+      changes: facts.ignored ? "ignored" : "not checked",
       history:
         facts.reachableFromAnyRemote === true
           ? "pushed"

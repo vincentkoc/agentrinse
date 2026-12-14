@@ -226,8 +226,10 @@ Repository campaigns remain fail-closed without becoming all-or-nothing.
 Each explicit Git repository probes and collects independently: a failed
 repository emits diagnostics and no resources, while healthy repositories
 continue. Provider metadata is collected once and still protects every
-matching worktree. A missing or malformed provider reachability source remains
-global protection.
+matching worktree. When optional workspace metadata is absent, a verified
+native project inventory can establish worktree ownership. Unresolved or
+malformed sources still protect all worktrees. Artifact cleanup keeps its
+global hold when only the native fallback is available.
 
 The worktree that starts a closeout is an exact `git-worktree` root, not an
 ancestor root for nested linked worktrees. Its rebuildable artifacts remain

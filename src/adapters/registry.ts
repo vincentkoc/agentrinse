@@ -28,6 +28,7 @@ export type AuditAdapterRegistryOptions = {
   gitRepositories?: readonly {
     root: string | undefined;
     discovery?: GitWorktreeDependencies["discovery"];
+    revalidatePath?: string;
   }[];
   environment?: NodeJS.ProcessEnv;
   reachability?: ReachabilityIndex;
@@ -137,6 +138,7 @@ export function createAuditAdapters(
             platform,
           },
           {
+            ...(repository.revalidatePath ? { revalidatePath: repository.revalidatePath } : {}),
             isolateRepositoryFailure: options.gitRepositories !== undefined,
             ...(repository.discovery === undefined ? {} : { discovery: repository.discovery }),
           },

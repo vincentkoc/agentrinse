@@ -244,7 +244,9 @@ candidate needs the full ownership and content checks.
 
 Each row has one primary `reason`. The audit retains all protection roots.
 A stored thread directory is a hint. Active workspaces and live processes
-still protect a checkout. Missing ownership metadata blocks cleanup.
+still protect a checkout. When desktop metadata is missing, AgentRinse
+checks [native project records](docs/adapters.md). Unverified ownership
+blocks cleanup.
 A missing checkout appears as `prunable` only when Git marks it that way
 and it is unlocked. The preview never runs a prune.
 

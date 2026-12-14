@@ -1,4 +1,4 @@
-import { relative } from "node:path";
+import { dirname, relative } from "node:path";
 import { isPathInside } from "../../core/safety.js";
 
 export const exactProjectRegistration = {
@@ -25,4 +25,15 @@ export function describeProjectRegistration(registeredPath: string, workspacePat
   return isPathInside(registeredPath, workspacePath)
     ? ancestorRegistration
     : descendantRegistration;
+}
+
+// Claude project directory names are lossy. Compare encoded components in
+// place, including ancestors, rather than guessing how to decode hyphens.
+export function matchesClaudeProject(path: string, names: Set<string>) {
+  const encode = (value: string) => value.replace(/[^a-zA-Z0-9]/gu, "-").toLowerCase();
+  for (let parent = path; parent !== dirname(parent); parent = dirname(parent)) {
+    if (names.has(encode(parent))) return true;
+  }
+  const prefix = encode(path) + "-";
+  return [...names].some((name) => name.startsWith(prefix));
 }

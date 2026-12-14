@@ -38,12 +38,12 @@ substitute and no rows are deleted. AgentRinse recognizes only
 `memories_1.sqlite`, with their current SQLx migration versions and required
 tables.
 
-When the Codex workspace file is missing, the global hold stays in place.
-An immutable read of `state_5.sqlite` can report an exact directory match from
-an unarchived thread. Stored thread directories and workspace hints do not
-block worktree quarantine on their own. This reads only working directory metadata. It can
-miss pending journal changes and cannot establish that a session is active
-or that an unmatched checkout is safe.
+If the desktop workspace file is absent, AgentRinse can read native Codex
+project roots and pinned thread directories from a read-only SQLite snapshot.
+The query includes pending WAL updates when present. Ordinary unarchived
+thread directories are hints. An unsupported database, an inconsistent
+project association or a failed read keeps the global hold. This ownership
+query does not change the contract for offline database maintenance.
 
 `audit --allow-offline-vacuum` may propose `database.vacuum` when free pages
 are at least 512 MiB and 25 percent of the file. The action remains
@@ -67,6 +67,11 @@ credentials, plugins, undocumented caches, and native orphaned-worktree
 cleanup stay provider-owned.
 
 Claude project keys in `~/.claude.json` establish a retained registration. Evidence distinguishes the registered workspace, a registered parent directory, and a registered project within the workspace. Each overlap keeps its existing protection. A registration supplies no session timestamp. Reports use static descriptions and hashed evidence references.
+
+If a valid Claude configuration omits the projects field, AgentRinse can
+match encoded project directories when the session directory is empty.
+An ambiguous matching name protects the checkout. An unreadable directory,
+unsupported entry or unresolved session keeps the global hold.
 
 AgentRinse reports Claude's native startup retention for project sessions,
 debug data, `paste-cache`, and `image-cache`. It reads only the direct user

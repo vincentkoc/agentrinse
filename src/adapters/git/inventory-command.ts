@@ -27,7 +27,7 @@ export async function worktreeGit(
 ): Promise<string> {
   // Git also runs status internally when removing an isolated checkout.
   const checkout =
-    args[2] === "status"
+    args[2] === "status" || args[2] === "diff-files"
       ? args[1]
       : args[2] === "worktree" && args[3] === "remove"
         ? args[4]
