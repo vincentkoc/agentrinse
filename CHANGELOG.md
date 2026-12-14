@@ -18,6 +18,7 @@ The project follows semantic versioning after its first supported release.
 
 - `git-inventory` checks the exact maintenance lock path even after the shared entry budget is exhausted.
 - `storage --measure` inventories direct catalog locations before recursively measuring cache trees within the same entry budget.
+- `storage --family git` withholds changed temporary pack files and their observed hardlink aliases from per-owner and unique byte totals.
 - `git-inventory --pack-headers` reports temporary pack name coverage and header read attempts separately in text output.
 - Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
 - `worktrees`, `git-inventory` and `worktree-grades` report detached and attached HEADs for reverified linked checkouts, separately from checkout age and missing registrations.
