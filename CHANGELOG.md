@@ -6,6 +6,15 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
+
+### Fixed
+
+- Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
+- Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
+
 ## [1.4.0]
 
 ### Added

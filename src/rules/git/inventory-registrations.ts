@@ -6,6 +6,7 @@ import {
   observeStoragePath,
   directStorageEntries,
   mapDirectStorageEntries,
+  sameDirectoryBinding,
   sameObservation,
   type EntryBudget,
 } from "../../core/storage-observation.js";
@@ -20,6 +21,7 @@ import {
   lifecycleEvidence,
   type GitLifecycleInput,
 } from "./inventory-lifecycle.js";
+import { checkoutAge, type CheckoutAge } from "./checkout-age.js";
 import { inventoryPath } from "./inventory-path.js";
 
 import type { InventoryOwner as Owner } from "./inventory-owner.js";
@@ -81,6 +83,7 @@ export type AdminInspection =
 export type Registration = {
   path: string;
   scope: string;
+  checkoutAge?: CheckoutAge;
   presence: "missing" | "reciprocal" | "present-unverified" | "withheld";
   source: "git-porcelain" | "admin-backlink";
   nativeListed: boolean | null;
@@ -376,6 +379,7 @@ export async function inventoryRegistrations(
   ledger: GitIdentityLedger,
   statuses: GitLifecycleInput,
   reviews: ReviewRegistrations[],
+  started: Date,
 ) {
   const base = join(owner.common, "worktrees"),
     entries: Registration[] = [];
@@ -466,8 +470,14 @@ export async function inventoryRegistrations(
       if (checkout.status === "missing") item.presence = "missing";
       else if (checkout.stats?.isDirectory()) {
         item.presence = reciprocalPointer && r ? "reciprocal" : "present-unverified";
-        if (item.presence === "reciprocal" && r && statuses.rows.has(path))
-          candidates.push({ slot, record: r, item });
+        if (reciprocalPointer && r) {
+          const current = await observeStoragePath(path, mounts);
+          item.checkoutAge =
+            current.stats && sameDirectoryBinding(checkout.stats, current.stats)
+              ? checkoutAge(checkout.stats.birthtimeNs, started)
+              : "unknown";
+          if (statuses.rows.has(path)) candidates.push({ slot, record: r, item });
+        }
       }
     }
     if (item.presence === "missing") {

@@ -1626,6 +1626,14 @@ records have separate dispositions. A bounded filesystem measurement reports
 logical checkout bytes and the size of direct administrative files for missing
 registrations separately.
 
+Report `checkoutAge` from the directory birth time of each verified linked
+checkout, including direct children and `~/.codex/worktrees/<project>/<worktree>`
+alongside the legacy `~/GIT/_Worktrees` and configured containers. Compare against
+scan start. Only ages strictly greater than 48 hours count as `over-48h`.
+Nonpositive or future timestamps are `unknown`. Git inventory uses the same
+classification for reciprocal registrations, including external checkouts.
+This evidence never changes owner signoff, retention or quarantine eligibility.
+
 When supplied on stdin, native GWT completion status can identify a registered,
 GWT-locked checkout with a finished or cancelled record to review with its
 allocator. Pins, ambiguous records, active ownership and unresolved paths retain

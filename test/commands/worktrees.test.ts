@@ -1,17 +1,32 @@
-import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as gitCommand from "../../src/adapters/git/inventory-command.js";
+import * as worktreeAdmin from "../../src/adapters/git/worktree-admin-size.js";
+import * as projectFile from "../../src/core/project-file.js";
 import { executeWorktreesCommand, inventoryWorktrees } from "../../src/commands/worktrees.js";
 import {
   readGwtStatus,
   lifecycleFor,
   ownerSignoffFor,
 } from "../../src/commands/worktree-lifecycle.js";
+import { checkoutAge } from "../../src/rules/git/checkout-age.js";
+import { executeGitInventory } from "../../src/commands/git-inventory.js";
 import { runFixtureGit } from "../helpers/git.js";
 
 const homes: string[] = [];
@@ -21,6 +36,8 @@ async function fixture() {
   return home;
 }
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   await Promise.all(homes.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
@@ -36,6 +53,276 @@ const status = (worktree: string, state = "finished") => ({
 });
 
 describe("worktree inventory", () => {
+  it.each([
+    ["worktrees", "replacement"],
+    ["worktrees", "symlink"],
+    ["worktrees", "missing"],
+    ["git-inventory", "replacement"],
+    ["git-inventory", "symlink"],
+    ["git-inventory", "missing"],
+  ] as const)("keeps %s age unknown after leaf %s during verification", async (command, change) => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const root = join(home, "managed");
+    const checkout = join(root, "task");
+    const previous = join(home, "previous");
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", checkout]);
+    const before = await lstat(checkout, { bigint: true });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+    let changed = false;
+    const replace = async () => {
+      if (changed) return;
+      changed = true;
+      await rename(checkout, previous);
+      if (change === "replacement") {
+        await mkdir(checkout);
+        await copyFile(join(previous, ".git"), join(checkout, ".git"));
+        const after = await lstat(checkout, { bigint: true });
+        expect(after.dev).toBe(before.dev);
+        expect(after.ino).not.toBe(before.ino);
+      } else if (change === "symlink") {
+        await symlink(previous, checkout, "dir");
+      }
+    };
+    if (command === "worktrees") {
+      const original = worktreeAdmin.registeredCheckoutPath;
+      vi.spyOn(worktreeAdmin, "registeredCheckoutPath").mockImplementation(async (...args) => {
+        const path = await original(...args);
+        if (path === checkout) await replace();
+        return path;
+      });
+    } else {
+      const original = projectFile.readProjectFile;
+      vi.spyOn(projectFile, "readProjectFile").mockImplementation(async (...args) => {
+        const contents = await original(...args);
+        if (args[0] === join(checkout, ".git")) await replace();
+        return contents;
+      });
+    }
+    const entries =
+      command === "worktrees"
+        ? (await inventoryWorktrees({ home, root: [root], repo: [] })).entries
+        : JSON.parse(
+            await executeGitInventory({
+              home,
+              repo: [repo],
+              repoRoot: [],
+              worktreeRoot: [root],
+              json: true,
+            }),
+          ).data.repositories[0].worktrees.entries;
+    expect(changed).toBe(true);
+    const item = entries.find((row: { path: string }) => row.path === checkout);
+    expect(item).toMatchObject(
+      command === "worktrees"
+        ? { kind: "registered-linked", disposition: "retain" }
+        : { presence: "reciprocal" },
+    );
+    expect(item.checkoutAge).toBe("unknown");
+  });
+
+  it("screens strictly beyond 48 hours without interpreting invalid birth times", () => {
+    const start = new Date("2026-01-01T00:00:00Z");
+    const now = BigInt(start.getTime()) * 1_000_000n;
+    const cutoff = now - 48n * 3600n * 1_000_000_000n;
+    expect(checkoutAge(cutoff - 1n, start)).toBe("over-48h");
+    expect(checkoutAge(cutoff, start)).toBe("within-48h");
+    expect(checkoutAge(cutoff + 1n, start)).toBe("within-48h");
+    for (const invalid of [0n, -1n, now + 1n]) expect(checkoutAge(invalid, start)).toBe("unknown");
+  });
+
+  it("keeps grouped checkouts visible under overlapping default and selected roots", async () => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const legacy = join(home, "GIT", "_Worktrees");
+    const nested = join(legacy, "custom");
+    const codex = join(home, ".codex", "worktrees");
+    const environment = { DOTFILES_WORKTREES_ROOT: nested, CODEX_HOME: join(legacy, "provider") };
+    const provider = join(environment.CODEX_HOME, "worktrees");
+    const checkouts = [
+      join(nested, "project", "task"),
+      join(nested, "direct"),
+      join(codex, "other", "task"),
+      join(provider, "project", "task"),
+    ];
+    const unrelated = join(legacy, "unselected", "group");
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    for (const path of checkouts)
+      await runFixtureGit(["-C", repo, "worktree", "add", "--detach", path]);
+    await runFixtureGit(["init", join(unrelated, "too-deep")]);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+    const report = await inventoryWorktrees({ home, root: [], repo: [] }, { environment });
+    expect(report.entries.map((item) => item.path).sort()).toEqual(
+      [...checkouts, unrelated].sort(),
+    );
+    expect(report.entries.find((item) => item.path === unrelated)?.unresolvedReason).toBe(
+      "no-git-marker",
+    );
+    const roots = [nested, legacy, nested, provider, codex];
+    const explicit = JSON.parse(
+      await executeWorktreesCommand({ home, root: roots, repo: [], json: true }),
+    );
+    expect(explicit.data.entries).toEqual(report.entries);
+    expect(explicit.data.roots).toHaveLength(4);
+    const inventory = JSON.parse(
+      await executeGitInventory(
+        { home, repo: [repo], repoRoot: [], worktreeRoot: roots, maxEntries: "1", json: true },
+        { environment },
+      ),
+    ).data;
+    for (const path of checkouts) {
+      const birth = (await lstat(path, { bigint: true })).birthtimeNs;
+      const item = { path, checkoutAge: birth > 0n ? "over-48h" : "unknown" };
+      expect(report.entries.find((row) => row.path === path)).toMatchObject({
+        ...item,
+        kind: "registered-linked",
+        disposition: "retain",
+      });
+      expect(inventory.repositories[0].worktrees.entries).toContainEqual(
+        expect.objectContaining(item),
+      );
+    }
+  });
+
+  it("preserves empty groups, unsafe roots and checkout boundaries under overlapping roots", async () => {
+    const home = await fixture();
+    const root = join(home, "worktrees");
+    const empty = join(root, "empty");
+    const files = join(root, "files");
+    const standalone = join(root, "standalone");
+    const alias = join(root, "alias");
+    await mkdir(empty, { recursive: true });
+    await mkdir(files);
+    await writeFile(join(files, ".retained"), "data");
+    await runFixtureGit(["init", standalone]);
+    await mkdir(join(standalone, "ignored"));
+    await symlink(standalone, alias, "dir");
+    const result = await inventoryWorktrees({
+      home,
+      root: [root, empty, files, standalone, alias],
+      repo: [],
+    });
+    expect(result.entries.map((row) => [row.path, row.kind, row.unresolvedReason])).toEqual([
+      [alias, "unresolved", "unverified-checkout"],
+      [empty, "unresolved", "empty-group"],
+      [files, "unresolved", "group-with-nondirectory-entries"],
+      [standalone, "standalone", undefined],
+    ]);
+    expect(result.problems).toEqual(
+      [alias, standalone].map((path) => ({ path, code: "WORKTREE_ROOT_INCOMPLETE" })),
+    );
+  });
+
+  it("withholds a selected group replaced between the ancestor and child scans", async () => {
+    const home = await fixture();
+    const root = join(home, "managed");
+    const first = join(root, "first");
+    const next = join(root, "next");
+    await runFixtureGit(["init", join(first, "checkout")]);
+    await mkdir(next);
+    const original = gitCommand.inventoryGit;
+    vi.spyOn(gitCommand, "inventoryGit").mockImplementationOnce(async (...args) => {
+      await rename(next, join(home, "former"));
+      await mkdir(join(next, "unexpected"), { recursive: true });
+      return original(...args);
+    });
+    const report = await inventoryWorktrees({ home, repo: [], root: [root, first, next] });
+    expect(report.entries.map((item) => item.path)).toEqual([join(first, "checkout"), next]);
+    expect(report.entries[1]).toMatchObject({
+      kind: "unresolved",
+      unresolvedReason: "inspection-incomplete",
+      disposition: "retain",
+    });
+    expect(report.problems).toEqual([
+      { path: next, code: "WORKTREE_INSPECTION_INCOMPLETE" },
+      { path: next, code: "WORKTREE_ROOT_INCOMPLETE" },
+    ]);
+  });
+
+  it("screens nested Codex worktrees alongside legacy, configured and project roots", async () => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const group = join(home, ".codex", "worktrees", "project");
+    const configured = join(home, "managed");
+    const environment = { DOTFILES_WORKTREES_ROOT: configured, CODEX_HOME: join(home, "provider") };
+    const checkouts = [
+      join(group, "task"),
+      join(home, "GIT", "_Worktrees", "project", "legacy"),
+      join(configured, "direct"),
+      join(environment.CODEX_HOME, "worktrees", "custom", "other"),
+      join(repo, ".worktrees", "local"),
+    ];
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    for (const path of checkouts)
+      await runFixtureGit(["-C", repo, "worktree", "add", "--detach", path]);
+    await runFixtureGit(["-C", repo, "worktree", "lock", "--reason", "held", checkouts[0]!]);
+    await symlink(checkouts[0]!, join(group, "alias"), "dir");
+    await mkdir(join(group, "too", "deep"), { recursive: true });
+    await runFixtureGit(["init", join(group, "standalone")]);
+
+    // Exercise real registrations with a later clock, even when mtime is recent.
+    const started = Date.now() + 49 * 3_600_000;
+    await utimes(checkouts[0]!, new Date(started), new Date(started));
+    const birthTimes = await Promise.all(
+      checkouts.map(async (path) => (await lstat(path, { bigint: true })).birthtimeNs),
+    );
+    const old = checkouts.filter((_, index) => birthTimes[index]! > 0n).sort();
+    vi.useFakeTimers({ toFake: ["Date"], now: started });
+    const options = { home, root: [], repo: [repo], projectRoots: true };
+    const report = await inventoryWorktrees(options, { environment });
+    expect(report.summary.checkoutAge).toEqual({
+      over48h: old.length,
+      within48h: 0,
+      unknown: checkouts.length - old.length,
+    });
+    expect(
+      report.entries
+        .filter((item) => item.checkoutAge === "over-48h")
+        .map((item) => item.path)
+        .sort(),
+    ).toEqual(old);
+    expect(
+      report.entries
+        .filter((item) => item.checkoutAge)
+        .map((item) => item.path)
+        .sort(),
+    ).toEqual([...checkouts].sort());
+    expect(report.entries.find((item) => item.path === checkouts[0])).toMatchObject({
+      disposition: "retain",
+      locked: true,
+      directoryAgeDays: 0,
+    });
+    const explicit = await inventoryWorktrees(
+      { home, root: [configured], repo: [] },
+      { environment },
+    );
+    expect(explicit.entries.map((item) => item.path)).toEqual([checkouts[2]]);
+    const human = await executeWorktreesCommand(options, { environment });
+    for (const path of old) expect(human).toContain(path + "  (age: over-48h)");
+    const data = JSON.parse(
+      await executeGitInventory(
+        { home, repo: [repo], repoRoot: [], worktreeRoot: [], json: true },
+        { environment },
+      ),
+    ).data;
+    expect(data.summary.checkoutAge).toEqual(report.summary.checkoutAge);
+    expect(data.repositories[0].worktrees.entries).toEqual(
+      expect.arrayContaining(
+        checkouts.map((path, index) =>
+          expect.objectContaining({
+            path,
+            scope: index === 4 ? "project-local" : "managed-container",
+            checkoutAge: old.includes(path) ? "over-48h" : "unknown",
+          }),
+        ),
+      ),
+    );
+  });
+
   it("correlates native Git registrations, owner status, missing administrative files and bounded bytes", async () => {
     const home = await fixture();
     const root = join(home, ".codex", "worktrees");
@@ -157,7 +444,10 @@ describe("worktree inventory", () => {
     expect(result.problems).toEqual([
       { path: join(owner, ".claude"), code: "WORKTREE_PROJECT_ROOT_INCOMPLETE" },
     ]);
-    expect(result.roots.map((root) => root.path)).toEqual([join(home, ".codex", "worktrees")]);
+    expect(result.roots.map((root) => root.path)).toEqual([
+      join(home, ".codex", "worktrees"),
+      join(home, "GIT", "_Worktrees"),
+    ]);
   });
 
   it("reports conflicting external Git ownership independently of repository order", async () => {
@@ -223,7 +513,7 @@ describe("worktree inventory", () => {
           { environment: { CODEX_HOME: join(home, "custom"), DOTFILES_WORKTREES_ROOT: root } },
         )
       ).roots,
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     const external = join(home, "outside");
     await mkdir(external);
     await symlink(external, join(root, "linked"), "dir");
