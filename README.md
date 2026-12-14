@@ -137,7 +137,7 @@ inventory this machine's managed worktree containers before selecting repositori
 agentrinse worktrees
 agentrinse worktrees --repo /src/project --project-roots --measure
 agentrinse worktrees --root /work/current --root /work/legacy --repo /src/project --measure --json
-gwt finish-status --all --read-only | agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
+gwt finish-status --all --read-only --inventory-json | agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
 ```
 
 the default checks `~/.codex/worktrees`, `~/GIT/_Worktrees`, `$CODEX_HOME/worktrees` and
@@ -186,9 +186,14 @@ in `worktrees --json`. Both inventories report `detached: false` for verified
 attached HEAD. Omitted HEAD mode leaves the observation unknown. Missing
 registrations have their own counts.
 
-GWT input is optional. The command correlates native path records, Git registrations
-and GWT creation locks. Finished checkouts with all owners released, and cancelled checkouts with matching cancellation HEADs,
-are labelled for **native closeout review**. GWT status supplies provisional path evidence.
+GWT input is optional. With compact input, `summary.gwtEvidence` is `inventory-v1` and
+`projectedOwners` reports owner counts within the selected roots. `finishedEvidence`
+reports whether the recorded signoffs match the rechecked Git HEAD and enrollment lock.
+These rows stay retained. Use `git-inventory` to verify the recorded directory identities.
+
+Legacy status arrays remain supported. Finished checkouts with all owners released
+and cancelled checkouts with matching cancellation HEADs may be labelled for
+**native closeout review** based on provisional path evidence.
 Its public summary omits the recorded creation token and finished HEAD. The allocator must revalidate HEAD,
 owners, pins, holders, recovery state and shared dependencies. `directoryAgeDays`
 records whole days since mtime, which cannot prove inactivity. This command writes no state
