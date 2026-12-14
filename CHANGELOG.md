@@ -14,6 +14,7 @@ The project follows semantic versioning after its first supported release.
 
 - Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
 - Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
+- The CLI reports a closed output pipe through its exit status without printing an uncaught error or interrupting the command.
 
 ## [1.4.0]
 
