@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inventoryGit as git } from "../adapters/git/inventory-command.js";
@@ -13,9 +14,15 @@ import {
 } from "../rules/openclaw/pr-worktrees.js";
 import { readPrGcPreview } from "../rules/openclaw/pr-gc-preview.js";
 import { selectedBinding } from "../rules/git/selected-binding.js";
+import {
+  checkoutAge,
+  checkoutAgeSummary,
+  managedWorktreeRoots,
+  type CheckoutAge,
+} from "../rules/git/checkout-age.js";
 import { projectWorktreeRoots } from "../rules/git/project-worktree-roots.js";
 import { coveringMount, readStorageMounts } from "../core/storage-mounts.js";
-import { sameObservation } from "../core/storage-observation.js";
+import { sameDirectoryBinding, sameObservation } from "../core/storage-observation.js";
 import { isArtifactAgentState } from "../core/artifact-measurement.js";
 import { measurePath } from "../core/measure.js";
 import { redactAuditValue } from "../core/redaction.js";
@@ -45,6 +52,7 @@ type Entry = {
     | "inspection-incomplete";
   ownerRepository?: string;
   directoryAgeDays?: number;
+  checkoutAge?: CheckoutAge;
   locked?: boolean;
   gwtLock?: boolean;
   prunable?: boolean;
@@ -113,7 +121,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     : undefined;
   const configured = [...options.root];
   if (!configured.length && !importOwner) {
-    configured.push(join(home, ".codex", "worktrees"));
+    configured.push(...managedWorktreeRoots(home));
     if (env.CODEX_HOME) configured.push(join(absolute(env.CODEX_HOME), "worktrees"));
     if (env.DOTFILES_WORKTREES_ROOT) configured.push(absolute(env.DOTFILES_WORKTREES_ROOT));
   }
@@ -156,7 +164,16 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     return value;
   }
 
-  function bindRecord(item: Entry, record: GitWorktreeRecord) {
+  async function bindRecord(item: Entry, record: GitWorktreeRecord, stats: BigIntStats) {
+    if (item.kind === "registered-linked") {
+      const current = await lstat(item.path, { bigint: true }).catch(() => undefined);
+      item.checkoutAge =
+        current &&
+        sameDirectoryBinding(stats, current) &&
+        (await realpath(item.path).catch(() => undefined)) === item.path
+          ? checkoutAge(stats.birthtimeNs, started)
+          : "unknown";
+    }
     item.lifecycle = lifecycleFor(statuses.get(item.path), record.head);
     item.ownerSignoff = ownerSignoffFor(statuses.get(item.path), record.head);
     item.locked = record.locked !== undefined;
@@ -208,11 +225,13 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     return records.find((record) => resolve(record.path) === path);
   }
 
-  async function scan(
-    directory: string,
-    depth: number,
-    device: bigint,
-  ): Promise<{ directoryEntries: number; directEntries: number }> {
+  function incompleteCheckout(path: string) {
+    entry(path, "unresolved").unresolvedReason = "inspection-incomplete";
+    problems.push({ path, code: "WORKTREE_INSPECTION_INCOMPLETE" });
+  }
+
+  const deferredGroups = new Map<string, BigIntStats>();
+  async function scan(directory: string, depth: 1 | 2, directoryStats: BigIntStats): Promise<void> {
     let directoryEntries = 0;
     let directEntries = 0;
     const children = await opendir(directory);
@@ -233,7 +252,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       if (entries.has(path)) continue;
       try {
         const stats = await lstat(path, { bigint: true });
-        if (stats.isSymbolicLink() || !stats.isDirectory() || stats.dev !== device) {
+        if (stats.isSymbolicLink() || !stats.isDirectory() || stats.dev !== directoryStats.dev) {
           entry(path, "unresolved");
           continue;
         }
@@ -249,7 +268,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
             0,
             Math.floor((started.getTime() - Number(stats.mtimeMs)) / 86_400_000),
           );
-          bindRecord(item, record);
+          await bindRecord(item, record, stats);
           continue;
         }
         let marker;
@@ -258,16 +277,13 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         } catch (error) {
           if (!missing(error)) throw error;
         }
+        // A selected container owns its own scan, even when it is nested in another root.
+        if (!marker && paths.has(path)) {
+          deferredGroups.set(path, stats);
+          continue;
+        }
         if (!marker && depth === 1) {
-          const group = await scan(path, 2, device);
-          if (!group.directoryEntries) {
-            const end = await lstat(path, { bigint: true });
-            if (!sameObservation(stats, end)) throw new Error("group changed during inspection");
-            const item = entry(path, "unresolved");
-            item.unresolvedReason = group.directEntries
-              ? "group-with-nondirectory-entries"
-              : "empty-group";
-          }
+          await scan(path, 2, stats);
           continue;
         }
         const item = entry(path, "unresolved");
@@ -292,13 +308,19 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
           if ((await registeredCheckoutPath(resolve(admin))) !== path) continue;
           item.kind = "registered-linked";
         }
-        bindRecord(item, record);
+        await bindRecord(item, record, stats);
       } catch {
-        entry(path, "unresolved").unresolvedReason = "inspection-incomplete";
-        problems.push({ path, code: "WORKTREE_INSPECTION_INCOMPLETE" });
+        incompleteCheckout(path);
       }
     }
-    return { directoryEntries, directEntries };
+    const group = depth === 2 ? directoryStats : deferredGroups.get(directory);
+    if (group && !directoryEntries) {
+      const end = await lstat(directory, { bigint: true });
+      if (!sameObservation(group, end)) throw new Error("group changed during inspection");
+      entry(directory, "unresolved").unresolvedReason = directEntries
+        ? "group-with-nondirectory-entries"
+        : "empty-group";
+    }
   }
 
   const projectMounts = options.projectRoots
@@ -348,18 +370,21 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
   for (const path of [...paths].sort()) {
     const root: Root = { path, status: "available" };
     roots.push(root);
+    const group = deferredGroups.get(path);
     try {
       const stats = await lstat(path, { bigint: true });
       if (!stats.isDirectory() || (await realpath(path)) !== path) throw new Error("unsafe root");
+      if (group && !sameDirectoryBinding(group, stats)) throw new Error("group replaced");
       try {
         await lstat(join(path, ".git"));
         throw new Error("root is a checkout");
       } catch (error) {
         if (!missing(error)) throw error;
       }
-      await scan(path, 1, stats.dev);
+      await scan(path, 1, stats);
     } catch (error) {
-      root.status = missing(error) ? "absent" : "incomplete";
+      if (group) incompleteCheckout(path);
+      root.status = !group && missing(error) ? "absent" : "incomplete";
       if (root.status === "incomplete") problems.push({ path, code: "WORKTREE_ROOT_INCOMPLETE" });
     }
   }
@@ -447,6 +472,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
   for (const item of items) {
     if (conflicting.has(item.path)) {
       item.kind = "unresolved";
+      delete item.checkoutAge;
       item.unresolvedReason = "unverified-checkout";
       item.disposition = "retain";
       problems.push({ path: item.path, code: "WORKTREE_REGISTRATION_CONFLICT" });
@@ -482,6 +508,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     }
   }
   const summary = {
+    checkoutAge: checkoutAgeSummary(items),
     registeredLinked: items.filter((i) => i.kind === "registered-linked").length,
     standalone: items.filter((i) => i.kind === "standalone").length,
     unresolved: items.filter((i) => i.kind === "unresolved").length,
@@ -619,6 +646,7 @@ export async function executeWorktreesCommand(
   return (
     [
       `Worktree inventory (${status}): ${summary.registeredLinked} registered linked, ${summary.standalone} standalone, ${summary.unresolved} unresolved, ${summary.missing} missing (${summary.historicalMissing} historical).`,
+      `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
       `Provisional signoff review: ${summary.nativeCloseoutReview} path matches. Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
       ...(options.measure
         ? [
@@ -639,7 +667,7 @@ export async function executeWorktreesCommand(
         .filter((item) => item.disposition !== "recorded-removed")
         .map(
           (item) =>
-            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
+            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.checkoutAge ? `  (age: ${item.checkoutAge})` : ""}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
         ),
       ...view.problems.map((problem) => `${problem.code}: ${problem.path}`),
     ].join("\n") + "\n"

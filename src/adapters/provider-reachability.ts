@@ -1,4 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
+import { constants, type Stats } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
 import type { AuditContext } from "../contracts/adapter.js";
@@ -10,6 +11,9 @@ import {
 } from "../rules/claude/project-registration.js";
 import type { ReachabilityIndex, ReachabilityRoot } from "../core/reachability.js";
 import type { ProviderAdapterId } from "./provider-specs.js";
+
+const MAX_METADATA_BYTES = 4 * 1024 * 1024;
+const METADATA_READ_CHUNK_BYTES = 64 * 1024;
 
 type JsonObject = Record<string, unknown>;
 
@@ -32,32 +36,93 @@ function diagnostic(adapter: ProviderAdapterId, code: string, message: string): 
   };
 }
 
+function sameMetadataFile(before: Stats, after: Stats): boolean {
+  return (
+    before.dev === after.dev &&
+    before.ino === after.ino &&
+    before.mode === after.mode &&
+    before.size === after.size &&
+    before.mtimeMs === after.mtimeMs &&
+    before.ctimeMs === after.ctimeMs
+  );
+}
+
 async function readMetadataObject(
   path: string,
+  signal?: AbortSignal,
 ): Promise<
   | { status: "absent" }
   | { status: "invalid"; message: string }
   | { status: "available"; value: JsonObject }
 > {
+  signal?.throwIfAborted();
   try {
     const stats = await lstat(path);
+    signal?.throwIfAborted();
     if (stats.isSymbolicLink()) {
       return { status: "invalid", message: "Metadata symlinks are not followed." };
     }
     if (!stats.isFile()) {
       return { status: "invalid", message: "Metadata path is not a regular file." };
     }
-    const value: unknown = JSON.parse(await readFile(path, "utf8"));
-    return isObject(value)
-      ? { status: "available", value }
-      : { status: "invalid", message: "Metadata root must be a JSON object." };
+    if (stats.size > MAX_METADATA_BYTES) {
+      return { status: "invalid", message: "Metadata exceeds the 4 MiB read limit." };
+    }
+    const handle = await open(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+    try {
+      signal?.throwIfAborted();
+      if (!sameMetadataFile(stats, await handle.stat())) {
+        return { status: "invalid", message: "Metadata changed before it could be read." };
+      }
+
+      // The extra byte detects growth without reading past the original size by more than one byte.
+      const buffer = Buffer.allocUnsafe(stats.size + 1);
+      let offset = 0;
+      while (offset < buffer.length) {
+        signal?.throwIfAborted();
+        const { bytesRead } = await handle.read(
+          buffer,
+          offset,
+          Math.min(METADATA_READ_CHUNK_BYTES, buffer.length - offset),
+          offset,
+        );
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      signal?.throwIfAborted();
+
+      if (
+        offset !== stats.size ||
+        !sameMetadataFile(stats, await handle.stat()) ||
+        !sameMetadataFile(stats, await lstat(path))
+      ) {
+        return { status: "invalid", message: "Metadata changed while it was being read." };
+      }
+      signal?.throwIfAborted();
+
+      let value: unknown;
+      try {
+        value = JSON.parse(buffer.toString("utf8", 0, offset));
+      } catch {
+        return { status: "invalid", message: "Metadata is not valid JSON." };
+      }
+      return isObject(value)
+        ? { status: "available", value }
+        : { status: "invalid", message: "Metadata root must be a JSON object." };
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
+    signal?.throwIfAborted();
     if (isMissing(error)) {
       return { status: "absent" };
     }
     return {
       status: "invalid",
-      message: error instanceof Error ? error.message : String(error),
+      message: "Metadata file could not be safely read.",
     };
   }
 }
@@ -94,10 +159,13 @@ async function addManagedRoot(
   adapter: ProviderAdapterId,
   root: string,
   index: ReachabilityIndex,
+  signal?: AbortSignal,
 ): Promise<Diagnostic[]> {
+  signal?.throwIfAborted();
   const worktrees = join(root, "worktrees");
   try {
     const stats = await lstat(worktrees);
+    signal?.throwIfAborted();
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
       index.addGlobal({
         code: "unknown-provider-state",
@@ -122,6 +190,7 @@ async function addManagedRoot(
     });
     return [];
   } catch (error) {
+    signal?.throwIfAborted();
     if (isMissing(error)) {
       return [];
     }
@@ -134,7 +203,7 @@ async function addManagedRoot(
       diagnostic(
         adapter,
         "PROVIDER_WORKTREE_ROOT_UNREADABLE",
-        error instanceof Error ? error.message : String(error),
+        "The managed worktree root could not be inspected.",
       ),
     ];
   }
@@ -216,9 +285,11 @@ function parseLocalProjects(
 async function collectCodexReachability(
   root: string,
   index: ReachabilityIndex,
+  signal?: AbortSignal,
 ): Promise<Diagnostic[]> {
-  const diagnostics = await addManagedRoot("codex", root, index);
-  const metadata = await readMetadataObject(join(root, ".codex-global-state.json"));
+  const diagnostics = await addManagedRoot("codex", root, index, signal);
+  const metadata = await readMetadataObject(join(root, ".codex-global-state.json"), signal);
+  signal?.throwIfAborted();
   if (metadata.status !== "available") {
     index.addGlobal({
       code: "unknown-provider-state",
@@ -299,8 +370,9 @@ async function collectClaudeReachability(
   root: string,
   index: ReachabilityIndex,
 ): Promise<Diagnostic[]> {
-  const diagnostics = await addManagedRoot("claude", root, index);
-  const metadata = await readMetadataObject(join(context.home, ".claude.json"));
+  const diagnostics = await addManagedRoot("claude", root, index, context.signal);
+  const metadata = await readMetadataObject(join(context.home, ".claude.json"), context.signal);
+  context.signal?.throwIfAborted();
   if (metadata.status !== "available" || !isObject(metadata.value.projects)) {
     index.addGlobal({
       code: "unknown-provider-state",
@@ -361,7 +433,7 @@ export async function collectProviderReachability(
   index: ReachabilityIndex,
 ): Promise<Diagnostic[]> {
   if (adapter === "codex") {
-    return collectCodexReachability(root, index);
+    return collectCodexReachability(root, index, context.signal);
   }
   if (adapter === "claude") {
     return collectClaudeReachability(context, root, index);

@@ -6,6 +6,19 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
+
+- `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
+
+### Fixed
+
+- Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
+- Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
+- Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
+- Codex and Claude workspace metadata reads are bounded and cooperate with audit cancellation. Unproven metadata keeps cleanup protected.
+
 ## [1.4.0]
 
 ### Added

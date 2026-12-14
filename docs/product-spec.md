@@ -384,6 +384,13 @@ AgentRinse should hand broad system cleanup to Mole and leave provider-managed
 session lifecycle to providers. The tool wins by joining context, not by owning
 every deletion surface.
 
+On macOS, an explicit `storage --pr-anchor-root /private/tmp` request may count
+direct, caller-owned mode 0700 OpenClaw wrapper directories under the verified
+root-owned mode 01777 parent. Keep this observation separate from other storage
+paths. Never descend into these wrappers, disclose names or infer reclaim.
+
+Check mount boundaries for private wrapper inventories using macOS Data-volume and case aliases before probing paths and again before reporting results.
+
 ## Terminology
 
 ### Resource
@@ -1625,6 +1632,14 @@ repositories, unresolved paths, missing registrations and removed historical
 records have separate dispositions. A bounded filesystem measurement reports
 logical checkout bytes and the size of direct administrative files for missing
 registrations separately.
+
+Report `checkoutAge` from the directory birth time of each verified linked
+checkout, including direct children and `~/.codex/worktrees/<project>/<worktree>`
+alongside the legacy `~/GIT/_Worktrees` and configured containers. Compare against
+scan start. Only ages strictly greater than 48 hours count as `over-48h`.
+Nonpositive or future timestamps are `unknown`. Git inventory uses the same
+classification for reciprocal registrations, including external checkouts.
+This evidence never changes owner signoff, retention or quarantine eligibility.
 
 When supplied on stdin, native GWT completion status can identify a registered,
 GWT-locked checkout with a finished or cancelled record to review with its

@@ -19,6 +19,12 @@ Check the envelope status, per-owner coverage and entry budget first. A reposito
 
 When the checkout allocator supports it, stream its read-only inventory projection directly into the CLI using `gwt finish-status --all --read-only --inventory-json | agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --gwt-status-stdin`. Add `--worktree-root "$MANAGED_CONTAINER"` for a custom container. Legacy finish-status arrays establish reported signoff only. The native allocator must check current holders, protected history, recovery and retirement before a closeout.
 
+## Review linked worktrees older than two days
+
+Run `agentrinse worktrees --json` privately. Check the envelope status, roots and problems, then list `.data.entries[] | select(.checkoutAge == "over-48h")` with owner, lifecycle and disposition. The default includes `~/.codex/worktrees/<project>/<worktree>`, `~/GIT/_Worktrees`, `$CODEX_HOME/worktrees` and `$DOTFILES_WORKTREES_ROOT`. Direct and grouped checkouts both count. Add `--repo "$OWNER" --project-roots` for repository-local containers. Repeated `--root` replaces defaults.
+
+`checkoutAge` uses the linked checkout directory's birth time at scan start. Exactly 48 hours is `within-48h`. Keep `unknown` and absent fields separate, including older builds without this field. `directoryAgeDays` floors mtime age and cannot establish creation age. `git-inventory` also reports `checkoutAge` on reciprocal registrations of selected owners, including external paths. Age screening is independent of detached or missing registrations, ownership, activity and quarantine policy. Never retire by age alone.
+
 ## Grade selected linked checkouts
 
 When a full Git audit times out, run `agentrinse worktree-grades --repo "$OWNER" --worktree "$CHECKOUT" --redact --json` on macOS or Linux. Use the canonical absolute owner and checkout paths. Repeat `--worktree` for up to 64 selections. Supply the same `--config` and provider home as the original audit. The report includes the full native registration count and one row per input in order. Check `graded`, `unknown` and each row's protection reasons. Retry smaller batches if the configured deadline expires. A grade is read-only evidence. It cannot authorize retirement or serve as input to a cleanup plan.
@@ -34,6 +40,10 @@ A global native GC reevaluates PRs during the run. Freeze exact PR numbers and u
 For OpenClaw lane caches, run `agentrinse storage --family openclaw --measure --json --redact`. It covers Crabbox sync staging and both generations of PR dependency storage. Use the reported review age for the selected rule (48 hours by default). A live lane can hold an old donor. Use Crabbox's staging receipts and OpenClaw's native PR lifetime checks to verify current use before any separately authorized cleanup. Keep recent, held and unresolved entries.
 
 For a project's experimental Vitest transform location, run `agentrinse storage --project "$PROJECT" --rule project.unverified-transform --measure --json --redact`. The opt-in scan counts only immediate regular hash-named files. Check the entry budget and coverage. Use the installed producer and live consumer checks to qualify any cleanup separately.
+
+For temporary OpenClaw PR wrapper copies, supply a reviewed physical root with `agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --max-entries 50000 --json --redact`. Read `prAnchors.layouts` and `directoryMtimeReview` for legacy and v3 counts. Keep retained locations separate. Under pressure, start with counts only. For private roots, add `--measure` for a lower bound on exported source file bytes when resources permit. Even `--max-entries 1000000` can be partial. Treat `parent-churn` as a stale listing. Check `coverage`, `excluded` and `measurement.reason`. Keep wrappers and donors pending native creation, lifetime and holder checks even when a wrapper is absent from the ledger.
+
+On macOS, count shared temporary wrappers separately with `agentrinse storage --pr-anchor-root /private/tmp --max-entries 50000 --json --redact`. Use the literal physical path as an ordinary user without other path selectors, rules or `--measure`. This counts only your direct mode 0700 matches. Treat missing counts as unknown.
 
 - Use `worktrees --root "$CONTAINER"` for physical checkouts without a known owner registration. Read `unresolvedReason` to distinguish an observed empty group from one containing files or an incomplete inspection. Use `storage-rules` and `storage` for developer caches, staging areas and volume evidence.
 - For a bounded provider audit, use `audit --no-state --quick --providers codex,claude --phase-timeout 5s --json --redact`. Quick scans skip size measurement.

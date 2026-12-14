@@ -140,7 +140,7 @@ agentrinse worktrees --root /work/current --root /work/legacy --repo /src/projec
 gwt finish-status --all --read-only | agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
 ```
 
-the default checks `~/.codex/worktrees`, `$CODEX_HOME/worktrees` and
+the default checks `~/.codex/worktrees`, `~/GIT/_Worktrees`, `$CODEX_HOME/worktrees` and
 `$DOTFILES_WORKTREES_ROOT` where configured. Repeat `--root` to replace the
 defaults. Supply `--repo` for owners with no surviving checkout in those roots.
 For an OpenClaw primary checkout, `--openclaw-pr-gc-stdin` joins a native
@@ -164,12 +164,25 @@ are lower bounds. Administrative bytes count only direct regular files in Git
 slots for missing checkouts, correlated by Git's backlink. Neither figure
 predicts reclaimed disk space.
 
+For a private shortlist of linked checkouts older than two days, including
+`~/.codex/worktrees/<project>/<worktree>`, check the report status and roots
+before filtering its entries.
+
+```bash
+agentrinse worktrees --json | jq '.data.entries[] | select(.checkoutAge == "over-48h")'
+```
+
+Both `worktrees` and `git-inventory` report `checkoutAge` for verified linked
+checkouts. The directory birth time must precede scan start by strictly more
+than 48 hours. Exactly 48 hours counts as `within-48h`. Missing, zero or future
+birth times are `unknown`. This review signal leaves quarantine policy unchanged.
+
 GWT input is optional. The command correlates native path records, Git registrations
 and GWT creation locks. Finished checkouts with all owners released, and cancelled checkouts with matching cancellation HEADs,
 are labelled for **native closeout review**. GWT status supplies provisional path evidence.
 Its public summary omits the recorded creation token and finished HEAD. The allocator must revalidate HEAD,
-owners, pins, holders, recovery state and shared dependencies. A directory's age
-records its mtime, which cannot prove inactivity. This command writes no state
+owners, pins, holders, recovery state and shared dependencies. `directoryAgeDays`
+records whole days since mtime, which cannot prove inactivity. This command writes no state
 and has no apply mode.
 
 from a Git worktree, inspect repository-scoped agent residue:
@@ -448,6 +461,12 @@ estimate. deadlines bound report latency and request cooperative cancellation;
 signal-ignoring platform calls may settle later, and their late results are
 ignored. quick output cannot enable apply, and it rejects offline-vacuum
 proposals and persistence paths.
+
+Codex and Claude workspace metadata still contributes to protection in quick
+audits. These reads check cancellation and accept up to 4 MiB per file.
+Oversized, changed, or invalid metadata leaves provider reachability unknown
+and keeps cleanup protected. To inventory registered worktrees without
+reading provider profile files, use `agentrinse worktrees --json`.
 
 create a non-executable report for issue filing:
 
