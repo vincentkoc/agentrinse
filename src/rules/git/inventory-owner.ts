@@ -122,6 +122,11 @@ export async function compareInventorySections(
   };
   return {
     objects: changed("objects"),
+    maintenanceLockMount: !sameMount(
+      join(common, "objects/maintenance.lock"),
+      oldMounts,
+      newMounts,
+    ),
     pack: changed("pack"),
     worktrees: changed("worktrees"),
     config: changed("config"),
