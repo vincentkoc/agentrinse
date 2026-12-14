@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
 
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { matchingGitRefPins } from "../adapters/git/refs.js";
 import { createAuditAdapters } from "../adapters/registry.js";
 import { PROVIDER_SPECS } from "../adapters/provider-specs.js";
@@ -36,17 +35,6 @@ import { resolveStateRoot, stateLayout } from "../state/layout.js";
 import { acquireApplyLock } from "../state/lock.js";
 import { listJsonRecordFiles } from "../state/records.js";
 import { confirmMutation, type ConfirmationDependencies } from "./confirmation.js";
-
-const execFileAsync = promisify(execFile);
-
-async function defaultGitRunner(args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    timeout: 15_000,
-  });
-  return result.stdout;
-}
 
 export type PurgeCommandOptions = {
   home: string;
@@ -267,7 +255,7 @@ export async function executePurgeCommand(
   });
   const purged: Array<QuarantineEntry | DatabaseBackupEntry | ProviderFileQuarantineEntry> = [];
   let reclaimedBytes = 0;
-  const runGit = options.dependencies?.runGit ?? defaultGitRunner;
+  const runGit = options.dependencies?.runGit ?? worktreeGit;
   try {
     for (const record of entries) {
       const entry = record.value;

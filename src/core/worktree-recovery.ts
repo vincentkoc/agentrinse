@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
 import type { Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { writeJsonAtomic } from "../state/json-file.js";
@@ -11,8 +10,6 @@ import { measurePath, type Measurement, type MeasureOptions } from "./measure.js
 import { findMountBoundaries, type MountBoundaryResult } from "./mount-boundaries.js";
 import { renameNoReplace } from "./no-clobber-rename.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
-
-const execFileAsync = promisify(execFile);
 
 export class WorktreeRecoveryError extends Error {
   override readonly name = "WorktreeRecoveryError";
@@ -48,14 +45,6 @@ export type PurgeWorktreeOptions = WorktreeRecoveryOptions & {
   allowUnexpired?: boolean;
   revalidateProtection?: (entry: QuarantineEntry) => Promise<void>;
 };
-
-async function defaultGitRunner(args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  return result.stdout;
-}
 
 function isMissing(error: unknown): boolean {
   return (
@@ -205,7 +194,7 @@ export function resolveDependencies(
   options: WorktreeRecoveryOptions,
 ): ResolvedRecoveryDependencies {
   return {
-    runGit: options.dependencies?.runGit ?? defaultGitRunner,
+    runGit: options.dependencies?.runGit ?? ((args) => worktreeGit(args, 0)),
     inspect: options.dependencies?.inspect ?? lstat,
     move:
       options.dependencies?.move ??

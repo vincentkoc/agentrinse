@@ -1,3 +1,5 @@
+import type { GitStatusFacts } from "./status.js";
+
 export type RepositoryGitRunner = (args: string[]) => Promise<string>;
 
 async function gitRefExists(runGit: RepositoryGitRunner, gitRef: string): Promise<boolean> {
@@ -35,6 +37,10 @@ async function gitRefContainsHead(
   return contains;
 }
 
+export async function reachableFromRemote(runGit: RepositoryGitRunner, head: string) {
+  return (await runGit(["rev-list", "--max-count=1", head, "--not", "--remotes"])).trim() === "";
+}
+
 export async function isPushedHead(
   runGit: RepositoryGitRunner,
   input: {
@@ -49,14 +55,27 @@ export async function isPushedHead(
     return false;
   }
   if (input.upstream === undefined) {
-    return (
-      (await runGit(["rev-list", "--max-count=1", input.head, "--not", "--remotes"])).trim() === ""
-    );
+    return reachableFromRemote(runGit, input.head);
   }
   const upstream = input.upstream.startsWith("refs/")
     ? input.upstream
     : `refs/remotes/${input.upstream}`;
-  return input.ahead === 0 && (await gitRefContainsHead(runGit, input.head, upstream));
+  return (
+    upstream.startsWith("refs/remotes/") &&
+    input.ahead === 0 &&
+    (await gitRefContainsHead(runGit, input.head, upstream))
+  );
+}
+
+export async function pushedWorktreeStatus(runGit: RepositoryGitRunner, status: GitStatusFacts) {
+  if (!status.head || !status.branch) return false;
+  return isPushedHead(runGit, {
+    head: status.head,
+    ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
+    ahead: status.ahead,
+    remoteConfigured: (await runGit(["remote"])).trim() !== "",
+    detached: false,
+  });
 }
 
 export async function matchingGitRefPins(

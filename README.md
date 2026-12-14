@@ -229,7 +229,22 @@ directory or home for repositories. linked-worktree aliases are deduplicated
 by their physical Git common directory. add `--apply --yes` only after
 reviewing the persisted plan.
 
-that moves a proven inactive linked worktree into quarantine. it does not
+Both profiles show each registered checkout and the reasons to keep it.
+In JSON, `data.worktreeDecisions` distinguishes eligibility from selection in
+the plan (`planned`). Last change uses the newer of the latest file or directory
+change and the checkout’s HEAD reflog entry. Reading files leaves no such signal.
+A process check skipped because the checkout is already protected appears as
+`not checked`. Incomplete inspections never authorize quarantine.
+If a deadline leaves rows unknown, use `agentrinse worktree-grades --repo /src/project --worktree /src/task --json` with the same provider home and config.
+Each verified row includes `evidence` unless redacted. These grades are read-only.
+
+History uses local remote-tracking refs without fetching. A branch without
+an upstream can qualify if any of those refs contains its tip, including
+through a merge. With an upstream, that upstream must contain the tip.
+`other-remote` means a different tracking ref contains it and the checkout
+stays protected. Squash merges do not establish ancestry.
+
+Applying the plan moves a proven inactive linked worktree into quarantine. It does not
 reclaim disk immediately. restore it or inspect a later permanent purge:
 
 ```bash
@@ -237,6 +252,10 @@ agentrinse undo <run-id>
 agentrinse purge --run <run-id>
 agentrinse purge --run <run-id> --apply --yes
 ```
+
+Purge checks reachability again before `git worktree remove`. It keeps the
+branch and leaves unrelated or missing registrations alone. Repository-wide
+`git worktree prune` could affect other checkouts.
 
 offline Codex database compaction is a separate experimental workflow. quit
 every Codex CLI and desktop process first:

@@ -71,7 +71,13 @@ native(
       selected: 1,
       graded: 1,
       unknown: 0,
-      rows: [{ state: "protected", path: target }],
+      rows: [
+        {
+          state: "protected",
+          path: target,
+          evidence: { changes: "dirty", processes: "not checked" },
+        },
+      ],
     });
     expect(out.data.rows[0].reasons).toEqual(
       expect.arrayContaining(["dirty-worktree", "user-pin"]),

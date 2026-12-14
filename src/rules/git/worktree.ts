@@ -50,10 +50,17 @@ export function worktreeProtectionRoots(
       `Git operation in progress: ${facts.operations.join(", ")}.`,
     );
   }
-  if (facts.unpushed === true) {
+  if (facts.remoteHistoryComplete === false) {
     protect(
-      "unpushed-commit",
-      "The worktree HEAD is ahead of or absent from local remote-tracking refs.",
+      "remote-history-incomplete",
+      "Shallow history cannot prove whether the work is pushed.",
+    );
+  } else if (facts.unpushed === true) {
+    protect("unpushed-commit", "Local remote-tracking refs do not contain the worktree HEAD.");
+  } else if (facts.remoteConfigured === true && !facts.detached && facts.remoteReachable !== true) {
+    protect(
+      "upstream-unverified",
+      "The configured upstream does not prove this checkout is pushed.",
     );
   }
   if (facts.processOwnership === "busy") {
@@ -127,7 +134,9 @@ export function worktreeProtectionRoots(
       "Filesystem mount boundaries could not be proven absent.",
     );
   }
-  if (typeof facts.ageMinutes !== "number" || facts.ageMinutes < minAgeMinutes) {
+  if (typeof facts.ageMinutes !== "number") {
+    protect("worktree-activity-incomplete", "The last worktree activity could not be established.");
+  } else if (facts.ageMinutes < minAgeMinutes) {
     protect("recent-resource", `Worktree is newer than ${minAgeMinutes} minutes.`);
   }
   if (facts.inspectionComplete !== true) {

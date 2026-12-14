@@ -5,6 +5,7 @@ import { isAbsolute, resolve } from "node:path";
 import { isPathInside } from "../core/safety.js";
 import { promisify } from "node:util";
 
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { createAuditAdapters, type AuditAdapterRegistryOptions } from "../adapters/registry.js";
 import { confirmApply } from "./apply.js";
@@ -20,7 +21,12 @@ import { runFullAudit, type AuditProgressEvent } from "../core/audit.js";
 import { CommandInterruptedError } from "../core/interruption.js";
 import { createCleanupPlan } from "../core/plan.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
-import { formatReclaimBytes, formatRunReclaimBytes } from "../output.js";
+import {
+  formatReclaimBytes,
+  formatRunReclaimBytes,
+  worktreeEvidence,
+  formatWorktreeEvidence,
+} from "../output.js";
 import { writeJsonAtomic } from "../state/json-file.js";
 import { resolveStateRoot, stateLayout } from "../state/layout.js";
 
@@ -71,6 +77,9 @@ type RunSummary = Pick<CleanupRun, "runId" | "status" | "reclaimedBytes"> & {
 };
 
 type SavedCleanSummary = {
+  worktrees: number;
+  protectedWorktrees: number;
+  worktreeDecisions: ReturnType<typeof worktreeDecisions>;
   gitInventory: { status: "not-run"; command: "git-inventory" };
   auditId: string;
   planId: string;
@@ -87,8 +96,6 @@ export type CloseoutSummary = SavedCleanSummary & {
   profile: "closeout";
   repositoryRoot: string;
   currentWorktree: string;
-  worktrees: number;
-  protectedWorktrees: number;
   eligibleActions: number;
   expectedReclaimBytes: number;
   pendingQuarantineBytes: number;
@@ -99,8 +106,6 @@ export type FleetSummary = SavedCleanSummary & {
   profile: "fleet";
   repositoryCount: number;
   riskCeiling: "safe" | "recoverable";
-  worktrees: number;
-  protectedWorktrees: number;
   candidateActions: number;
   selectedActions: number;
   excludedByRisk: number;
@@ -151,6 +156,7 @@ async function defaultRunCommand(
   args: string[],
   timeoutMs = 10_000,
 ): Promise<{ stdout: string; stderr: string }> {
+  if (command === "git") return { stdout: await worktreeGit(args, timeoutMs), stderr: "" };
   const result = await execFileAsync(command, args, {
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
@@ -298,6 +304,48 @@ function renderDiagnostics(diagnostics: readonly Diagnostic[]): string[] {
     : ["", "Diagnostics:", ...diagnostics.map(({ code, message }) => `  ${code}: ${message}`)];
 }
 
+function worktreeDecisions(paths: string[], findings: AuditReport["findings"], plan: CleanupPlan) {
+  const byPath = new Map(findings.map((finding) => [finding.resource.path, finding]));
+  const selected = new Set(
+    plan.actions.filter((a) => a.type === "worktree.quarantine").map((a) => a.resourceId),
+  );
+  return [...new Set([...paths, ...findings.map((f) => f.resource.path!)])].map((path) => {
+    const finding = byPath.get(path);
+    const facts = finding?.facts ?? {};
+    const state = finding?.state ?? "unknown";
+    const planned = finding !== undefined && selected.has(finding.resource.id);
+    return {
+      path,
+      branch: typeof facts.branch === "string" ? facts.branch : null,
+      state,
+      planned,
+      reasons: finding ? finding.roots.map((root) => root.code) : ["not-inspected"],
+      ...worktreeEvidence(facts),
+    };
+  });
+}
+
+function renderWorktrees(summary: CleanSummary): string[] {
+  return [
+    `Worktrees: ${summary.worktrees} (${summary.protectedWorktrees} protected)`,
+    ...summary.worktreeDecisions.map((row) => {
+      const decision = row.planned
+        ? "Plan to quarantine"
+        : row.state === "eligible"
+          ? "Eligible, outside plan"
+          : row.state === "unknown"
+            ? "Keep (unknown)"
+            : "Keep";
+      const reasons = row.reasons.length
+        ? " (" + row.reasons.map((reason) => reason.replaceAll("-", " ")).join(", ") + ")"
+        : "";
+      const branch = row.branch ? " [" + JSON.stringify(row.branch) + "]" : "";
+      return `  ${decision} ${JSON.stringify(row.path)}${branch}${reasons}
+    ${formatWorktreeEvidence(row)}`;
+    }),
+  ];
+}
+
 function renderCloseout(
   summary: CloseoutSummary,
   actions: CleanupPlan["actions"],
@@ -308,7 +356,7 @@ function renderCloseout(
     "AgentRinse closeout",
     "",
     `Repository: ${summary.repositoryRoot}`,
-    `Worktrees: ${summary.worktrees} (${summary.protectedWorktrees} protected)`,
+    ...renderWorktrees(summary),
     "Git pack storage and all linked registrations: agentrinse git-inventory --repo <owner>",
     `Eligible actions: ${summary.eligibleActions}`,
     `Estimated reclaim: ${formatReclaimBytes(summary.expectedReclaimBytes, actions)}`,
@@ -342,7 +390,7 @@ function renderFleet(
     "AgentRinse fleet cleanup",
     "",
     `Repositories: ${summary.repositoryCount}`,
-    `Worktrees: ${summary.worktrees} (${summary.protectedWorktrees} protected)`,
+    ...renderWorktrees(summary),
     "Git pack storage and all linked registrations: agentrinse git-inventory --repo-root <parent>",
     `Risk ceiling: ${summary.riskCeiling}`,
     `Candidate actions: ${summary.candidateActions} (${riskCounts})`,
@@ -608,7 +656,11 @@ export async function executeCleanCommand(
         };
   const deadlineExceeded = auditDeadlineExceeded(audit);
   const selectedUnprovenTargets = countSelectedUnprovenTargets(audit, plan);
+  const decisions = worktreeDecisions(worktrees, gitFindings, plan);
   const savedSummary: SavedCleanSummary = {
+    worktrees: decisions.length,
+    protectedWorktrees: decisions.filter((row) => row.state !== "eligible").length,
+    worktreeDecisions: decisions,
     gitInventory: { status: "not-run", command: "git-inventory" },
     auditId: audit.auditId,
     planId: plan.planId,
@@ -616,7 +668,9 @@ export async function executeCleanCommand(
     planPath,
     configPath,
     auditIncomplete:
-      deadlineExceeded || audit.findings.some((finding) => finding.state === "unknown"),
+      deadlineExceeded ||
+      decisions.some((row) => row.state === "unknown") ||
+      audit.findings.some((finding) => finding.state === "unknown"),
     auditDeadlineExceeded: deadlineExceeded,
     selectedUnprovenTargets,
     ...runSummary,
@@ -628,8 +682,6 @@ export async function executeCleanCommand(
           profile: "closeout",
           repositoryRoot: repositoryRoot!,
           currentWorktree: currentWorktree!,
-          worktrees: gitFindings.length,
-          protectedWorktrees: gitFindings.filter((finding) => finding.state !== "eligible").length,
           eligibleActions: plan.actions.length,
           expectedReclaimBytes: plan.expectedReclaimBytes,
           pendingQuarantineBytes: plan.pendingQuarantineBytes ?? 0,
@@ -648,9 +700,6 @@ export async function executeCleanCommand(
             profile: "fleet" as const,
             repositoryCount: repositories.length,
             riskCeiling: maxRisk as "safe" | "recoverable",
-            worktrees: gitFindings.length,
-            protectedWorktrees: gitFindings.filter((finding) => finding.state !== "eligible")
-              .length,
             candidateActions: candidates.length,
             selectedActions: plan.actions.length,
             excludedByRisk: candidates.length - plan.actions.length,

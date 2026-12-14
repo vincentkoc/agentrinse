@@ -1,7 +1,7 @@
 import { sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { GitWorktreeAuditAdapter, GIT_OUTPUT_MAX_BUFFER_BYTES } from "../adapters/git/adapter.js";
-import { inventoryGit } from "../adapters/git/inventory-command.js";
+import { inventoryGit, statusOptions } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "../adapters/git/porcelain.js";
 import { createAuditAdapters } from "../adapters/registry.js";
 import { loadConfigForHome } from "../config/load.js";
@@ -28,6 +28,8 @@ import {
 } from "../rules/git/selected-binding.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 
+import { worktreeEvidence, formatWorktreeEvidence } from "../output.js";
+
 type Options = {
   repo: string[];
   worktree: string[];
@@ -41,6 +43,7 @@ type Row = {
   state: "unknown" | "eligible" | "protected";
   reasons: string[];
   resourceId?: string;
+  evidence?: ReturnType<typeof worktreeEvidence>;
 };
 type RunGit = typeof inventoryGit;
 type Session = {
@@ -51,45 +54,6 @@ type Session = {
   reachability: ReachabilityIndex;
   run: RunGit;
 };
-
-// A configured clean/process filter can run an external program during status. Skip affected
-// checkouts. Disable the inspected filters while running status even if attributes change.
-async function statusOptions(run: (args: string[]) => Promise<string>) {
-  const keys = (await run(["config", "--null", "--name-only", "--list"])).split("\0");
-  const drivers = new Set<string>();
-  for (const key of keys) {
-    const name = /^filter\.(.+)\.(clean|process)$/u.exec(key)?.[1];
-    if (name !== undefined) {
-      if (!/^[a-zA-Z0-9_-]+$/u.test(name) || drivers.size >= 64)
-        throw new Error("unsupported Git filter");
-      drivers.add(name);
-    }
-  }
-  const options = ["-c", "diff.ignoreSubmodules=all"];
-  if (drivers.size) {
-    const affected = await run([
-      "ls-files",
-      "-z",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "--",
-      ...Array.from(drivers, (name) => ":(attr:filter=" + name + ")"),
-    ]);
-    if (affected) throw new Error("external Git filter applies");
-    for (const name of drivers) {
-      options.push(
-        "-c",
-        "filter." + name + ".clean=",
-        "-c",
-        "filter." + name + ".process=",
-        "-c",
-        "filter." + name + ".required=false",
-      );
-    }
-  }
-  return options;
-}
 
 function targetAdapter(
   session: Session,
@@ -330,11 +294,8 @@ export async function executeWorktreeGrades(
             continue;
           }
           row.resourceId = finding.resource.id;
+          if (!options.redact) row.evidence = worktreeEvidence(finding.facts);
           row.reasons = [...new Set(finding.roots.map((root) => root.code))].sort();
-          if (finding.facts.remoteHistoryComplete === false) {
-            row.reasons = row.reasons.filter((code) => code !== "unpushed-commit");
-            row.reasons.push("remote-history-incomplete");
-          }
           if (finding.facts.gitRefInspectionComplete === false)
             row.reasons.push("git-ref-inspection-incomplete");
           if (
@@ -379,7 +340,13 @@ export async function executeWorktreeGrades(
     [
       data.graded + " graded, " + unknown + " unknown of " + rows.length + " selected",
       ...data.rows.map(
-        (r) => (r.path ?? "#" + (r.index + 1)) + "\t" + r.state + "\t" + r.reasons.join(", "),
+        (r) =>
+          (r.path ?? "#" + (r.index + 1)) +
+          "\t" +
+          r.state +
+          "\t" +
+          r.reasons.join(", ") +
+          (r.evidence ? "\n    " + formatWorktreeEvidence(r.evidence) : ""),
       ),
     ].join("\n") + "\n"
   );

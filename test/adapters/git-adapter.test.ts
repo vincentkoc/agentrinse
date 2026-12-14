@@ -150,6 +150,7 @@ describe("GitWorktreeAuditAdapter", () => {
           "",
         ].join("\0");
       }
+      if (command === "reflog") return "HEAD@{1}";
       if (command === "status") {
         return worktree === linked
           ? [
@@ -185,6 +186,7 @@ describe("GitWorktreeAuditAdapter", () => {
         }
         return `${args[3]}\n`;
       }
+      if (args.includes("--is-shallow-repository")) return "false";
       if (command === "rev-parse" && args.at(-1) === "refs/tags/v0.2.0^{commit}") {
         return "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n";
       }
@@ -307,6 +309,7 @@ describe("GitWorktreeAuditAdapter", () => {
           "",
         ].join("\0");
       }
+      if (command === "reflog") return "HEAD@{1}";
       if (command === "status") {
         const branch = worktree === main ? "main" : "task";
         const head =
@@ -421,9 +424,10 @@ describe("GitWorktreeAuditAdapter", () => {
       source: "config",
       detail: "User configuration pins this resource.",
     });
+    let activity = "HEAD@{1}";
     const adapter = new GitWorktreeAuditAdapter(
       main,
-      runner,
+      (args) => (args[2] === "reflog" ? Promise.resolve(activity) : runner(args)),
       async () => false,
       async () => ({ status: "idle", matches: [] }),
       reachability,
@@ -473,6 +477,13 @@ describe("GitWorktreeAuditAdapter", () => {
         }),
       }),
     ]);
+    activity = `HEAD@{${context.now.getTime() / 1000}}`;
+    const recent = await adapter.collect(context, await adapter.probe(context));
+    expect(await adapter.classify(context, recent.resources[1]!)).toMatchObject({
+      state: "protected",
+      candidateActions: [],
+      roots: [expect.objectContaining({ code: "recent-resource" })],
+    });
   });
 
   it("discovers an eligible linked worktree from real Git porcelain", async () => {

@@ -161,6 +161,19 @@ describe("clean closeout profile", () => {
 
     expect(result.summary.repositoryRoot).toBe(value.main);
     expect(result.summary.currentWorktree).toBe(value.linked);
+    expect(envelope.data).toMatchObject({
+      worktreeDecisions: expect.arrayContaining([
+        expect.objectContaining({
+          path: value.linked,
+          state: "protected",
+          planned: false,
+          changes: "dirty",
+          processes: "not checked",
+          history: "unknown",
+          lastActivity: expect.any(String),
+        }),
+      ]),
+    });
     expect(result.summary.worktrees).toBe(2);
     expect(result.summary.protectedWorktrees).toBe(2);
     expect(result.summary.eligibleActions).toBe(0);
@@ -401,6 +414,31 @@ describe("clean fleet profile", () => {
     expect(timeouts.every((timeoutMs) => timeoutMs === 12_345)).toBe(true);
   }, 30_000);
 
+  it("keeps a checkout with a missing upstream even when another remote ref contains HEAD", async () => {
+    const { home, main, linked, configPath } = await pushedGitFixture();
+    await runFixtureGit(["-C", main, "update-ref", "-d", "refs/remotes/origin/task"], { home });
+    const config = fixtureConfig([]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const result = await executeCleanCommand({
+      home,
+      config: configPath,
+      profile: "fleet",
+      repos: [main],
+      maxRisk: "recoverable",
+      apply: false,
+      yes: false,
+      json: false,
+    });
+    expect(result.plan.actions).toEqual([]);
+    expect(result.summary.worktreeDecisions.find((r) => r.path === linked)).toMatchObject({
+      history: "other-remote",
+      planned: false,
+      reasons: expect.arrayContaining(["upstream-unverified"]),
+    });
+    expect(result.output).toContain(`Keep "${linked}"`);
+  }, 30_000);
+
   it("applies safe artifacts and recoverable worktrees only at that ceiling", async () => {
     const safe = await gitFixture();
     const artifact = join(safe.main, "node_modules");
@@ -471,6 +509,15 @@ describe("clean fleet profile", () => {
     });
 
     expect(recoverableResult.summary.candidatesByRisk.recoverable).toBe(1);
+    expect(
+      recoverableResult.summary.worktreeDecisions.find((r) => r.path === recoverable.linked),
+    ).toMatchObject({
+      state: "eligible",
+      planned: true,
+      history: "pushed",
+      changes: "clean",
+      processes: "idle",
+    });
     expect(recoverableResult.run?.actions).toEqual([
       expect.objectContaining({
         type: "worktree.quarantine",
@@ -554,6 +601,10 @@ describe("clean audit budget and JSON progress", () => {
     });
 
     expect(result.summary.auditDeadlineExceeded).toBe(true);
+    expect(result.summary.worktreeDecisions).toHaveLength(2);
+    expect(
+      result.summary.worktreeDecisions.every((row) => row.state === "unknown" && !row.planned),
+    ).toBe(true);
     expect(result.summary.auditIncomplete).toBe(true);
     expect(
       result.audit.diagnostics.some(

@@ -202,7 +202,7 @@ matches the pinned Codex schema contract.
 - configured remote reachability with no unpushed commit
 - no Git operation, submodule, provider/session root, user pin, or live process
 - complete filesystem measurement with no special entry or mount boundary
-- age since the newest measured entry at or above the configured threshold
+- age of both the newest measured entry and the last HEAD reflog entry at or above the configured threshold
 - macOS or Linux
 
 Apply performs a fresh provider and Git audit under the mutation lock. It

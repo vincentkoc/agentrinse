@@ -81,6 +81,7 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
         return `${main}\n`;
       }
       const command = args[2];
+      if (command === "reflog") return "HEAD@{1}";
       if (command === "status") {
         if (args[1] === main) {
           return [
@@ -180,6 +181,7 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
       }
       const worktree = args[1];
       const command = args[2];
+      if (command === "reflog") return "HEAD@{1}";
       if (command === "status") {
         const branch = worktree === main ? "main" : "old-clean";
         return [

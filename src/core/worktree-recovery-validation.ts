@@ -1,3 +1,4 @@
+import { pushedWorktreeStatus } from "../adapters/git/refs.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import {
   countStatusSuppressedIndexEntries,
@@ -133,6 +134,16 @@ export async function validateQuarantinedEntry(
     statusSuppressedEntries > 0
   ) {
     fail("QUARANTINE_GIT_STATE_CHANGED", "quarantined worktree is no longer clean at planned HEAD");
+  }
+  // Undo must remain possible even if the upstream disappeared after quarantine.
+  if (
+    worktreePath !== entry.quarantinePath &&
+    !(await pushedWorktreeStatus(
+      (args) => dependencies.runGit(["-C", worktreePath, ...args]),
+      status,
+    ))
+  ) {
+    fail("QUARANTINE_GIT_STATE_CHANGED", "quarantined worktree HEAD is no longer proven pushed");
   }
   await assertNoGitOperations(entry, worktreePath, dependencies);
   const records = parseWorktreePorcelain(

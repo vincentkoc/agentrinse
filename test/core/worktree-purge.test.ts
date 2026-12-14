@@ -146,6 +146,37 @@ describe("worktree quarantine purge", () => {
     const removeCall = calls.find((args) => args.includes("worktree") && args.includes("remove"));
     expect(removeCall).toBeDefined();
     expect(removeCall).not.toContain("--force");
+    expect(
+      (await fixture.runGit(["-C", fixture.main, "rev-parse", "refs/heads/task"])).trim(),
+    ).toBe(fixture.action.target.head);
+    expect(await missing(fixture.linked)).toBe(false);
+  });
+
+  it("keeps the checkout recoverable if the upstream disappears during purge", async () => {
+    const fixture = await gitFixture();
+    const { result, quarantineDirectory, manifest } = await quarantined(fixture, "lost-upstream");
+    const options = {
+      manifestPath: result.manifestPath,
+      quarantineDirectory,
+      dependencies: { ...idle, runGit: fixture.runGit },
+    };
+    await expect(
+      purgeWorktreeQuarantine(manifest, {
+        ...options,
+        allowUnexpired: true,
+        revalidateProtection: async () => {
+          await fixture.runGit([
+            "-C",
+            fixture.main,
+            "update-ref",
+            "-d",
+            "refs/remotes/origin/task",
+          ]);
+        },
+      }),
+    ).rejects.toMatchObject({ code: "QUARANTINE_PURGE_FAILED" });
+    expect(await persistedStatus(result.manifestPath)).toBe("quarantined");
+    await undoWorktreeQuarantine(manifest, options);
     expect(await missing(fixture.linked)).toBe(false);
   });
 

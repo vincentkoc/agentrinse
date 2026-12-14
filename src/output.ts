@@ -30,6 +30,39 @@ export function formatRunReclaimBytes(run: Pick<CleanupRun, "reclaimedBytes" | "
   );
 }
 
+export function worktreeEvidence(facts: Record<string, unknown>) {
+  return {
+    lastActivity:
+      typeof facts.lastActivityMs === "number"
+        ? new Date(facts.lastActivityMs).toISOString()
+        : null,
+    changes:
+      facts.statusComplete !== true
+        ? "unknown"
+        : facts.dirty
+          ? "dirty"
+          : facts.statusSuppressedEntries
+            ? "hidden"
+            : "clean",
+    history:
+      facts.remoteReachable === true
+        ? "pushed"
+        : facts.reachableFromAnyRemote === true
+          ? "other-remote"
+          : facts.unpushed
+            ? "local-only"
+            : "unknown",
+    processes: facts.processOwnershipDeferred
+      ? "not checked"
+      : (facts.processOwnership ?? "unknown"),
+    matches: facts.processMatches ?? [],
+  };
+}
+
+export function formatWorktreeEvidence(row: ReturnType<typeof worktreeEvidence>) {
+  return `Last change ${row.lastActivity ?? "unknown"} | files ${row.changes} | history ${row.history} | processes ${row.processes}`;
+}
+
 export function renderAudit(report: AuditReport): string {
   const actionCount = report.findings.reduce(
     (total, finding) => total + finding.candidateActions.length,

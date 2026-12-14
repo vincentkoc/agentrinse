@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
 
 import { DEFAULT_WORKTREE_RETENTION } from "../../config/defaults.js";
 import type { AgentRinseConfig } from "../../config/schema.js";
@@ -27,15 +25,15 @@ import {
 import type { ReachabilityIndex } from "../../core/reachability.js";
 import { worktreeProtectionRoots } from "../../rules/git/worktree.js";
 import { shouldDeferProcessOwnership } from "../../rules/git/registration.js";
+import { worktreeGit } from "./inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "./porcelain.js";
-import { isPushedHead, matchingGitRefPins } from "./refs.js";
+import { isPushedHead, matchingGitRefPins, reachableFromRemote } from "./refs.js";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
   type GitStatusFacts,
 } from "./status.js";
 
-const execFileAsync = promisify(execFile);
 export type GitRunner = (args: string[], signal?: AbortSignal) => Promise<string>;
 export type GitPathExists = (path: string) => Promise<boolean>;
 export type GitProcessProbe = (path: string) => Promise<ProcessOwnershipResult>;
@@ -68,20 +66,6 @@ const DEFAULT_OPTIONS: GitWorktreeOptions = {
 // `git ls-files -z --stage` and `-z -v` scale with the index: about 100 bytes per tracked file.
 // 4 MiB failed whole-repository inspection at roughly 40k files.
 export const GIT_OUTPUT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-
-async function defaultGitRunner(
-  args: string[],
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: GIT_OUTPUT_MAX_BUFFER_BYTES,
-    timeout: timeoutMs,
-    signal,
-  });
-  return result.stdout;
-}
 
 function isMissing(error: unknown): boolean {
   return (
@@ -137,7 +121,13 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
   ) {
     const runner: GitRunner =
       runGit ??
-      ((args, signal) => defaultGitRunner(args, this.options.gitTimeoutMs ?? 10_000, signal));
+      ((args, signal) =>
+        worktreeGit(
+          args,
+          this.options.gitTimeoutMs ?? 10_000,
+          signal,
+          GIT_OUTPUT_MAX_BUFFER_BYTES,
+        ));
     this.runGit = async (args, signal) => {
       signal?.throwIfAborted();
       const output = await runner(args, signal);
@@ -280,6 +270,9 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       let remotes: string[] = [];
       let remoteReachable = false;
       let remoteHistoryComplete = true;
+      let reachableFromAnyRemote: boolean | undefined;
+      let lastActivityMs: number | undefined;
+      let ageMinutes: number | undefined;
       let repositoryCommonDir: string | undefined;
       let measurement: Measurement | undefined;
       let mountBoundaries: MountBoundaryResult = {
@@ -347,16 +340,14 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           );
           const head = status.head ?? record.head;
           if (head !== undefined) {
+            const git = (args: string[]) => runGit(["-C", worktreePath, ...args]);
             const configuredPins =
               this.reachability?.activeGitRefs(context.now.toISOString()) ?? [];
             let matchingPins: string[] = [];
             try {
-              matchingPins = await matchingGitRefPins(
-                (args) => runGit(["-C", worktreePath, ...args]),
-                head,
-                configuredPins,
-                { requireCompleteHistory: this.dependencies.selectedPath !== undefined },
-              );
+              matchingPins = await matchingGitRefPins(git, head, configuredPins, {
+                requireCompleteHistory: this.dependencies.selectedPath !== undefined,
+              });
             } catch (error) {
               signal?.throwIfAborted();
               gitRefInspectionComplete = false;
@@ -376,23 +367,23 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
               .filter((value): value is string => value !== undefined)
               .filter((value, index, values) => values.indexOf(value) === index)
               .sort();
-            remoteReachable = await isPushedHead((args) => runGit(["-C", worktreePath, ...args]), {
+            remoteReachable = await isPushedHead(git, {
               head,
               ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
               ahead: status.ahead,
               remoteConfigured: remotes.length > 0,
               detached: record.detached,
             });
-            if (
-              this.dependencies.selectedPath !== undefined &&
-              remotes.length > 0 &&
-              !record.detached &&
-              !remoteReachable
-            ) {
+            if (remotes.length > 0 && !record.detached) {
+              // Evidence from another remote must never override the configured upstream gate.
+              reachableFromAnyRemote =
+                remoteReachable ||
+                (status.upstream !== undefined && (await reachableFromRemote(git, head)));
+            }
+            if (reachableFromAnyRemote === false) {
               remoteHistoryComplete =
-                (
-                  await runGit(["-C", worktreePath, "rev-parse", "--is-shallow-repository"])
-                ).trim() === "false";
+                (await git(["rev-parse", "--is-shallow-repository"])).trim() === "false";
+              if (!remoteHistoryComplete) inspectionComplete = false;
             }
           } else {
             gitRefInspectionComplete = false;
@@ -408,10 +399,28 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           const untrackedCount = status?.untracked ?? 0;
           const conflictedCount = status?.conflicted ?? 0;
           const ignoredCount = status?.ignored ?? 0;
-          const ageMinutes =
-            measurement === undefined
-              ? undefined
-              : Math.max(0, (context.now.getTime() - measurement.newestMtimeMs) / 60_000);
+          if (measurement && !measurement.truncated && status.head) {
+            // A checkout or empty commit can move HEAD without touching any tracked file.
+            const selector = (
+              await runGit([
+                "-C",
+                worktreePath,
+                "reflog",
+                "show",
+                "-1",
+                "--date=unix",
+                "--format=%gD",
+                "HEAD",
+              ])
+            ).trim();
+            const headTime = Number(/^HEAD@\{(\d+)\}$/u.exec(selector)?.[1]) * 1000;
+            if (Number.isNaN(new Date(headTime).getTime())) {
+              inspectionComplete = false;
+            } else {
+              lastActivityMs = Math.max(measurement.newestMtimeMs, headTime);
+              ageMinutes = Math.max(0, (context.now.getTime() - lastActivityMs) / 60_000);
+            }
+          }
           const deferOwnership = shouldDeferProcessOwnership({
             isMain: worktreePath === mainWorktreePath,
             platform: this.options.platform,
@@ -484,9 +493,10 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           branch: status?.branch ?? record.branch,
           upstream: status?.upstream,
           gitRefs,
-          ...(this.dependencies.selectedPath === undefined
-            ? {}
-            : { gitRefInspectionComplete, remoteHistoryComplete }),
+          gitRefInspectionComplete,
+          remoteHistoryComplete,
+          reachableFromAnyRemote,
+          statusComplete: status !== undefined,
           detached: record.detached,
           bare: record.bare,
           locked: record.locked,
@@ -504,10 +514,8 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           mountBoundaryPaths: mountBoundaries.paths,
           mountBoundaryReason:
             mountBoundaries.status === "unknown" ? mountBoundaries.reason : undefined,
-          ageMinutes:
-            measurement === undefined
-              ? undefined
-              : Math.max(0, (context.now.getTime() - measurement.newestMtimeMs) / 60_000),
+          lastActivityMs,
+          ageMinutes,
           hasSubmodules,
           platform: this.options.platform,
           staged,
@@ -533,10 +541,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           localReachable,
           remoteReachable,
           remoteConfigured,
-          unpushed:
-            status?.upstream !== undefined
-              ? ahead > 0
-              : remoteConfigured && !record.detached && !remoteReachable,
+          unpushed: reachableFromAnyRemote === false && remoteHistoryComplete,
           remoteProof:
             status?.upstream !== undefined
               ? "configured-upstream"

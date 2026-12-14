@@ -205,9 +205,9 @@ repository from the planned action rather than `adapters.git.root`.
 
 ## Worktree Quarantine
 
-`worktrees.minAgeMinutes` defaults to 14 days and is measured from the newest
-entry in the complete worktree scan. `worktrees.quarantineTtlMinutes` defaults
-to 7 days and may not exceed 30 days.
+`worktrees.minAgeMinutes` defaults to 14 days and uses the later of the newest
+entry in the complete worktree scan and the latest HEAD reflog entry.
+`worktrees.quarantineTtlMinutes` defaults to 7 days and may not exceed 30 days.
 
 Quarantine is never selected unless `plan.maxRisk` or a command-specific
 `--max-risk` is `recoverable` or higher. It retains all bytes until explicit

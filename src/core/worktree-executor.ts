@@ -1,16 +1,15 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, mkdir, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
 
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
 } from "../adapters/git/status.js";
-import { isPushedHead } from "../adapters/git/refs.js";
+import { pushedWorktreeStatus } from "../adapters/git/refs.js";
 import type { WorktreeQuarantineAction } from "../contracts/action.js";
 import {
   quarantineEntryIdSchema,
@@ -30,7 +29,6 @@ import { renameNoReplace } from "./no-clobber-rename.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
 import { lockOwnedWorktree, unlockOwnedWorktree } from "./worktree-lock.js";
 
-const execFileAsync = promisify(execFile);
 const QUARANTINE_OWNER_DIRECTORY = ".agentrinse-owner";
 
 type QuarantineContainerIdentity = {
@@ -93,15 +91,6 @@ export type ExecuteWorktreeQuarantineOptions = {
   quarantineDirectory: string;
   dependencies?: WorktreeExecutorDependencies;
 };
-
-async function defaultGitRunner(args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    timeout: 15_000,
-  });
-  return result.stdout;
-}
 
 function isMissing(error: unknown): boolean {
   return (
@@ -370,14 +359,10 @@ async function assertCleanPushedGitState(
       { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
     );
   }
-  const remoteConfigured = (await runGit(["-C", worktreePath, "remote"])).trim() !== "";
-  const pushed = await isPushedHead((args) => runGit(["-C", worktreePath, ...args]), {
-    head: action.target.head,
-    ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
-    ahead: status.ahead,
-    remoteConfigured,
-    detached: status.branch === undefined,
-  }).catch(() => false);
+  const pushed = await pushedWorktreeStatus(
+    (args) => runGit(["-C", worktreePath, ...args]),
+    status,
+  ).catch(() => false);
   if (action.target.branch === undefined || !pushed) {
     throw new WorktreeExecutionError(
       "worktree HEAD is no longer proven pushed before quarantine",
@@ -406,7 +391,7 @@ export async function executeWorktreeQuarantine(
   options: ExecuteWorktreeQuarantineOptions,
 ): Promise<WorktreeExecutionResult> {
   const dependencies = options.dependencies ?? {};
-  const runGit = dependencies.runGit ?? defaultGitRunner;
+  const runGit = dependencies.runGit ?? worktreeGit;
   const inspect = dependencies.inspect ?? lstat;
   const platform = dependencies.platform ?? process.platform;
   const move =
