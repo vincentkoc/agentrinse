@@ -168,6 +168,7 @@ export function buildProgram(): Command {
       collectOption,
       [],
     )
+    .option("--open-unlinked <mountpoint>", "observe open unlinked files on a local APFS mount")
     .option("--system", "include known system-owned storage locations on this platform", false)
     .option(
       "--at <rule=path>",

@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- `storage --open-unlinked <mountpoint>` reports a same-user lower bound for open unlinked regular files on a local macOS APFS volume. This reports logical bytes and leaves allocated and reclaimable bytes unknown.
+
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
 
 - `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.

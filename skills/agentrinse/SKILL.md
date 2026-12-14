@@ -43,6 +43,8 @@ A global native GC reevaluates PRs during the run. Freeze exact PR numbers and u
 
 ## Pick the scope
 
+For macOS disk pressure unexplained by directory totals, run `agentrinse storage --open-unlinked /System/Volumes/Data --json --redact`. Read `openUnlinkedEvidence` as a same-user lower bound on logical bytes and keep physical reclaim unknown. An unavailable result cannot establish absence. The probe takes no action on holders.
+
 For OpenClaw lane caches, run `agentrinse storage --family openclaw --measure --json --redact`. It covers Crabbox sync staging and both generations of PR dependency storage. Use the reported review age for the selected rule (48 hours by default). A live lane can hold an old donor. Use Crabbox's staging receipts and OpenClaw's native PR lifetime checks to verify current use before any separately authorized cleanup. Keep recent, held and unresolved entries.
 
 For a project's experimental Vitest transform location, run `agentrinse storage --project "$PROJECT" --rule project.unverified-transform --measure --json --redact`. The opt-in scan counts only immediate regular hash-named files. Check the entry budget and coverage. Use the installed producer and live consumer checks to qualify any cleanup separately.

@@ -52,6 +52,14 @@ agentrinse storage --native-volume /mnt/data
 
 APFS reports snapshot counts, purgeability and container capacity. Btrfs reports device, allocated and unallocated bytes. A changed mount or failed probe yields `unavailable`. Missing APFS capacity or purgeability yields `partial` and preserves the known counts. Native counters describe the selected filesystem. Inspect an OrbStack guest from inside the running guest to obtain its counters. Sparse images, shared extents and snapshots prevent a physical reclaim estimate.
 
+Files can remain open after their last directory entry is removed. On macOS, select an exact local APFS mountpoint to check the regular files still visible to the current user:
+
+```sh
+agentrinse storage --open-unlinked /System/Volumes/Data --json --redact
+```
+
+Read `data.openUnlinkedEvidence`. `lower-bound` reports observed logical bytes once per inode. `unavailable` means the probe could not verify any matching files. macOS can omit processes or mapped files, and files can change during the scan. The report omits filenames and process names, leaves allocated and reclaimable bytes unknown, and takes no action on holders.
+
 ## Git pack storage
 
 Pass one or more durable repository roots explicitly. For example, `agentrinse storage --family git --repo /work/projects/one --repo /work/projects/two --json`. Bare common directories also work. A linked checkout reports that it needs its durable owner. The inventory reads metadata for direct regular files in the owner's `objects/pack` directory. It does not read objects, follow alternates, or run Git maintenance.

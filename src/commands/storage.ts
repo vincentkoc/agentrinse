@@ -8,6 +8,7 @@ import { observeArea, type AreaReport } from "../core/storage-area.js";
 import { protectedStorageName } from "../core/storage-measurement.js";
 import { literal, selectStorageLocations } from "./storage-selection.js";
 import { inspectNativeVolume } from "../rules/storage/native-volume.js";
+import { inspectOpenUnlinkedVolume } from "../rules/storage/open-unlinked.js";
 import { storageFamily } from "../rules/storage/location.js";
 import { localStorageLocations } from "../rules/storage/catalog.js";
 import {
@@ -42,6 +43,7 @@ export type StorageOptions = {
   prAnchorRoot?: string[];
   volume?: string[];
   nativeVolume?: string[];
+  openUnlinked?: string;
   maxEntries?: string;
   measure?: boolean;
   rule?: string[];
@@ -61,7 +63,7 @@ export async function inventoryStorage(
 ) {
   const home = literal(options.home);
   const nativeOnly =
-    options.nativeVolume?.length &&
+    (options.nativeVolume?.length || options.openUnlinked !== undefined) &&
     !options.family?.length &&
     !options.rule?.length &&
     !options.at?.length &&
@@ -92,6 +94,8 @@ export async function inventoryStorage(
   const retained = [...new Set((options.retainedRoot ?? []).map(literal))];
   const volumes = [...new Set((options.volume ?? []).map(literal))];
   const nativeVolumes = [...new Set((options.nativeVolume ?? []).map(literal))];
+  const openUnlinkedPath =
+    options.openUnlinked === undefined ? undefined : literal(options.openUnlinked);
   if (nativeVolumes.length > 8) throw new Error("At most eight native volumes may be requested");
   const repos = [...new Set((options.repo ?? []).map(literal))];
   const staging = [...new Set((options.crabboxRoot ?? []).map(literal))];
@@ -100,6 +104,7 @@ export async function inventoryStorage(
     projects.length +
     supplied.length +
     nativeVolumes.length +
+    Number(openUnlinkedPath !== undefined) +
     volumes.length +
     repos.length +
     anchorRoots.length +
@@ -198,9 +203,9 @@ export async function inventoryStorage(
     );
   }
   const openClawFamily = families.includes("openclaw");
-  const defaultScan = ![staging, repos, retained, volumes, nativeVolumes].some(
-    (paths) => paths.length,
-  );
+  const defaultScan =
+    openUnlinkedPath === undefined &&
+    ![staging, repos, retained, volumes, nativeVolumes].some((paths) => paths.length);
   const prRule = rules.has(prDependenciesRule.id);
   const prDependencies =
     selected("openclaw") && (prRule || (!explicitLocations && (openClawFamily || defaultScan)))
@@ -303,6 +308,10 @@ export async function inventoryStorage(
     nativeVolumeEvidence.push(
       await inspectNativeVolume(path, platform, deps.readMounts ?? readStorageMounts),
     );
+  const openUnlinkedEvidence =
+    openUnlinkedPath === undefined
+      ? undefined
+      : await inspectOpenUnlinkedVolume(openUnlinkedPath, platform, deps.readMounts);
   const volumeEvidence = volumes.map((path) => ({
     path,
     coveringMount: mounts ? (coveringMount(path, mounts) ?? null) : null,
@@ -318,6 +327,7 @@ export async function inventoryStorage(
       (prAnchors.coverage !== "direct-complete" ||
         prAnchors.excluded > 0 ||
         prAnchors.measurement !== undefined)) ||
+    openUnlinkedEvidence !== undefined ||
     nativeVolumeEvidence.some((v) => v.status !== "observed") ||
     areas.some(
       (a) => a.coverage !== "missing" && a.measurement && a.measurement.extent !== "complete",
@@ -349,6 +359,7 @@ export async function inventoryStorage(
       omittedMounts: publicTemp ? relevant.length : Math.max(0, relevant.length - 128),
       volumeEvidence,
       ...(nativeVolumes.length ? { nativeVolumeEvidence } : {}),
+      ...(openUnlinkedEvidence ? { openUnlinkedEvidence } : {}),
       gitPacks,
       crabbox,
       ...(prDependencies ? { prDependencies } : {}),
@@ -367,6 +378,7 @@ export async function executeStorageCommand(options: StorageOptions, deps: Depen
   const policy = config.storage;
   const explicitScope =
     options.system ||
+    options.openUnlinked !== undefined ||
     [
       options.rule,
       options.family,

@@ -16,6 +16,7 @@ function formatNativeVolume(
 export function formatStorageReport(view: StorageReport["data"], status: StorageReport["status"]) {
   const anchors = view.prAnchors;
   const measured = anchors?.measurement;
+  const unlinked = view.openUnlinkedEvidence;
   const present = view.areas.filter((a) => a.coverage !== "missing");
   return (
     [
@@ -33,6 +34,19 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           "Volume " + v.path + "  " + (v.coveringMount?.filesystem ?? "unknown") + " (mount table)",
       ),
       ...(view.nativeVolumeEvidence ?? []).map(formatNativeVolume),
+      ...(unlinked
+        ? [
+            "Open unlinked files  " +
+              unlinked.path +
+              "  " +
+              (unlinked.status === "lower-bound"
+                ? unlinked.observedFiles +
+                  " files, " +
+                  unlinked.logicalBytes +
+                  " logical bytes (same-user lower bound)"
+                : "unavailable"),
+          ]
+        : []),
       ...view.gitPacks.repositories.map((r) => "Git pack store  " + r.coverage + "  " + r.path),
       ...Object.entries(view.gitPacks.byKind).map(
         ([kind, g]) =>
