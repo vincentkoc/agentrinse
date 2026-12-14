@@ -28,13 +28,15 @@ export function temporaryName(kind: GitFileKind) {
 }
 
 export function gitFileObservation(kind: GitFileKind, stats: BigIntStats) {
+  const { mtimeNs, ctimeNs } = stats;
   return {
     kind,
     key: stats.dev + ":" + stats.ino,
     logical: stats.size,
     allocated: stats.blocks * 512n,
     links: stats.nlink,
-    stamp: stats.mode + ":" + stats.mtimeNs + ":" + stats.ctimeNs,
+    stamp: stats.mode + ":" + mtimeNs + ":" + ctimeNs,
+    latestChangeNs: mtimeNs <= 0n || ctimeNs <= 0n ? null : mtimeNs > ctimeNs ? mtimeNs : ctimeNs,
   };
 }
 type Observation = ReturnType<typeof gitFileObservation>;
@@ -68,6 +70,7 @@ type Identity = {
   first: Observation;
   aliases: number;
   tempNames: number;
+  hasTempPackName: boolean;
   mixedKinds: boolean;
   changed: boolean;
   adminKind: string | null;
@@ -81,6 +84,7 @@ export class GitIdentityLedger {
       first: s,
       aliases: 1,
       tempNames: Number(temporaryName(s.kind)),
+      hasTempPackName: s.kind === "temporary-pack-name",
       mixedKinds: false,
       changed: changed || s.links < 1n,
       adminKind: s.kind.startsWith("admin-") ? s.kind : null,
@@ -98,6 +102,7 @@ export class GitIdentityLedger {
     }
     previous.aliases += incoming.aliases;
     previous.tempNames += incoming.tempNames;
+    previous.hasTempPackName ||= incoming.hasTempPackName;
     previous.mixedKinds ||= incoming.mixedKinds || previous.first.kind !== s.kind;
     if (incoming.adminKind)
       previous.adminKind =
@@ -112,13 +117,19 @@ export class GitIdentityLedger {
       previous.first.links !== s.links ||
       BigInt(previous.aliases) > s.links;
   }
-  report() {
+  report(started: Date) {
     const all = fresh(),
       admin = fresh(),
       allTemp = fresh(),
       tempOnly = fresh(),
       mixed = fresh(),
-      unseen = fresh();
+      unseen = fresh(),
+      older = fresh(),
+      recent = fresh(),
+      unknown = fresh(),
+      olderSingleLink = fresh();
+    const startedNs = BigInt(started.getTime()) * 1_000_000n;
+    const cutoff = startedNs - 48n * 3_600_000_000_000n;
     const adminGroups = new Map<string, Count>();
     const kinds = new Map<string, Count>();
     let names = 0,
@@ -151,6 +162,13 @@ export class GitIdentityLedger {
       if (f.tempNames < f.aliases) add(mixed, f.first);
       else if (BigInt(f.aliases) === f.first.links) add(tempOnly, f.first);
       else add(unseen, f.first);
+      if (!f.hasTempPackName) continue;
+      const change = f.first.latestChangeNs;
+      if (change === null || change > startedNs) add(unknown, f.first);
+      else if (change < cutoff) {
+        add(older, f.first);
+        if (f.first.links === 1n) add(olderSingleLink, f.first);
+      } else add(recent, f.first);
     }
     return {
       observedNames: names,
@@ -165,6 +183,12 @@ export class GitIdentityLedger {
         allLinksAccountedForAndTemporary: serialCount(tempOnly),
         alsoHasNonTemporaryName: serialCount(mixed),
         unobservedLinks: serialCount(unseen),
+        packMetadataAge: {
+          over48h: serialCount(older),
+          within48h: serialCount(recent),
+          unknown: serialCount(unknown),
+          singleLinkOver48h: serialCount(olderSingleLink),
+        },
       },
       missingAdminFiles: serialCount(admin),
       missingAdminByState: Object.fromEntries(
