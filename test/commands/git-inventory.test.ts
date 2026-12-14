@@ -190,6 +190,37 @@ describe("git-inventory", () => {
     });
   }
 
+  it("reports complete pack name classification with zero reads for a partial owner", async () => {
+    const { repo, options, home } = await setup();
+    const common = join(repo, ".git");
+    const pack = join(common, "objects", "pack");
+    const worktrees = join(common, "worktrees");
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", join(home, "linked"), "HEAD"]);
+    await writeFile(
+      join(pack, "tmp_pack_body"),
+      Buffer.concat([Buffer.from("5041434b0000000200000001", "hex"), Buffer.from("private body")]),
+    );
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile");
+    afterLooseScan(async () => {
+      await rename(worktrees, join(home, "retained-worktrees"));
+      await mkdir(worktrees);
+    });
+
+    const output = await executeGitInventory(
+      { ...options, packHeaders: true, looseObjects: true },
+      { mounts },
+    );
+
+    expect(output).toContain("Git inventory (degraded): 1 stores, 1 partial or withheld owners.");
+    expect(output).toContain(
+      "Temporary pack name classification (complete, 1/1 complete stores): 0 empty, 0 header only, 1 unknown contents",
+    );
+    expect(output).toContain(
+      "Temporary pack header reads attempted: 0. Only exact 12-byte files are eligible.",
+    );
+    expect(opened.mock.calls.filter(([path]) => path.startsWith(pack))).toHaveLength(0);
+  });
+
   it.each([
     "index update",
     "replaced pack",
