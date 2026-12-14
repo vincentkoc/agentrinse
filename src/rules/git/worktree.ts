@@ -5,7 +5,7 @@ import type { ReachabilityIndex } from "../../core/reachability.js";
 import { registrationProtections } from "./registration.js";
 
 export function sessionProtection(root: RootEvidence): boolean {
-  return ["stored-thread-workspace", "recent-session", "active-session"].includes(root.code);
+  return ["recent-session", "active-session", "unknown-provider-state"].includes(root.code);
 }
 
 export function confirmedRetention(root: RootEvidence): boolean {
@@ -31,6 +31,11 @@ export function worktreeProtectionRoots(
     roots.push({ code, source, observedAt, detail });
   }
 
+  if (facts.missing === true) {
+    if (facts.locked !== undefined || facts.prunable !== undefined) return roots;
+    protect("missing-worktree", "The checkout is missing and Git has not marked it prunable.");
+    return roots;
+  }
   if (facts.processOwnership === "busy") {
     protect(
       "live-process-worktree",
@@ -47,8 +52,6 @@ export function worktreeProtectionRoots(
   if (typeof facts.ageMinutes === "number" && facts.ageMinutes < minAgeMinutes) {
     protect("recent-resource", `Worktree is newer than ${minAgeMinutes} minutes.`);
   }
-  if (facts.directoryMtimeMs !== undefined && roots.some(confirmedRetention))
-    return roots.sort((a, b) => a.code.localeCompare(b.code));
   if (
     Number(facts.staged ?? 0) +
       Number(facts.modified ?? 0) +
@@ -89,6 +92,8 @@ export function worktreeProtectionRoots(
       "The configured upstream does not prove this checkout is pushed.",
     );
   }
+  if (facts.directoryMtimeMs !== undefined && roots.some(confirmedRetention))
+    return roots.sort((a, b) => a.code.localeCompare(b.code));
   if (facts.processOwnership === "unknown") {
     protect(
       "process-ownership-incomplete",

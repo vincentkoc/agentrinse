@@ -137,6 +137,7 @@ function addPathRoot(
     detail: string;
     field: string;
     scope?: ReachabilityRoot["scope"];
+    resourceKinds?: ReachabilityRoot["resourceKinds"];
     describeMatch?: ReachabilityRoot["describeMatch"];
   },
 ): boolean {
@@ -152,6 +153,7 @@ function addPathRoot(
     ...(input.describeMatch ? { describeMatch: input.describeMatch } : {}),
     evidenceRef: sha256(`${input.source}\0${input.field}\0${path}`),
     ...(input.scope === undefined ? {} : { scope: input.scope }),
+    ...(input.resourceKinds ? { resourceKinds: input.resourceKinds } : {}),
   });
   return true;
 }
@@ -309,17 +311,8 @@ async function collectCodexReachability(
       ),
     );
     if (metadata.status === "absent") {
-      for (const path of await storedThreadDirectories(root, signal)) {
-        if (path.includes("\0")) continue;
-        addPathRoot(index, {
-          path,
-          code: "stored-thread-workspace",
-          source: "codex",
-          detail: "An unarchived Codex thread recorded this working directory.",
-          field: "threads.cwd",
-          scope: "exact",
-        });
-      }
+      for (const path of await storedThreadDirectories(root, signal))
+        index.noteThreadDirectory(path);
     }
     return diagnostics;
   }
@@ -348,14 +341,18 @@ async function collectCodexReachability(
         "electron-saved-workspace-roots",
       ),
     ),
-    parsePathRecord(
-      metadata.value["thread-workspace-root-hints"],
-      add(
-        "recent-session",
-        "Codex thread metadata references this workspace.",
-        "thread-workspace-root-hints",
-      ),
-    ),
+    parsePathRecord(metadata.value["thread-workspace-root-hints"], (path) => {
+      if (!index.noteThreadDirectory(path)) invalidPath = true;
+      else
+        addPathRoot(index, {
+          path,
+          code: "recent-session",
+          source: "codex",
+          field: "thread-workspace-root-hints",
+          detail: "Codex thread metadata references this workspace.",
+          resourceKinds: ["build-artifact"],
+        });
+    }),
   ];
 
   if (

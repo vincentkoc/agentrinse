@@ -1,3 +1,7 @@
+import { lstat, realpath } from "node:fs/promises";
+import { artifactNames } from "../../rules/builtin.generated.js";
+import { worktreeGit } from "./inventory-command.js";
+
 export type GitStatusFacts = {
   head?: string;
   branch?: string;
@@ -103,4 +107,65 @@ export function countStatusSuppressedIndexEntries(input: string): number {
         entry.startsWith("S ") ||
         (entry.length >= 2 && entry[1] === " " && /^[a-z]$/u.test(entry[0]!)),
     ).length;
+}
+
+// Preview-only status for a checkout that is already excluded from the plan.
+// Group untracked directories for this report. A quiet status is
+// inconclusive when index flags suppress changes.
+export async function previewWorktreeChanges(
+  path: string,
+  facts: Record<string, unknown>,
+  timeoutMs: number,
+  signal: AbortSignal,
+  maxBuffer: number,
+) {
+  const git = (...args: string[]) =>
+    worktreeGit(["-C", path, ...args], timeoutMs, signal, maxBuffer);
+  const sameDirectory = async () => {
+    const after = await lstat(path);
+    return after.dev === facts.device && after.ino === facts.inode && after.isDirectory();
+  };
+  try {
+    if (signal.aborted || (await realpath(path)) !== path) return "unknown";
+    // Positive evidence only. An empty result still requires the whole checkout.
+    if (
+      await git(
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--directory",
+        "--no-empty-directory",
+        "--exclude-standard",
+        "--",
+        ".*",
+        ...artifactNames,
+      )
+    ) {
+      return (await sameDirectory()) ? "ignored" : "unknown";
+    }
+    const status = parseGitStatusPorcelainV2(
+      await git(
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "-z",
+        "--no-renames",
+        "--untracked-files=normal",
+        "--ignored=matching",
+      ),
+    );
+    if (status.head !== facts.head || status.branch !== facts.branch) return "unknown";
+    const changed = status.staged + status.modified + status.untracked + status.conflicted > 0;
+    const result = changed
+      ? "dirty"
+      : status.ignored
+        ? "ignored"
+        : countStatusSuppressedIndexEntries(await git("ls-files", "-v", "-z"))
+          ? "hidden"
+          : "clean";
+    return (await sameDirectory()) ? result : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

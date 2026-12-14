@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
@@ -5,6 +6,8 @@ import { isAbsolute, resolve } from "node:path";
 import { isPathInside } from "../core/safety.js";
 import { promisify } from "node:util";
 
+import { GIT_OUTPUT_MAX_BUFFER_BYTES } from "../adapters/git/adapter.js";
+import { previewWorktreeChanges } from "../adapters/git/status.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { createAuditAdapters, type AuditAdapterRegistryOptions } from "../adapters/registry.js";
@@ -79,7 +82,7 @@ type RunSummary = Pick<CleanupRun, "runId" | "status" | "reclaimedBytes"> & {
 type SavedCleanSummary = {
   worktrees: number;
   protectedWorktrees: number;
-  worktreeDecisions: ReturnType<typeof worktreeDecisions>;
+  worktreeDecisions: Awaited<ReturnType<typeof worktreeDecisions>>;
   gitInventory: { status: "not-run"; command: "git-inventory" };
   auditId: string;
   planId: string;
@@ -304,25 +307,78 @@ function renderDiagnostics(diagnostics: readonly Diagnostic[]): string[] {
     : ["", "Diagnostics:", ...diagnostics.map(({ code, message }) => `  ${code}: ${message}`)];
 }
 
-function worktreeDecisions(paths: string[], findings: AuditReport["findings"], plan: CleanupPlan) {
+function primaryReason(state: string, codes: string[], changes: string, minAgeMinutes: number) {
+  if (state === "prunable") return "Git marks the missing checkout registration as prunable";
+  if (state === "eligible") return "Clean, pushed, old enough, idle and fully verified";
+  if (codes.includes("main-worktree")) return "Main checkout";
+  if (codes.includes("current-worktree")) return "Current checkout";
+  if (codes.includes("git-lock")) return "Locked by Git";
+  if (codes.includes("live-process-worktree")) return "In use by a running process";
+  if (codes.includes("active-session")) return "Active agent session";
+  if (codes.includes("user-pin")) return "Pinned";
+  if (changes === "dirty" || codes.includes("dirty-worktree"))
+    return "Uncommitted or untracked work";
+  if (changes === "ignored" || codes.includes("ignored-worktree-content"))
+    return "Contains ignored files";
+  if (changes === "hidden") return "Git index flags hide changes";
+  if (codes.includes("detached-worktree")) return "No branch checked out";
+  if (codes.includes("unpushed-commit")) return "Commit absent from local remote-tracking history";
+  if (codes.includes("recent-resource"))
+    return `Changed within ${minAgeMinutes % 1440 === 0 ? minAgeMinutes / 1440 + " days" : minAgeMinutes + " minutes"}`;
+  if (codes.includes("remote-history-incomplete")) return "Shallow history cannot establish a push";
+  if (codes.includes("unknown-provider-state")) return "Agent workspace ownership is unverified";
+  return (codes[0] ?? "inspection incomplete").replaceAll("-", " ");
+}
+
+async function worktreeDecisions(
+  paths: string[],
+  findings: AuditReport["findings"],
+  plan: CleanupPlan,
+  config: AgentRinseConfig,
+  previewSignal?: AbortSignal,
+) {
   const byPath = new Map(findings.map((finding) => [finding.resource.path, finding]));
   const selected = new Set(
     plan.actions.filter((a) => a.type === "worktree.quarantine").map((a) => a.resourceId),
   );
-  return [...new Set([...paths, ...findings.map((f) => f.resource.path!)])].map((path) => {
+  const rows = [...new Set([...paths, ...findings.map((f) => f.resource.path!)])].map((path) => {
     const finding = byPath.get(path);
     const facts = finding?.facts ?? {};
-    const state = finding?.state ?? "unknown";
-    const planned = finding !== undefined && selected.has(finding.resource.id);
+    const prunable =
+      facts.missing === true &&
+      facts.locked === undefined &&
+      facts.prunable !== undefined &&
+      !facts.isMain &&
+      !facts.bare;
     return {
       path,
       branch: typeof facts.branch === "string" ? facts.branch : null,
-      state,
-      planned,
-      reasons: finding ? finding.roots.map((root) => root.code) : ["not-inspected"],
+      state: prunable ? "prunable" : (finding?.state ?? "unknown"),
+      planned: finding !== undefined && selected.has(finding.resource.id),
+      reasons: finding ? [...new Set(finding.roots.map((root) => root.code))] : ["not-inspected"],
       ...worktreeEvidence(facts),
     };
   });
+  // The saved plan is final. Extra preview observations cannot promote a checkout.
+  if (previewSignal) {
+    await Readable.from(rows).forEach(
+      async (row: (typeof rows)[number]) => {
+        if (!row.directoryChangedAt || previewSignal.aborted) return;
+        row.changes = await previewWorktreeChanges(
+          row.path,
+          byPath.get(row.path)!.facts,
+          config.audit.gitTimeoutMs,
+          previewSignal,
+          GIT_OUTPUT_MAX_BUFFER_BYTES,
+        );
+      },
+      { concurrency: 4 },
+    );
+  }
+  return rows.map((row) => ({
+    ...row,
+    reason: primaryReason(row.state, row.reasons, row.changes, config.worktrees.minAgeMinutes),
+  }));
 }
 
 function renderWorktrees(summary: CleanSummary): string[] {
@@ -333,14 +389,11 @@ function renderWorktrees(summary: CleanSummary): string[] {
         ? "Plan to quarantine"
         : row.state === "eligible"
           ? "Eligible, outside plan"
-          : row.state === "unknown"
-            ? "Keep (unknown)"
+          : row.state === "prunable"
+            ? "Prunable"
             : "Keep";
-      const reasons = row.reasons.length
-        ? " (" + row.reasons.map((reason) => reason.replaceAll("-", " ")).join(", ") + ")"
-        : "";
       const branch = row.branch ? " [" + JSON.stringify(row.branch) + "]" : "";
-      return `  ${decision} ${JSON.stringify(row.path)}${branch}${reasons}
+      return `  ${decision} ${JSON.stringify(row.path)}${branch} — ${row.reason}
     ${formatWorktreeEvidence(row)}`;
     }),
   ];
@@ -581,6 +634,7 @@ export async function executeCleanCommand(
           },
         ]
       : [];
+  const deadline = AbortSignal.timeout(scoped.audit.deadlineMs);
   const audit = await runFullAudit({
     home,
     config: scoped,
@@ -656,10 +710,28 @@ export async function executeCleanCommand(
         };
   const deadlineExceeded = auditDeadlineExceeded(audit);
   const selectedUnprovenTargets = countSelectedUnprovenTargets(audit, plan);
-  const decisions = worktreeDecisions(worktrees, gitFindings, plan);
+  const decisions = await worktreeDecisions(
+    worktrees,
+    gitFindings,
+    plan,
+    scoped,
+    options.apply || deadlineExceeded
+      ? undefined
+      : options.signal
+        ? AbortSignal.any([deadline, options.signal])
+        : deadline,
+  );
+  if (!options.apply) options.signal?.throwIfAborted();
+  const previewIncomplete =
+    !options.apply &&
+    decisions.some(
+      (row) => row.directoryChangedAt && ["not checked", "unknown"].includes(row.changes),
+    );
   const savedSummary: SavedCleanSummary = {
     worktrees: decisions.length,
-    protectedWorktrees: decisions.filter((row) => row.state !== "eligible").length,
+    protectedWorktrees: decisions.filter(
+      (row) => row.state !== "eligible" && row.state !== "prunable",
+    ).length,
     worktreeDecisions: decisions,
     gitInventory: { status: "not-run", command: "git-inventory" },
     auditId: audit.auditId,
@@ -668,10 +740,11 @@ export async function executeCleanCommand(
     planPath,
     configPath,
     auditIncomplete:
+      previewIncomplete ||
       deadlineExceeded ||
       decisions.some((row) => row.state === "unknown") ||
       audit.findings.some((finding) => finding.state === "unknown"),
-    auditDeadlineExceeded: deadlineExceeded,
+    auditDeadlineExceeded: deadlineExceeded || (previewIncomplete && deadline.aborted),
     selectedUnprovenTargets,
     ...runSummary,
   };

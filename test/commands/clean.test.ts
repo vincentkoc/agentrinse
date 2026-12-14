@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { access, mkdir, readFile, realpath, utimes, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, rename, utimes, writeFile } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -414,6 +414,38 @@ describe("clean fleet profile", () => {
     expect(timeouts.every((timeoutMs) => timeoutMs === 12_345)).toBe(true);
   }, 30_000);
 
+  it("reports protected checkout details and only labels Git-confirmed missing registrations prunable", async () => {
+    const { home, main, linked, configPath } = await pushedGitFixture();
+    const lost = join(home, "lost");
+    const locked = join(home, "locked");
+    for (const path of [lost, locked]) {
+      await runFixtureGit(["-C", main, "worktree", "add", "--detach", path], { home });
+      if (path === locked) await runFixtureGit(["-C", main, "worktree", "lock", path], { home });
+      await rename(path, path + "-saved");
+    }
+    await writeFile(join(linked, "unsaved"), "keep");
+    await writeJsonAtomic(configPath, fixtureConfig([]));
+    const { summary, plan } = await executeCleanCommand({
+      home,
+      config: configPath,
+      profile: "fleet",
+      repos: [main],
+      maxRisk: "recoverable",
+      apply: false,
+      yes: false,
+      json: true,
+    });
+    const decision = (path: string) => summary.worktreeDecisions.find((row) => row.path === path);
+    expect(decision(lost)).toMatchObject({ state: "prunable", planned: false });
+    expect(decision(locked)).toMatchObject({ state: "protected", reason: "Locked by Git" });
+    expect(decision(linked)).toMatchObject({
+      changes: "dirty",
+      history: "pushed",
+      reason: "Uncommitted or untracked work",
+    });
+    expect(plan.actions).toEqual([]);
+  });
+
   it("keeps a checkout with a missing upstream even when another remote ref contains HEAD", async () => {
     const { home, main, linked, configPath } = await pushedGitFixture();
     await runFixtureGit(["-C", main, "update-ref", "-d", "refs/remotes/origin/task"], { home });
@@ -490,6 +522,11 @@ describe("clean fleet profile", () => {
     const config = fixtureConfig([]);
     config.worktrees.minAgeMinutes = 0;
     config.pins = [{ gitRef: "refs/tags/keep" }];
+    config.adapters.codex = { enabled: true };
+    await mkdir(join(recoverable.home, ".codex"));
+    await writeJsonAtomic(join(recoverable.home, ".codex", ".codex-global-state.json"), {
+      "thread-workspace-root-hints": { idle: recoverable.linked },
+    });
     await writeJsonAtomic(recoverable.configPath, config);
     const recoverableResult = await executeCleanCommand({
       home: recoverable.home,
@@ -513,6 +550,7 @@ describe("clean fleet profile", () => {
       recoverableResult.summary.worktreeDecisions.find((r) => r.path === recoverable.linked),
     ).toMatchObject({
       state: "eligible",
+      storedThread: true,
       planned: true,
       history: "pushed",
       changes: "clean",

@@ -31,17 +31,36 @@ export function formatRunReclaimBytes(run: Pick<CleanupRun, "reclaimedBytes" | "
 }
 
 export function worktreeEvidence(facts: Record<string, unknown>) {
+  const hint = facts.storedThread === true;
+  if (facts.missing === true)
+    return {
+      lastActivity: null,
+      changes: "absent",
+      history: "unverified",
+      processes: "absent",
+      matches: [],
+      storedThread: hint,
+    };
   if (typeof facts.directoryMtimeMs === "number") {
     return {
       directoryChangedAt: new Date(facts.directoryMtimeMs).toISOString(),
       lastActivity: null,
       changes: "not checked",
-      history: "not checked",
+      history:
+        facts.reachableFromAnyRemote === true
+          ? "pushed"
+          : facts.unpushed
+            ? "local-only"
+            : facts.remoteHistoryComplete === false
+              ? "shallow"
+              : "unknown",
+      storedThread: hint,
       processes: facts.processOwnership ?? "not checked",
       matches: facts.processMatches ?? [],
     };
   }
   return {
+    storedThread: hint,
     lastActivity:
       typeof facts.lastActivityMs === "number"
         ? new Date(facts.lastActivityMs).toISOString()
@@ -62,9 +81,10 @@ export function worktreeEvidence(facts: Record<string, unknown>) {
           : facts.unpushed
             ? "local-only"
             : "unknown",
-    processes: facts.processOwnershipDeferred
-      ? "not checked"
-      : (facts.processOwnership ?? "unknown"),
+    processes:
+      facts.processOwnershipDeferred && facts.processOwnership === "idle"
+        ? "not checked"
+        : (facts.processOwnership ?? "unknown"),
     matches: facts.processMatches ?? [],
   };
 }
@@ -73,7 +93,7 @@ export function formatWorktreeEvidence(row: ReturnType<typeof worktreeEvidence>)
   const activity = row.directoryChangedAt
     ? `Directory changed ${row.directoryChangedAt}`
     : `Last change ${row.lastActivity ?? "unknown"}`;
-  return `${activity} | files ${row.changes} | history ${row.history} | processes ${row.processes}`;
+  return `${activity} | files ${row.changes} | history ${row.history} | processes ${row.processes}${row.storedThread ? " | past thread" : ""}`;
 }
 
 export function renderAudit(report: AuditReport): string {

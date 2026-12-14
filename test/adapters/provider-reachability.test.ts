@@ -60,11 +60,8 @@ describe("provider reachability metadata", () => {
     ];
 
     expect(collection.diagnostics).toEqual([]);
-    expect(roots.map((root) => root.code)).toEqual([
-      "active-session",
-      "recent-session",
-      "provider-managed-worktree",
-    ]);
+    expect(roots.map((root) => root.code)).toEqual(["active-session", "provider-managed-worktree"]);
+    expect(reachability.hasThreadDirectory(recent)).toBe(true);
     expect(JSON.stringify(roots)).not.toContain("private-thread-id");
     expect(JSON.stringify(roots)).not.toContain("never emit this transcript");
   });
@@ -306,7 +303,8 @@ describe("provider reachability metadata", () => {
       await adapter.collect(context, await adapter.probe(context));
       const codes = (target: string) =>
         reachability.rootsFor(target, context.now.toISOString()).map((r) => r.code);
-      expect(codes(path)).toEqual(["stored-thread-workspace", "unknown-provider-state"]);
+      expect(reachability.hasThreadDirectory(path)).toBe(true);
+      expect(codes(path)).toEqual(["unknown-provider-state"]);
       expect(codes(join(path, "other"))).toEqual(["unknown-provider-state"]);
     } finally {
       read.mockRestore();

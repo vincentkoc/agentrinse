@@ -284,6 +284,8 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
         path: worktreePath,
       };
       const registration = {
+        missing: !exists && stats === undefined,
+        storedThread: this.reachability?.hasThreadDirectory(worktreePath) ?? false,
         isMain: worktreePath === mainWorktreePath,
         platform: this.options.platform,
         detached: record.detached,
@@ -309,6 +311,8 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
               branch: record.branch?.replace(/^refs\/heads\//u, ""),
               ageMinutes,
               directoryMtimeMs: Number(stats.mtimeMs),
+              device: Number(stats.dev),
+              inode: Number(stats.ino),
               inspectionComplete: false,
               processOwnershipDeferred: true,
               reportOnly: true,
@@ -596,20 +600,38 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
         },
         ...(measurement === undefined ? {} : { measuredBytes: measurement.bytes }),
       });
-      observer?.reportResource(resources[resources.length - 1]!);
+      const snapshot = resources[resources.length - 1]!;
+      if (fleet && processOwnershipDeferred) deferred.set(worktreePath, snapshot);
+      observer?.reportResource(snapshot);
     }
-    if (this.options.platform === "darwin" && deferred.size) {
+    if (deferred.size) {
       signal?.throwIfAborted();
-      const matches = await openWorktreeDirectories([...deferred.keys()], {
-        ...(this.options.processOwnershipTimeoutMs === undefined
-          ? {}
-          : { timeoutMs: this.options.processOwnershipTimeoutMs }),
-      });
+      // One ancestry walk for the report. Only the full per-checkout proof
+      // against the configured upstream can authorize a quarantine.
+      const git = (...args: string[]) => runGit(["-C", probe.root!, ...args]);
+      const [matches, remoteHeads, shallow] = await Promise.all([
+        openWorktreeDirectories([...deferred.keys()], {
+          ...(this.options.processOwnershipTimeoutMs === undefined
+            ? {}
+            : { timeoutMs: this.options.processOwnershipTimeoutMs }),
+        }),
+        git("rev-list", "--remotes")
+          .then((out) => new Set(out.split("\n")))
+          .catch(() => undefined),
+        git("rev-parse", "--is-shallow-repository")
+          .then((out) => out.trim() !== "false")
+          .catch(() => true),
+      ]);
       signal?.throwIfAborted();
-      for (const [path, snapshot] of deferred) {
+      for (const [path, { facts }] of deferred) {
         const holders = matches?.get(path);
-        snapshot.facts.processOwnership = holders ? "busy" : matches ? "root-only" : "unknown";
-        snapshot.facts.processMatches = holders?.map(({ pid, source }) => ({ pid, source })) ?? [];
+        facts.processOwnership = holders ? "busy" : matches ? "none observed" : "unknown";
+        facts.processMatches = holders?.map(({ pid, source }) => ({ pid, source })) ?? [];
+        if (facts.directoryMtimeMs !== undefined && remoteHeads && typeof facts.head === "string") {
+          facts.reachableFromAnyRemote = remoteHeads.has(facts.head);
+          facts.remoteHistoryComplete = facts.reachableFromAnyRemote || !shallow;
+          facts.unpushed = !facts.reachableFromAnyRemote && !shallow;
+        }
       }
     }
     return { resources, diagnostics };
@@ -656,8 +678,10 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
     const eligible =
       resource.exists && roots.length === 0 && resource.facts.inspectionComplete === true;
     const decided =
-      resource.exists &&
-      (resource.facts.inspectionComplete === true || roots.some(confirmedRetention));
+      (resource.facts.missing === true &&
+        (resource.facts.locked !== undefined || resource.facts.prunable !== undefined)) ||
+      (resource.exists &&
+        (resource.facts.inspectionComplete === true || roots.some(confirmedRetention)));
     const candidateActions: WorktreeQuarantineAction[] =
       eligible && this.dependencies.selectedPath === undefined ? [this.actionFor(resource)] : [];
 

@@ -39,8 +39,9 @@ substitute and no rows are deleted. AgentRinse recognizes only
 tables.
 
 When the Codex workspace file is missing, the global hold stays in place.
-An immutable read of `state_5.sqlite` can add an exact directory match from
-an unarchived thread. This reads only working directory metadata. It can
+An immutable read of `state_5.sqlite` can report an exact directory match from
+an unarchived thread. Stored thread directories and workspace hints do not
+block worktree quarantine on their own. This reads only working directory metadata. It can
 miss pending journal changes and cannot establish that a session is active
 or that an unmatched checkout is safe.
 

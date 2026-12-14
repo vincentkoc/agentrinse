@@ -28,16 +28,15 @@ async function fakeProcess(
   }
 }
 
-it("retains direct macOS directory holders without inferring idle from a partial match", async () => {
+it("reports nested holders without inferring idle from the fleet snapshot", async () => {
   const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
   const other = join(root, "other");
+  const path = join(root, "inside", "file");
   const matches = await openWorktreeDirectories([root, other], {
-    runLsof: async (_, args) => {
-      expect(args.slice(-3)).toEqual(["--", root, other]);
-      throw { code: 1, stdout: `p101\0\nfcwd\0n${root}\0\n`, stderr: "" };
-    },
+    uid: 501,
+    runLsof: async () => ({ stdout: `p101\0\nf1\0n\0\nf3\0n${path}\0\n`, stderr: "" }),
   });
-  expect(matches?.get(root)).toEqual([{ pid: 101, source: "cwd", path: root }]);
+  expect(matches?.get(root)).toEqual([{ pid: 101, source: "fd", path }]);
   expect(matches?.has(other)).toBe(false);
 });
 

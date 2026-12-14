@@ -233,12 +233,21 @@ Both profiles show each registered checkout and the reasons to keep it.
 In JSON, `data.worktreeDecisions` distinguishes eligibility from selection in
 the plan (`planned`). Last change uses the newer of the latest file or directory
 change and the checkout’s HEAD reflog entry. Reading files leaves no such signal.
-Fleet cleanup keeps a checkout when the directory itself changed recently
-or session metadata protects it. In those cases it reports `directoryChangedAt` and skips deeper file and history
-checks. Session and path protections still apply. On macOS, `root-only` means
-only the checkout directory was checked for open handles. A skipped check
-appears as `not checked`. Every candidate needs a full process check.
-Incomplete inspections never authorize quarantine.
+The default retention window is 14 full days from the audit start time.
+Fleet cleanup can rule out a checkout from its directory change time alone.
+In that case `directoryChangedAt` is one observed change, and the preview
+checks files, remote ancestry and same-user process paths. A positive
+ignored-file check is sufficient to report ignored content. An empty
+result requires a broader status check before reporting clean. A
+snapshot with no observed holder cannot prove idleness. Every removal
+candidate needs the full ownership and content checks.
+
+Each row has one primary `reason`. The audit retains all protection roots.
+A stored thread directory is a hint. Active workspaces and live processes
+still protect a checkout. Missing ownership metadata blocks cleanup.
+A missing checkout appears as `prunable` only when Git marks it that way
+and it is unlocked. The preview never runs a prune.
+
 If a deadline leaves rows unknown, use `agentrinse worktree-grades --repo /src/project --worktree /src/task --json` with the same provider home and config.
 Each verified row includes `evidence` unless redacted. These grades are read-only.
 

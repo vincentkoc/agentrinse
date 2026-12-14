@@ -1,5 +1,5 @@
 import { readdir, readFile, readlink } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 
 import { isPathInside } from "./safety.js";
 
@@ -106,21 +106,25 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
   return records;
 }
 
-// Direct directory matches only add evidence for already protected checkouts.
-// A missing match never proves a directory or its descendants idle.
+// A same-user snapshot can identify holders of already protected checkouts.
+// It cannot substitute for the target-selected check required for removal.
 export async function openWorktreeDirectories(
   paths: string[],
   options: ProcessOwnershipOptions = {},
 ): Promise<Map<string, ProcessPathMatch[]> | undefined> {
   if (!paths.length) return;
-  const inspection = await collectLsofInspection(paths[0]!, true, options, paths);
+  const inspection = await collectLsofInspection(paths[0]!, "user", options);
   if (inspection.status !== "complete") return;
+  const roots = new Set(paths);
   const matches = new Map<string, ProcessPathMatch[]>();
   for (const { pid, descriptor, path } of inspection.records) {
-    if (!path) continue;
-    const list = matches.get(path) ?? [];
-    list.push({ pid, source: descriptor === "cwd" ? "cwd" : "fd", path });
-    matches.set(path, list);
+    if (!path || !isAbsolute(path)) continue;
+    for (let parent = resolve(path); parent !== dirname(parent); parent = dirname(parent)) {
+      if (!roots.has(parent)) continue;
+      const list = matches.get(parent) ?? [];
+      list.push({ pid, source: descriptor === "cwd" ? "cwd" : "fd", path });
+      matches.set(parent, list);
+    }
   }
   return matches;
 }
@@ -218,19 +222,25 @@ async function inspectWithLsof(
   options: ProcessOwnershipOptions,
   exact = false,
 ): Promise<ProcessOwnershipResult> {
-  return ownershipFromLsofInspection(target, await collectLsofInspection(target, exact, options));
+  return ownershipFromLsofInspection(
+    target,
+    await collectLsofInspection(target, exact ? "file" : "tree", options),
+  );
 }
 
 async function collectLsofInspection(
   target: string,
-  exact: boolean,
+  selection: "user" | "file" | "tree",
   options: ProcessOwnershipOptions,
-  directories?: string[],
 ): Promise<LsofInspection> {
   try {
-    const args = exact
-      ? ["-nP", "-F0pcfn", "--", ...(directories ?? [target])]
-      : ["-nP", "-F0pcfn", "+D", target];
+    const uid = options.uid ?? process.getuid?.();
+    if (selection === "user" && uid === undefined)
+      return { status: "unknown", reason: "Current user is unknown", scope: "host" };
+    const args =
+      selection === "user"
+        ? ["-nP", "-F0pfn", "-a", "-d", "^txt,^mem", "-u", String(uid)]
+        : ["-nP", "-F0pcfn", selection === "file" ? "--" : "+D", target];
     const result =
       options.runLsof === undefined
         ? await runBoundedCommand("lsof", args, {
@@ -249,27 +259,16 @@ async function collectLsofInspection(
           : "path",
       };
     }
-    return { status: "complete", records: parseLsofFileRecords(result.stdout) };
+    // A user-wide listing includes descriptors without names. Omit only their
+    // empty name fields. Target-selected removal probes remain strict.
+    const output = selection === "user" ? result.stdout.replaceAll("\0n\0", "\0") : result.stdout;
+    return { status: "complete", records: parseLsofFileRecords(output) };
   } catch (error) {
     const commandError = error as {
       code?: string | number;
       stdout?: string;
       stderr?: string;
     };
-    // Several selected names can yield both matches and exit 1. This evidence
-    // is only for reporting holders, never for proving an individual path idle.
-    if (
-      directories &&
-      Number(commandError.code) === 1 &&
-      !commandError.stderr &&
-      commandError.stdout
-    ) {
-      try {
-        return { status: "complete", records: parseLsofFileRecords(commandError.stdout) };
-      } catch {
-        // Malformed records remain unknown.
-      }
-    }
     if (
       Number(commandError.code) === 1 &&
       (commandError.stdout ?? "") === "" &&

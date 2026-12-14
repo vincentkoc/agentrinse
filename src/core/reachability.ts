@@ -23,7 +23,18 @@ export class ReachabilityIndex {
   private readonly roots = new Map<string, ReachabilityRoot>();
   private readonly resourceRoots = new Map<string, ReachabilityEvidence>();
   private readonly gitRefRoots = new Map<string, ReachabilityEvidence>();
+  private readonly threadDirectories = new Set<string>();
   private readonly globalRoots = new Map<string, ReachabilityEvidence>();
+
+  noteThreadDirectory(path: string): boolean {
+    if (!isAbsolute(path) || path.includes("\0")) return false;
+    this.threadDirectories.add(resolve(path));
+    return true;
+  }
+
+  hasThreadDirectory(path: string): boolean {
+    return this.threadDirectories.has(resolve(path));
+  }
 
   add(root: ReachabilityRoot): void {
     const path = resolve(root.path);
