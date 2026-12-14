@@ -8,6 +8,7 @@ import {
 } from "./storage-observation.js";
 import { measureCacheTree, type CacheMeasurement } from "./storage-measurement.js";
 
+import type { HomebrewDownloadFiles } from "../rules/storage/homebrew-downloads.js";
 import type { Location } from "../rules/storage/location.js";
 
 type Area = Pick<Location, "owner" | "scope" | "reason"> & {
@@ -21,7 +22,7 @@ export type AreaReport = Area & {
   directDirectories?: number;
   excluded?: number;
   fileBytes?: ReturnType<typeof fileTotals>;
-  measurement?: CacheMeasurement;
+  measurement?: CacheMeasurement & { downloadFiles?: HomebrewDownloadFiles };
 };
 
 export async function observeArea(
@@ -30,6 +31,7 @@ export async function observeArea(
   budget: EntryBudget,
   measure = false,
   selectFile?: (name: string) => boolean,
+  measureCache: typeof measureCacheTree = measureCacheTree,
 ): Promise<AreaReport> {
   const result = await observeStoragePath(area.path, mounts);
   const report: AreaReport = {
@@ -41,7 +43,7 @@ export async function observeArea(
   if (measure) {
     if (!result.stats.isDirectory())
       return { ...report, coverage: "unexpected-kind", measurement: { extent: "unknown" } };
-    const measurement = await measureCacheTree(area.path, result.stats, mounts!, budget);
+    const measurement = await measureCache(area.path, result.stats, mounts!, budget);
     return {
       ...report,
       coverage:
