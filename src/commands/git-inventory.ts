@@ -220,6 +220,10 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     }
     const changed = await compareInventorySections(owner.common, sections, mounts, bound.mounts);
     const keepPacks = !changed.objects && !changed.pack;
+    if (changed.maintenanceLockMount && packs.maintenanceLockNamePresent !== null) {
+      packs.maintenanceLockNamePresent = null;
+      packs.excluded++;
+    }
     const keepRegistrations = !changed.worktrees;
     const sameFormat =
       !changed.config ||
