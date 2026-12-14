@@ -14,6 +14,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- `git-inventory --pack-headers` reports temporary pack name coverage and header read attempts separately in text output.
 - Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
 - `worktrees`, `git-inventory` and `worktree-grades` report detached and attached HEADs for reverified linked checkouts, separately from checkout age and missing registrations.
 - Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.

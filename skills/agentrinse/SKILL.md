@@ -13,7 +13,7 @@ Run `agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --redact --json`.
 
 For many unpacked objects, add `--loose-objects`. It counts regular names against Git’s object format without opening object contents. For partial results, compare `fanoutsComplete` with `fanoutsObserved` to see how many directories stayed stable during their scan.
 
-Use `--pack-headers` when temporary pack names dominate disk usage. Read the empty and header-only counts alongside unknown, withheld and budget-skipped counts. A short, partial or damaged file can contain the only surviving copy of object data. A recognized header proves only what occupies those first 12 bytes. Leave content validation and retained-copy proof to Git's owning repository.
+Use `--pack-headers` when temporary pack names dominate disk usage. Read the empty and header-only counts alongside unknown, withheld and budget-skipped counts. Complete name classification can report zero read attempts because only exact 12-byte files are eligible. A short, partial or damaged file can contain the only surviving copy of object data. A recognized header proves only what occupies those first 12 bytes. Leave content validation and retained-copy proof to Git's owning repository.
 
 Check the envelope status, per-owner coverage and entry budget first. A repository can retain verified counts while listing changed sections in `changedSections`. Retry those sections when the repository is quiet. Compare temporary filenames with unique inodes, mixed links and unobserved links. Allocated file blocks can share physical extents. A temporary name, lock, orphan-looking sidecar or Git-prunable registration supplies inventory evidence. Reclaimable bytes remain unknown.
 

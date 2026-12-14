@@ -411,10 +411,15 @@ export async function executeGitInventory(
     `Observed direct Git files: ${b.uniqueFiles.files} unique identities, ${b.uniqueFiles.logicalBytes} logical bytes, ${b.uniqueFiles.allocatedBytes} allocated bytes; ${b.changedIdentitiesOmitted} changing identities omitted.`,
     `Temporary pack-directory names: ${b.temporaryNames.observedNames}, ${b.temporaryNames.uniqueIdentities.files} unique inodes, ${b.temporaryNames.uniqueIdentities.allocatedBytes} allocated bytes; all observed links temporary: ${b.temporaryNames.allLinksAccountedForAndTemporary.allocatedBytes} allocated bytes; shared with other names: ${b.temporaryNames.alsoHasNonTemporaryName.allocatedBytes}; unknown links: ${b.temporaryNames.unobservedLinks.allocatedBytes}.`,
     s.packHeaders.observed
-      ? `Temporary pack evidence (${s.packHeaders.coverage}, ${s.packHeaders.completeStores}/${s.commonStores} complete stores): ${s.packHeaders.observed.empty} empty, ${s.packHeaders.observed.headerOnly} header only, ${s.packHeaders.observed.unknown} unknown contents, ${s.packHeaders.observed.withheld} withheld, ${s.packHeaders.observed.readLimitSkipped} skipped at the read limit.`
+      ? `Temporary pack name classification (${s.packHeaders.coverage}, ${s.packHeaders.completeStores}/${s.commonStores} complete stores): ${s.packHeaders.observed.empty} empty, ${s.packHeaders.observed.headerOnly} header only, ${s.packHeaders.observed.unknown} unknown contents, ${s.packHeaders.observed.withheld} withheld, ${s.packHeaders.observed.readLimitSkipped} skipped at the read limit.`
       : s.packHeaders.requested
-        ? "Temporary pack header evidence unavailable for the selected scope."
-        : "Temporary pack headers were not inspected. Use --pack-headers to inspect them.",
+        ? "Temporary pack name classification unavailable for the selected scope."
+        : "Use --pack-headers to classify temporary pack names.",
+    ...(s.packHeaders.readsAttempted === null
+      ? []
+      : [
+          `Temporary pack header reads attempted: ${s.packHeaders.readsAttempted}. Only exact 12-byte files are eligible.`,
+        ]),
     `Loose objects: ${s.looseObjects.requested ? `${s.looseObjects.regularNames} observed regular names, ${s.looseObjects.completeStores}/${s.commonStores} complete stores` : "not measured; use --loose-objects"}.`,
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
     `Linked checkout HEAD: ${s.detached} detached, ${s.attached} attached, ${s.unknownHeadMode} unknown.`,

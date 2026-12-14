@@ -219,7 +219,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--pack-headers",
-      "inspect bounded header-only temporary packs without reading object bodies",
+      "classify empty temporary packs and inspect eligible 12-byte files only",
       false,
     )
     .option("--gwt-status-stdin", "read native lifecycle evidence from stdin", false)
