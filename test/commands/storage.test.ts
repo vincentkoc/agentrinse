@@ -83,6 +83,35 @@ it("distinguishes uninspected direct caches, an empty cache, and a partially cou
     fileBytes: { files: 0, logicalBytes: "0", allocatedBytes: "0" },
   });
 });
+it("observes direct catalog areas before measuring cache trees under the same entry limit", async () => {
+  const home = await fixture();
+  const nested = join(home, ".npm/_cacache/content");
+  const graphs = join(home, ".cache/codebase-memory-mcp");
+  await mkdir(nested, { recursive: true });
+  await mkdir(graphs, { recursive: true });
+  await writeFile(join(nested, "one"), "a");
+  await writeFile(join(nested, "two"), "b");
+  await writeFile(join(graphs, "index.db"), "graph");
+
+  const options = { home, family: ["developer"], maxEntries: "3" };
+  const deps = { platform: "linux" as const, readMounts: async () => local };
+  const direct = await inventoryStorage(options, deps);
+  const measured = await inventoryStorage({ ...options, measure: true }, deps);
+  expect(measured.status).toBe("degraded");
+  expect(measured.data.entriesInspected).toBe(3);
+  expect(measured.data.areas.map((area) => area.rule)).toEqual(
+    direct.data.areas.map((area) => area.rule),
+  );
+  expect(measured.data.areas.find((area) => area.rule === "codebase-memory.graphs")).toMatchObject({
+    coverage: "direct-complete",
+    directExtent: "complete",
+    fileBytes: { files: 1, logicalBytes: "5" },
+  });
+  expect(measured.data.areas.find((area) => area.rule === "npm.content")).toMatchObject({
+    coverage: "tree-partial",
+    measurement: { extent: "lower-bound", reason: "entry-limit", fileBytes: { files: 1 } },
+  });
+});
 it("withholds network and unknown mounts before any metadata syscall", async () => {
   const home = await fixture();
   const mounts = [
