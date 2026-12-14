@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- `storage` reports metadata for immediate hash-named Rustup downloads under the default download directory.
+
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
 
 - `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
