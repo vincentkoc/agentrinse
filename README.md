@@ -177,6 +177,11 @@ checkouts. The directory birth time must precede scan start by strictly more
 than 48 hours. Exactly 48 hours counts as `within-48h`. Missing, zero or future
 birth times are `unknown`. This review signal leaves quarantine policy unchanged.
 
+To screen detached HEAD separately, filter `.data.entries[] | select(.detached == true)`
+in `worktrees --json`. Both inventories report `detached: false` for verified
+attached HEAD. Omitted HEAD mode leaves the observation unknown. Missing
+registrations have their own counts.
+
 GWT input is optional. The command correlates native path records, Git registrations
 and GWT creation locks. Finished checkouts with all owners released, and cancelled checkouts with matching cancellation HEADs,
 are labelled for **native closeout review**. GWT status supplies provisional path evidence.

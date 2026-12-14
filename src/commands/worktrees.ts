@@ -15,10 +15,10 @@ import {
 import { readPrGcPreview } from "../rules/openclaw/pr-gc-preview.js";
 import { selectedBinding } from "../rules/git/selected-binding.js";
 import {
-  checkoutAge,
-  checkoutAgeSummary,
+  linkedCheckoutSummary,
   managedWorktreeRoots,
-  type CheckoutAge,
+  recheckedLinkedCheckoutEvidence,
+  type LinkedCheckoutEvidence,
 } from "../rules/git/checkout-age.js";
 import { projectWorktreeRoots } from "../rules/git/project-worktree-roots.js";
 import { coveringMount, readStorageMounts } from "../core/storage-mounts.js";
@@ -41,7 +41,7 @@ const TIME_BUDGET_MS = 180_000;
 type Root = { path: string; status: "available" | "absent" | "incomplete" };
 type Kind = "registered-linked" | "standalone" | "unresolved" | "missing";
 type Size = { status: "complete" | "lower-bound" | "unavailable"; logicalBytes: number | null };
-type Entry = {
+type Entry = LinkedCheckoutEvidence & {
   path: string;
   kind: Kind;
   unresolvedReason?:
@@ -52,7 +52,6 @@ type Entry = {
     | "inspection-incomplete";
   ownerRepository?: string;
   directoryAgeDays?: number;
-  checkoutAge?: CheckoutAge;
   locked?: boolean;
   gwtLock?: boolean;
   prunable?: boolean;
@@ -164,15 +163,28 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     return value;
   }
 
-  async function bindRecord(item: Entry, record: GitWorktreeRecord, stats: BigIntStats) {
-    if (item.kind === "registered-linked") {
+  async function bindRecord(
+    item: Entry,
+    record: GitWorktreeRecord,
+    stats: BigIntStats,
+    admin?: string,
+  ) {
+    if (admin !== undefined) {
       const current = await lstat(item.path, { bigint: true }).catch(() => undefined);
-      item.checkoutAge =
+      if (
         current &&
         sameDirectoryBinding(stats, current) &&
         (await realpath(item.path).catch(() => undefined)) === item.path
-          ? checkoutAge(stats.birthtimeNs, started)
-          : "unknown";
+      ) {
+        Object.assign(
+          item,
+          await recheckedLinkedCheckoutEvidence(record, stats.birthtimeNs, started, {
+            path: item.path,
+            admin,
+            signal: deadline,
+          }),
+        );
+      } else item.checkoutAge = "unknown";
     }
     item.lifecycle = lifecycleFor(statuses.get(item.path), record.head);
     item.ownerSignoff = ownerSignoffFor(statuses.get(item.path), record.head);
@@ -268,7 +280,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
             0,
             Math.floor((started.getTime() - Number(stats.mtimeMs)) / 86_400_000),
           );
-          await bindRecord(item, record, stats);
+          await bindRecord(item, record, stats, binding.admin);
           continue;
         }
         let marker;
@@ -299,16 +311,17 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         const record = await readRepository(path);
         if (!record) continue;
         // The main checkout may also use a gitfile (e.g. --separate-git-dir).
-        if (owners.get(path) === path) item.kind = "standalone";
-        else {
-          const admin = (await git(path, ["rev-parse", "--absolute-git-dir"], deadline)).replace(
-            /\r?\n$/u,
-            "",
+        if (owners.get(path) === path) {
+          item.kind = "standalone";
+          await bindRecord(item, record, stats);
+        } else {
+          const admin = resolve(
+            (await git(path, ["rev-parse", "--absolute-git-dir"], deadline)).replace(/\r?\n$/u, ""),
           );
-          if ((await registeredCheckoutPath(resolve(admin))) !== path) continue;
+          if ((await registeredCheckoutPath(admin)) !== path) continue;
           item.kind = "registered-linked";
+          await bindRecord(item, record, stats, admin);
         }
-        await bindRecord(item, record, stats);
       } catch {
         incompleteCheckout(path);
       }
@@ -473,6 +486,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     if (conflicting.has(item.path)) {
       item.kind = "unresolved";
       delete item.checkoutAge;
+      delete item.detached;
       item.unresolvedReason = "unverified-checkout";
       item.disposition = "retain";
       problems.push({ path: item.path, code: "WORKTREE_REGISTRATION_CONFLICT" });
@@ -508,7 +522,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     }
   }
   const summary = {
-    checkoutAge: checkoutAgeSummary(items),
+    ...linkedCheckoutSummary(items),
     registeredLinked: items.filter((i) => i.kind === "registered-linked").length,
     standalone: items.filter((i) => i.kind === "standalone").length,
     unresolved: items.filter((i) => i.kind === "unresolved").length,
@@ -646,6 +660,7 @@ export async function executeWorktreesCommand(
   return (
     [
       `Worktree inventory (${status}): ${summary.registeredLinked} registered linked, ${summary.standalone} standalone, ${summary.unresolved} unresolved, ${summary.missing} missing (${summary.historicalMissing} historical).`,
+      `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
       `Provisional signoff review: ${summary.nativeCloseoutReview} path matches. Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
       ...(options.measure
@@ -667,7 +682,7 @@ export async function executeWorktreesCommand(
         .filter((item) => item.disposition !== "recorded-removed")
         .map(
           (item) =>
-            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.checkoutAge ? `  (age: ${item.checkoutAge})` : ""}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
+            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.checkoutAge ? `  (age: ${item.checkoutAge})` : ""}${item.detached === true ? "  (detached)" : ""}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
         ),
       ...view.problems.map((problem) => `${problem.code}: ${problem.path}`),
     ].join("\n") + "\n"

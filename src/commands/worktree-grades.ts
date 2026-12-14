@@ -18,6 +18,11 @@ import {
   readStorageMounts,
   type StorageMount,
 } from "../core/storage-mounts.js";
+import {
+  linkedCheckoutEvidence,
+  linkedCheckoutSummary,
+  type LinkedCheckoutEvidence,
+} from "../rules/git/checkout-age.js";
 import { discoverOwner, recheckOwner, type InventoryOwner } from "../rules/git/inventory-owner.js";
 import {
   literalGradePath,
@@ -36,7 +41,7 @@ type Options = {
   json: boolean;
   redact: boolean;
 };
-type Row = {
+type Row = LinkedCheckoutEvidence & {
   path: string;
   state: "unknown" | "eligible" | "protected";
   reasons: string[];
@@ -114,7 +119,6 @@ function targetAdapter(
         row.reasons = ["checkout-identity-unverified"];
         return absent;
       }
-      bindings.set(row.path, binding);
       const run = async (args: string[]) => {
         context.signal?.throwIfAborted();
         try {
@@ -152,6 +156,7 @@ function targetAdapter(
           row.reasons = ["checkout-identity-unverified"];
           return absent;
         }
+        bindings.set(row.path, binding);
         const options = await statusOptions(run);
         delegate = new GitWorktreeAuditAdapter(
           owner.path,
@@ -192,7 +197,7 @@ export async function executeWorktreeGrades(
   if (!inputs.length || inputs.length > 64)
     throw new Error("select 1 to 64 literal --worktree paths");
   const repo = options.repo[0]!;
-  const startedAt = new Date().toISOString();
+  const started = new Date();
   const { config } = await loadConfigForHome(options.home, options.config);
   const rows: Row[] = inputs.map((path) => ({
     path,
@@ -293,12 +298,28 @@ export async function executeWorktreeGrades(
           const finding = audit.findings.find(
             (f) => f.resource.kind === "git-worktree" && f.resource.path === row.path,
           );
+          const facts = finding?.facts;
+          const incomplete =
+            typeof facts?.head !== "string" ||
+            typeof facts.repositoryCommonDir !== "string" ||
+            (record.branch !== undefined && typeof facts.branch !== "string");
+          const mismatch =
+            (facts?.head !== undefined && facts.head !== record.head) ||
+            (facts?.repositoryCommonDir !== undefined &&
+              facts.repositoryCommonDir !== owner.common) ||
+            (facts?.branch !== undefined &&
+              facts.branch !== record.branch?.replace(/^refs\/heads\//u, "") &&
+              !(incomplete && facts.branch === record.branch));
+          // The refreshed roster and physical checkout can identify HEAD even when grading
+          // is incomplete. Conflicting Git facts leave the observation unknown.
+          if (!mismatch && !record.bare) {
+            Object.assign(
+              row,
+              linkedCheckoutEvidence(record, refreshed.checkout.birthtimeNs, started),
+            );
+          }
           if (!finding) continue;
-          if (
-            typeof finding.facts.head !== "string" ||
-            typeof finding.facts.repositoryCommonDir !== "string" ||
-            (record.branch !== undefined && typeof finding.facts.branch !== "string")
-          ) {
+          if (incomplete) {
             // The physical binding was verified. An unfinished Git probe is missing evidence,
             // not a contradiction. Keep independent provider, pin and native lock observations.
             const retained = finding.roots.filter(
@@ -320,12 +341,7 @@ export async function executeWorktreeGrades(
             ].sort();
             continue;
           }
-          if (
-            finding.facts.head !== record.head ||
-            finding.facts.repositoryCommonDir !== owner.common ||
-            (record.branch !== undefined &&
-              finding.facts.branch !== record.branch.replace(/^refs\/heads\//u, ""))
-          ) {
+          if (mismatch) {
             row.reasons = ["grade-identity-mismatch"];
             continue;
           }
@@ -355,6 +371,7 @@ export async function executeWorktreeGrades(
   }
   const unknown = rows.filter((row) => row.state === "unknown").length;
   const data = {
+    summary: linkedCheckoutSummary(rows),
     selected: rows.length,
     graded: rows.length - unknown,
     unknown,
@@ -369,7 +386,7 @@ export async function executeWorktreeGrades(
     return jsonDocument(
       createCommandEnvelope({
         command: "worktree-grades",
-        startedAt,
+        startedAt: started.toISOString(),
         completedAt: new Date().toISOString(),
         status: unknown ? "degraded" : "ok",
         data,
@@ -378,8 +395,16 @@ export async function executeWorktreeGrades(
   return (
     [
       data.graded + " graded, " + unknown + " unknown of " + rows.length + " selected",
-      ...data.rows.map(
-        (r) => (r.path ?? "#" + (r.index + 1)) + "\t" + r.state + "\t" + r.reasons.join(", "),
+      `Reverified checkout HEAD: ${data.summary.detached} detached, ${data.summary.attached} attached, ${data.summary.unknownHeadMode} unknown.`,
+      `Linked checkout creation age: ${data.summary.checkoutAge.over48h} over 48 hours, ${data.summary.checkoutAge.within48h} within 48 hours, ${data.summary.checkoutAge.unknown} unknown.`,
+      ...data.rows.map((r) =>
+        [
+          r.path ?? "#" + (r.index + 1),
+          r.state,
+          r.reasons.join(", "),
+          ...(r.checkoutAge === undefined ? [] : [`age: ${r.checkoutAge}`]),
+          ...(r.detached === undefined ? [] : [r.detached ? "detached" : "attached"]),
+        ].join("\t"),
       ),
     ].join("\n") + "\n"
   );

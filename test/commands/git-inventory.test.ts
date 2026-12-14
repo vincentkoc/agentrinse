@@ -502,8 +502,14 @@ describe("git-inventory", () => {
       source: "admin-backlink",
       nativeListed: null,
     });
+    expect(detachedRow).not.toHaveProperty("detached");
+    expect(symbolicRow).not.toHaveProperty("detached");
     expect(siblingRow).not.toHaveProperty("adminInspection");
+    expect(siblingRow.detached).toBe(true);
     expect(first.summary).toMatchObject({
+      detached: 1,
+      attached: 0,
+      unknownHeadMode: 0,
       linkedRegistrations: 3,
       nativeListedRegistrations: 0,
       adminBacklinkOnly: 3,
@@ -816,7 +822,13 @@ describe("git-inventory", () => {
         reason: "conflicting-registration",
       },
     ]);
-    expect(data.summary.conflictingRegistrations).toBe(3);
+    expect(data.summary).toMatchObject({
+      conflictingRegistrations: 3,
+      detached: 0,
+      attached: 0,
+      unknownHeadMode: 0,
+    });
+    expect(rows.every((r: any) => r.detached === undefined)).toBe(true);
     expect(
       rows.every(
         (r: any) => r.presence === "withheld" && r.nativeReview === "retain" && r.prunable === null,
