@@ -14,6 +14,8 @@ function formatNativeVolume(
 }
 
 export function formatStorageReport(view: StorageReport["data"], status: StorageReport["status"]) {
+  const anchors = view.prAnchors;
+  const measured = anchors?.measurement;
   const present = view.areas.filter((a) => a.coverage !== "missing");
   return (
     [
@@ -75,6 +77,22 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
               : ""),
         ),
       ]),
+      ...(anchors
+        ? [
+            `OpenClaw PR anchors  ${anchors.coverage}  ${anchors.excluded} excluded  live holders unverified`,
+            ...(anchors.layouts && anchors.directoryMtimeReview
+              ? [
+                  `  legacy ${anchors.layouts.legacy}  legacy with PID ${anchors.layouts.legacyPid}  v3 ${anchors.layouts.v3}`,
+                  `  directory mtime older than 48 hours ${anchors.directoryMtimeReview["older-than-48-hours"]}  within 48 hours ${anchors.directoryMtimeReview["within-48-hours"]}  unknown ${anchors.directoryMtimeReview.unknown}`,
+                ]
+              : []),
+            ...(measured
+              ? [
+                  `  source files only  ${measured.anchorsObserved} anchors  lower bound${measured.reason ? " (" + measured.reason + ")" : ""}  ${measured.fileBytes.logicalBytes} logical / ${measured.fileBytes.allocatedBytes} observed allocated bytes`,
+                ]
+              : []),
+          ]
+        : []),
       ...(view.prDependencies?.namespaces.flatMap((ns) => [
         "OpenClaw PR dependencies  " +
           ns.coverage +
