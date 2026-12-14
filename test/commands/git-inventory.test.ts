@@ -128,6 +128,37 @@ describe("git-inventory", () => {
     );
   });
 
+  it("checks maintenance lock names in later owners after the entry budget is exhausted", async () => {
+    const { repo, parent, home, options } = await setup();
+    const active = join(parent, "later-active");
+    const clear = join(parent, "later-clear");
+    const unsafe = join(parent, "later-unsafe");
+    for (const owner of [active, clear, unsafe]) await runFixtureGit(["init", "--bare", owner]);
+    await writeFile(join(active, "objects", "maintenance.lock"), "");
+    const retained = join(home, "retained-lock-target");
+    await writeFile(retained, "retained");
+    await symlink(retained, join(unsafe, "objects", "maintenance.lock"));
+
+    const result = await inventoryGitOwners(
+      { ...options, repo: [unsafe, clear, active, repo], repoRoot: [], maxEntries: "1" },
+      { mounts },
+    );
+    expect(result.status).toBe("degraded");
+    expect(result.data.bounds.entriesObserved).toBe(1);
+    expect(result.data.summary.commonStores).toBe(4);
+    for (const [owner, presence] of [
+      [active, true],
+      [clear, false],
+      [unsafe, null],
+    ] as const) {
+      expect(result.data.repositories.find((r) => r.path === owner)?.packs).toMatchObject({
+        objectRootCoverage: "entry-limit",
+        packCoverage: "entry-limit",
+        maintenanceLockNamePresent: presence,
+      });
+    }
+  });
+
   it("withholds header counts when the pack entry budget or final binding prevents observation", async () => {
     const { repo, home, options } = await setup();
     const pack = join(repo, ".git", "objects", "pack");
@@ -189,6 +220,35 @@ describe("git-inventory", () => {
       return observed;
     });
   }
+
+  it("withholds maintenance lock evidence when the object root changes after observation", async () => {
+    const { repo, options } = await setup();
+    const lockPath = join(repo, ".git", "objects", "maintenance.lock");
+    afterLooseScan(() => writeFile(lockPath, ""));
+    const { data } = await inventoryGitOwners({ ...options, looseObjects: true }, { mounts });
+    expect(data.repositories[0]?.changedSections).toContain("packs");
+    expect(data.repositories[0]?.packs).toBeUndefined();
+  });
+
+  it("withholds only the maintenance lock when a refreshed mount covers its path", async () => {
+    const { repo, options } = await setup();
+    const common = join(repo, ".git");
+    const lockPath = join(common, "objects", "maintenance.lock");
+    const initial = (await mounts())!;
+    const refreshed = [...initial, { ...initial[0]!, path: lockPath }];
+    const readMounts = vi.fn().mockResolvedValueOnce(initial).mockResolvedValue(refreshed);
+    await writeFile(lockPath, "");
+    afterLooseScan(() => writeFile(join(common, "FETCH_HEAD"), "fixture"));
+    const { data } = await inventoryGitOwners(
+      { ...options, looseObjects: true },
+      { mounts: readMounts },
+    );
+    expect(readMounts).toHaveBeenCalledTimes(2);
+    expect(data.repositories[0]).toMatchObject({
+      coverage: "partial",
+      packs: { packCoverage: "direct-complete", maintenanceLockNamePresent: null },
+    });
+  });
 
   it("reports complete pack name classification with zero reads for a partial owner", async () => {
     const { repo, options, home } = await setup();
