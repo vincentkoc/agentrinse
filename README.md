@@ -462,6 +462,12 @@ signal-ignoring platform calls may settle later, and their late results are
 ignored. quick output cannot enable apply, and it rejects offline-vacuum
 proposals and persistence paths.
 
+Codex and Claude workspace metadata still contributes to protection in quick
+audits. These reads check cancellation and accept up to 4 MiB per file.
+Oversized, changed, or invalid metadata leaves provider reachability unknown
+and keeps cleanup protected. To inventory registered worktrees without
+reading provider profile files, use `agentrinse worktrees --json`.
+
 create a non-executable report for issue filing:
 
 ```bash
