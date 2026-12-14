@@ -14,6 +14,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
 - Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
 - Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
 - Codex and Claude workspace metadata reads are bounded and cooperate with audit cancellation. Unproven metadata keeps cleanup protected.
