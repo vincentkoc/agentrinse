@@ -1,4 +1,14 @@
-import { lstat, mkdir, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +17,8 @@ import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as gitCommand from "../../src/adapters/git/inventory-command.js";
+import * as worktreeAdmin from "../../src/adapters/git/worktree-admin-size.js";
+import * as projectFile from "../../src/core/project-file.js";
 import { executeWorktreesCommand, inventoryWorktrees } from "../../src/commands/worktrees.js";
 import {
   readGwtStatus,
@@ -41,6 +53,76 @@ const status = (worktree: string, state = "finished") => ({
 });
 
 describe("worktree inventory", () => {
+  it.each([
+    ["worktrees", "replacement"],
+    ["worktrees", "symlink"],
+    ["worktrees", "missing"],
+    ["git-inventory", "replacement"],
+    ["git-inventory", "symlink"],
+    ["git-inventory", "missing"],
+  ] as const)("keeps %s age unknown after leaf %s during verification", async (command, change) => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const root = join(home, "managed");
+    const checkout = join(root, "task");
+    const previous = join(home, "previous");
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", checkout]);
+    const before = await lstat(checkout, { bigint: true });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+    let changed = false;
+    const replace = async () => {
+      if (changed) return;
+      changed = true;
+      await rename(checkout, previous);
+      if (change === "replacement") {
+        await mkdir(checkout);
+        await copyFile(join(previous, ".git"), join(checkout, ".git"));
+        const after = await lstat(checkout, { bigint: true });
+        expect(after.dev).toBe(before.dev);
+        expect(after.ino).not.toBe(before.ino);
+      } else if (change === "symlink") {
+        await symlink(previous, checkout, "dir");
+      }
+    };
+    if (command === "worktrees") {
+      const original = worktreeAdmin.registeredCheckoutPath;
+      vi.spyOn(worktreeAdmin, "registeredCheckoutPath").mockImplementation(async (...args) => {
+        const path = await original(...args);
+        if (path === checkout) await replace();
+        return path;
+      });
+    } else {
+      const original = projectFile.readProjectFile;
+      vi.spyOn(projectFile, "readProjectFile").mockImplementation(async (...args) => {
+        const contents = await original(...args);
+        if (args[0] === join(checkout, ".git")) await replace();
+        return contents;
+      });
+    }
+    const entries =
+      command === "worktrees"
+        ? (await inventoryWorktrees({ home, root: [root], repo: [] })).entries
+        : JSON.parse(
+            await executeGitInventory({
+              home,
+              repo: [repo],
+              repoRoot: [],
+              worktreeRoot: [root],
+              json: true,
+            }),
+          ).data.repositories[0].worktrees.entries;
+    expect(changed).toBe(true);
+    const item = entries.find((row: { path: string }) => row.path === checkout);
+    expect(item).toMatchObject(
+      command === "worktrees"
+        ? { kind: "registered-linked", disposition: "retain" }
+        : { presence: "reciprocal" },
+    );
+    expect(item.checkoutAge).toBe("unknown");
+  });
+
   it("screens strictly beyond 48 hours without interpreting invalid birth times", () => {
     const start = new Date("2026-01-01T00:00:00Z");
     const now = BigInt(start.getTime()) * 1_000_000n;

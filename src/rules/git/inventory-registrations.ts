@@ -6,6 +6,7 @@ import {
   observeStoragePath,
   directStorageEntries,
   mapDirectStorageEntries,
+  sameDirectoryBinding,
   sameObservation,
   type EntryBudget,
 } from "../../core/storage-observation.js";
@@ -470,7 +471,11 @@ export async function inventoryRegistrations(
       else if (checkout.stats?.isDirectory()) {
         item.presence = reciprocalPointer && r ? "reciprocal" : "present-unverified";
         if (reciprocalPointer && r) {
-          item.checkoutAge = checkoutAge(checkout.stats.birthtimeNs, started);
+          const current = await observeStoragePath(path, mounts);
+          item.checkoutAge =
+            current.stats && sameDirectoryBinding(checkout.stats, current.stats)
+              ? checkoutAge(checkout.stats.birthtimeNs, started)
+              : "unknown";
           if (statuses.rows.has(path)) candidates.push({ slot, record: r, item });
         }
       }

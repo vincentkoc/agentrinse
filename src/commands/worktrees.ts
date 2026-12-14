@@ -164,8 +164,16 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     return value;
   }
 
-  function bindRecord(item: Entry, record: GitWorktreeRecord, birthtimeNs: bigint) {
-    if (item.kind === "registered-linked") item.checkoutAge = checkoutAge(birthtimeNs, started);
+  async function bindRecord(item: Entry, record: GitWorktreeRecord, stats: BigIntStats) {
+    if (item.kind === "registered-linked") {
+      const current = await lstat(item.path, { bigint: true }).catch(() => undefined);
+      item.checkoutAge =
+        current &&
+        sameDirectoryBinding(stats, current) &&
+        (await realpath(item.path).catch(() => undefined)) === item.path
+          ? checkoutAge(stats.birthtimeNs, started)
+          : "unknown";
+    }
     item.lifecycle = lifecycleFor(statuses.get(item.path), record.head);
     item.ownerSignoff = ownerSignoffFor(statuses.get(item.path), record.head);
     item.locked = record.locked !== undefined;
@@ -260,7 +268,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
             0,
             Math.floor((started.getTime() - Number(stats.mtimeMs)) / 86_400_000),
           );
-          bindRecord(item, record, stats.birthtimeNs);
+          await bindRecord(item, record, stats);
           continue;
         }
         let marker;
@@ -300,7 +308,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
           if ((await registeredCheckoutPath(resolve(admin))) !== path) continue;
           item.kind = "registered-linked";
         }
-        bindRecord(item, record, stats.birthtimeNs);
+        await bindRecord(item, record, stats);
       } catch {
         incompleteCheckout(path);
       }

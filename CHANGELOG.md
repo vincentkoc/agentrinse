@@ -12,6 +12,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
 - Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
 
 ## [1.4.0]
