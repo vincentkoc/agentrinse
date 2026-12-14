@@ -7,7 +7,7 @@ import { directStorageEntries } from "../../src/core/storage-observation.js";
 import { measureCacheTree } from "../../src/core/storage-measurement.js";
 import { collectPackStorage } from "../../src/rules/git/pack-storage.js";
 import { currentStagingIdentity } from "../../src/rules/openclaw/crabbox-identity.js";
-import { collectCrabboxStorage } from "../../src/rules/openclaw/crabbox-storage.js";
+import { discoverCrabboxStorage } from "../../src/rules/openclaw/crabbox-storage.js";
 import { inventoryStorage, executeStorageCommand } from "../../src/commands/storage.js";
 import { parseStorageMounts } from "../../src/core/storage-mounts.js";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
@@ -16,6 +16,9 @@ const local = parseStorageMounts("linux", "1 0 8:1 / / rw - ext4 /dev/example rw
 const deps = { platform: "linux" as const, readMounts: async () => local };
 async function fixture() {
   return realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-storage-native-")));
+}
+async function collectCrabboxStorage(...args: Parameters<typeof discoverCrabboxStorage>) {
+  return (await discoverCrabboxStorage(...args))();
 }
 async function gitOwner(path: string) {
   const common = join(path, ".git"),
@@ -140,6 +143,62 @@ async function capsule(root: string, extra: Record<string, unknown> = {}) {
   );
   return { path, file };
 }
+it("lists both OpenClaw lanes before recursive measurement spends the shared cap", async () => {
+  const home = await fixture();
+  const openclaw = join(home, ".cache/openclaw");
+  const item = await capsule(join(openclaw, "crabbox-sync"));
+  const legacy = join(openclaw, "pr-dependencies", "a".repeat(64));
+  const current = join(openclaw, "pr-dependencies", "v3", "b".repeat(64));
+  await mkdir(legacy, { recursive: true });
+  await mkdir(current, { recursive: true });
+  for (const name of ["one", "two", "three", "four", "five"])
+    await writeFile(join(item.path, "payload", name), "fixture");
+
+  const { data, status } = await inventoryStorage(
+    { home, family: ["openclaw"], measure: true, maxEntries: "7" },
+    deps,
+  );
+  expect(status).toBe("degraded");
+  expect(data.entriesInspected).toBe(7);
+  expect(data.crabbox[0]?.entries[0]).toMatchObject({
+    receipt: "v2-observation",
+    liveHolders: "unverified",
+    measurement: { extent: "lower-bound", reason: "entry-limit" },
+  });
+  expect(data.prDependencies).toMatchObject({
+    liveHolders: "unverified",
+    reclaimableBytes: null,
+    namespaces: [legacy, current].map((path) => ({
+      coverage: "direct-complete",
+      entries: [{ path, measurement: { extent: "unknown", reason: "entry-limit" } }],
+    })),
+  });
+});
+
+it("withholds a changed Crabbox receipt before measuring a discovered tree", async () => {
+  const home = await fixture();
+  const root = join(home, "staging");
+  const item = await capsule(root);
+  const observe = await discoverCrabboxStorage(
+    root,
+    local,
+    { remaining: 100 },
+    Date.now(),
+    { remaining: 10 },
+    true,
+    async () => {
+      throw new Error("changed receipt must not reach measurement");
+    },
+  );
+  await writeFile(item.file, "{}");
+  const report = await observe();
+  expect(report.entries[0]).toMatchObject({
+    receipt: "changed-during-measurement",
+    measurement: { extent: "unknown", reason: "unverified-receipt" },
+  });
+  expect(report.unverifiedEntries).toBe(1);
+});
+
 it("matches only bounded same-owner receipts and keeps payload and controller contents opaque", async () => {
   const home = await fixture(),
     root = join(home, "staging"),
