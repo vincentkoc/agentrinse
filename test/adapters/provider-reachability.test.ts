@@ -1,14 +1,20 @@
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, open, symlink, truncate, writeFile } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ProviderAuditAdapter } from "../../src/adapters/provider-adapter.js";
+import { collectProviderReachability } from "../../src/adapters/provider-reachability.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 import type { AuditContext } from "../../src/contracts/adapter.js";
 import { ReachabilityIndex } from "../../src/core/reachability.js";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, open: vi.fn(actual.open) };
+});
 
 async function fixtureContext(): Promise<AuditContext> {
   return {
@@ -157,11 +163,136 @@ describe("provider reachability metadata", () => {
     expect(JSON.stringify(roots)).not.toContain("never emit this transcript");
   });
 
+  it.each(["codex", "claude"] as const)(
+    "protects cleanup when %s metadata exceeds the read limit",
+    async (provider) => {
+      const context = await fixtureContext();
+      const root = join(context.home, `.${provider}`);
+      await mkdir(root);
+      const path =
+        provider === "codex"
+          ? join(root, ".codex-global-state.json")
+          : join(context.home, ".claude.json");
+      await writeFile(path, "{}");
+      await truncate(path, 4 * 1024 * 1024 + 1);
+
+      const reachability = new ReachabilityIndex();
+      const diagnostics = await collectProviderReachability(provider, context, root, reachability);
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({
+          adapter: provider,
+          message: "Metadata exceeds the 4 MiB read limit.",
+        }),
+      ]);
+      expect(
+        reachability.rootsFor(join(context.home, "unrelated"), context.now.toISOString()),
+      ).toMatchObject([{ code: "unknown-provider-state", source: provider }]);
+    },
+  );
+
+  it("reads valid metadata of exactly the supported size", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".codex");
+    const project = join(context.home, "project");
+    await mkdir(root);
+    const metadata = JSON.stringify({ "active-workspace-roots": [project] });
+    await writeFile(
+      join(root, ".codex-global-state.json"),
+      metadata + " ".repeat(4 * 1024 * 1024 - Buffer.byteLength(metadata)),
+    );
+
+    const reachability = new ReachabilityIndex();
+    expect(await collectProviderReachability("codex", context, root, reachability)).toEqual([]);
+    expect(reachability.rootsFor(project, context.now.toISOString())).toMatchObject([
+      { code: "active-session", source: "codex" },
+    ]);
+  });
+
+  it("propagates cancellation before publishing a managed root", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".claude");
+    const managed = join(root, "worktrees");
+    await mkdir(managed, { recursive: true });
+
+    const reachability = new ReachabilityIndex();
+    const controller = new AbortController();
+    const reason = new Error("audit phase cancelled");
+    const pending = collectProviderReachability(
+      "claude",
+      { ...context, signal: controller.signal },
+      root,
+      reachability,
+    );
+    controller.abort(reason);
+
+    await expect(pending).rejects.toBe(reason);
+    expect(reachability.rootsFor(managed, context.now.toISOString())).toEqual([]);
+  });
+
+  it("closes the metadata handle when cancellation arrives during reading", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".claude");
+    const project = join(context.home, "project");
+    await mkdir(root);
+    const path = join(context.home, ".claude.json");
+    await writeFile(path, JSON.stringify({ projects: { [project]: {} } }));
+
+    const realFs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const handle = await realFs.open(path, "r");
+    vi.mocked(open).mockResolvedValueOnce(handle);
+    const close = vi.spyOn(handle, "close");
+    const controller = new AbortController();
+    const reason = new Error("audit phase cancelled");
+    const read = handle.read.bind(handle);
+    const readSpy = vi.spyOn(handle, "read").mockImplementationOnce(async () => {
+      const result = await read({ buffer: Buffer.alloc(1), position: 0, length: 1 });
+      controller.abort(reason);
+      return result;
+    });
+
+    const reachability = new ReachabilityIndex();
+    await expect(
+      collectProviderReachability(
+        "claude",
+        { ...context, signal: controller.signal },
+        root,
+        reachability,
+      ),
+    ).rejects.toBe(reason);
+    expect(readSpy).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(reachability.rootsFor(project, context.now.toISOString())).toEqual([]);
+  });
+
+  it("hides private paths from metadata read errors", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".claude");
+    const path = join(context.home, ".claude.json");
+    await mkdir(root);
+    await writeFile(path, "{}");
+    vi.mocked(open).mockRejectedValueOnce(
+      Object.assign(new Error(`permission denied: ${path}`), {
+        code: "EACCES",
+      }),
+    );
+
+    const reachability = new ReachabilityIndex();
+    const diagnostics = await collectProviderReachability("claude", context, root, reachability);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "CLAUDE_PROJECT_METADATA_INVALID",
+        message: "Metadata file could not be safely read.",
+      }),
+    );
+    expect(JSON.stringify(diagnostics)).not.toContain(context.home);
+  });
+
   it("fails closed when supported provider metadata is malformed", async () => {
     const context = await fixtureContext();
     const root = join(context.home, ".codex");
     await mkdir(root);
-    await writeFile(join(root, ".codex-global-state.json"), "{broken");
+    await writeFile(join(root, ".codex-global-state.json"), "!secret");
     const reachability = new ReachabilityIndex();
     const adapter = new ProviderAuditAdapter(PROVIDER_SPECS.codex, {
       root,
@@ -177,9 +308,13 @@ describe("provider reachability metadata", () => {
       context.now.toISOString(),
     );
 
-    expect(collection.diagnostics.map((item) => item.code)).toContain(
-      "CODEX_WORKSPACE_METADATA_INVALID",
+    expect(collection.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "CODEX_WORKSPACE_METADATA_INVALID",
+        message: "Metadata is not valid JSON.",
+      }),
     );
+    expect(JSON.stringify(collection.diagnostics)).not.toContain("secret");
     expect(roots.map((root) => root.code)).toContain("unknown-provider-state");
   });
 
