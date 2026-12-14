@@ -106,6 +106,25 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
   return records;
 }
 
+// Direct directory matches only add evidence for already protected checkouts.
+// A missing match never proves a directory or its descendants idle.
+export async function openWorktreeDirectories(
+  paths: string[],
+  options: ProcessOwnershipOptions = {},
+): Promise<Map<string, ProcessPathMatch[]> | undefined> {
+  if (!paths.length) return;
+  const inspection = await collectLsofInspection(paths[0]!, true, options, paths);
+  if (inspection.status !== "complete") return;
+  const matches = new Map<string, ProcessPathMatch[]>();
+  for (const { pid, descriptor, path } of inspection.records) {
+    if (!path) continue;
+    const list = matches.get(path) ?? [];
+    list.push({ pid, source: descriptor === "cwd" ? "cwd" : "fd", path });
+    matches.set(path, list);
+  }
+  return matches;
+}
+
 function isGone(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -206,9 +225,12 @@ async function collectLsofInspection(
   target: string,
   exact: boolean,
   options: ProcessOwnershipOptions,
+  directories?: string[],
 ): Promise<LsofInspection> {
   try {
-    const args = exact ? ["-nP", "-F0pcfn", "--", target] : ["-nP", "-F0pcfn", "+D", target];
+    const args = exact
+      ? ["-nP", "-F0pcfn", "--", ...(directories ?? [target])]
+      : ["-nP", "-F0pcfn", "+D", target];
     const result =
       options.runLsof === undefined
         ? await runBoundedCommand("lsof", args, {
@@ -234,6 +256,20 @@ async function collectLsofInspection(
       stdout?: string;
       stderr?: string;
     };
+    // Several selected names can yield both matches and exit 1. This evidence
+    // is only for reporting holders, never for proving an individual path idle.
+    if (
+      directories &&
+      Number(commandError.code) === 1 &&
+      !commandError.stderr &&
+      commandError.stdout
+    ) {
+      try {
+        return { status: "complete", records: parseLsofFileRecords(commandError.stdout) };
+      } catch {
+        // Malformed records remain unknown.
+      }
+    }
     if (
       Number(commandError.code) === 1 &&
       (commandError.stdout ?? "") === "" &&

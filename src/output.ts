@@ -31,6 +31,16 @@ export function formatRunReclaimBytes(run: Pick<CleanupRun, "reclaimedBytes" | "
 }
 
 export function worktreeEvidence(facts: Record<string, unknown>) {
+  if (typeof facts.directoryMtimeMs === "number") {
+    return {
+      directoryChangedAt: new Date(facts.directoryMtimeMs).toISOString(),
+      lastActivity: null,
+      changes: "not checked",
+      history: "not checked",
+      processes: facts.processOwnership ?? "not checked",
+      matches: facts.processMatches ?? [],
+    };
+  }
   return {
     lastActivity:
       typeof facts.lastActivityMs === "number"
@@ -60,7 +70,10 @@ export function worktreeEvidence(facts: Record<string, unknown>) {
 }
 
 export function formatWorktreeEvidence(row: ReturnType<typeof worktreeEvidence>) {
-  return `Last change ${row.lastActivity ?? "unknown"} | files ${row.changes} | history ${row.history} | processes ${row.processes}`;
+  const activity = row.directoryChangedAt
+    ? `Directory changed ${row.directoryChangedAt}`
+    : `Last change ${row.lastActivity ?? "unknown"}`;
+  return `${activity} | files ${row.changes} | history ${row.history} | processes ${row.processes}`;
 }
 
 export function renderAudit(report: AuditReport): string {

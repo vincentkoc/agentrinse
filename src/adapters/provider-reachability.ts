@@ -10,6 +10,7 @@ import {
   exactProjectRegistration,
 } from "../rules/claude/project-registration.js";
 import type { ReachabilityIndex, ReachabilityRoot } from "../core/reachability.js";
+import { storedThreadDirectories } from "./codex-database.js";
 import type { ProviderAdapterId } from "./provider-specs.js";
 
 const MAX_METADATA_BYTES = 4 * 1024 * 1024;
@@ -135,7 +136,7 @@ function addPathRoot(
     source: ProviderAdapterId;
     detail: string;
     field: string;
-    scope?: "overlap" | "subtree";
+    scope?: ReachabilityRoot["scope"];
     describeMatch?: ReachabilityRoot["describeMatch"];
   },
 ): boolean {
@@ -307,6 +308,19 @@ async function collectCodexReachability(
           : metadata.message,
       ),
     );
+    if (metadata.status === "absent") {
+      for (const path of await storedThreadDirectories(root, signal)) {
+        if (path.includes("\0")) continue;
+        addPathRoot(index, {
+          path,
+          code: "stored-thread-workspace",
+          source: "codex",
+          detail: "An unarchived Codex thread recorded this working directory.",
+          field: "threads.cwd",
+          scope: "exact",
+        });
+      }
+    }
     return diagnostics;
   }
 

@@ -38,6 +38,12 @@ substitute and no rows are deleted. AgentRinse recognizes only
 `memories_1.sqlite`, with their current SQLx migration versions and required
 tables.
 
+When the Codex workspace file is missing, the global hold stays in place.
+An immutable read of `state_5.sqlite` can add an exact directory match from
+an unarchived thread. This reads only working directory metadata. It can
+miss pending journal changes and cannot establish that a session is active
+or that an unmatched checkout is safe.
+
 `audit --allow-offline-vacuum` may propose `database.vacuum` when free pages
 are at least 512 MiB and 25 percent of the file. The action remains
 `experimental`, so planning and apply also require

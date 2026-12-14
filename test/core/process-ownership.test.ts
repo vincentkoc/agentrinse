@@ -9,6 +9,7 @@ import {
   createProcessOwnershipProbe,
   findProcessesUsingFile,
   findProcessesUsingPath,
+  openWorktreeDirectories,
 } from "../../src/core/process-ownership.js";
 
 async function fakeProcess(
@@ -26,6 +27,19 @@ async function fakeProcess(
     await symlink(path, join(root, "fd", String(index)));
   }
 }
+
+it("retains direct macOS directory holders without inferring idle from a partial match", async () => {
+  const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
+  const other = join(root, "other");
+  const matches = await openWorktreeDirectories([root, other], {
+    runLsof: async (_, args) => {
+      expect(args.slice(-3)).toEqual(["--", root, other]);
+      throw { code: 1, stdout: `p101\0\nfcwd\0n${root}\0\n`, stderr: "" };
+    },
+  });
+  expect(matches?.get(root)).toEqual([{ pid: 101, source: "cwd", path: root }]);
+  expect(matches?.has(other)).toBe(false);
+});
 
 describe("findProcessesUsingPath", () => {
   it("finds same-user cwd and file descriptor ownership", async () => {

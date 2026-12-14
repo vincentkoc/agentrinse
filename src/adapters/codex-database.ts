@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, open, type FileHandle } from "node:fs/promises";
-import { basename } from "node:path";
+import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -149,6 +149,8 @@ async function querySqlite(
   const result = await (dependencies.runSqlite ?? defaultSqliteRunner)(
     [
       "-batch",
+      "-init",
+      process.platform === "win32" ? "NUL" : "/dev/null",
       "-readonly",
       "-noheader",
       "-separator",
@@ -167,6 +169,28 @@ async function querySqlite(
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
+}
+
+// Immutable reads can miss WAL updates. Only add positive hints, never clear
+// a provider hold or claim the recorded thread is currently active.
+export async function storedThreadDirectories(
+  root: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const path = join(root, CODEX_DATABASE_CONTRACTS["state_5.sqlite"].filename);
+  try {
+    if (!(await optionalFile(path)) || (await realpath(path)) !== path) return [];
+    const rows = await querySqlite(
+      path,
+      "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY; " +
+        "SELECT DISTINCT hex(cwd) FROM threads WHERE archived=0 AND typeof(cwd)='text';",
+      signal ? { signal } : {},
+    );
+    return rows.map((row) => Buffer.from(row, "hex").toString("utf8"));
+  } catch {
+    signal?.throwIfAborted();
+    return [];
+  }
 }
 
 async function optionalFile(path: string): Promise<DatabaseSidecarIdentity | undefined> {

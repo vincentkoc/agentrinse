@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, utimes } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,7 +62,7 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
     const main = join(home, "main");
     const context: AuditContext = {
       home,
-      now: new Date("2026-10-27T00:00:00.000Z"),
+      now: new Date(),
       auditId: "audit-cheap-fleet",
     };
 
@@ -76,46 +76,11 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
     await Promise.all(records.map((record) => mkdir(record.path, { recursive: true })));
 
     const probedPaths: string[] = [];
-    const runner = async (args: string[]) => {
-      if (args.includes("--show-toplevel")) {
-        return `${main}\n`;
-      }
-      const command = args[2];
-      if (command === "reflog") return "HEAD@{1}";
-      if (command === "status") {
-        if (args[1] === main) {
-          return [
-            "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "# branch.head main",
-            "",
-          ].join("\0");
-        }
-        return [
-          "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "# branch.head task",
-          "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa README.md",
-          "",
-        ].join("\0");
-      }
-      if (command === "remote") {
-        return "origin\n";
-      }
-      if (command === "rev-parse") {
-        if (args.includes("--git-path")) {
-          const marker = args[args.length - 1] ?? "HEAD";
-          return `${args[1]}/.git/${marker}\n`;
-        }
-        return `${main}/.git\n`;
-      }
-      if (command === "ls-files" || command === "for-each-ref" || command === "rev-list") {
-        return "";
-      }
-      throw new Error(`unexpected git ${args.join(" ")}`);
-    };
-
     const adapter = new GitWorktreeAuditAdapter(
       main,
-      runner,
+      async () => {
+        throw new Error("recent roots need no Git commands");
+      },
       async () => true,
       async (path) => {
         probedPaths.push(path);
@@ -155,6 +120,8 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
 
     expect(collection.resources).toHaveLength(120);
     expect(probedPaths).toEqual([]);
+    expect(collection.diagnostics).toEqual([]);
+    expect(findings[1]?.roots.map((r) => r.code)).toEqual(["recent-resource"]);
     expect(
       collection.resources.every((resource) => resource.facts.processOwnershipDeferred === true),
     ).toBe(true);
@@ -169,6 +136,7 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
     const linked = join(home, "old-clean");
     await mkdir(main, { recursive: true });
     await mkdir(linked, { recursive: true });
+    await utimes(linked, 0, 0);
     const context: AuditContext = {
       home,
       now: new Date("2026-10-27T00:00:00.000Z"),

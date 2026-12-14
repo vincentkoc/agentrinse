@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import * as codex from "../../src/adapters/codex-database.js";
 import { ProviderAuditAdapter } from "../../src/adapters/provider-adapter.js";
 import { collectProviderReachability } from "../../src/adapters/provider-reachability.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
@@ -286,6 +287,30 @@ describe("provider reachability metadata", () => {
       }),
     );
     expect(JSON.stringify(diagnostics)).not.toContain(context.home);
+  });
+
+  it("keeps the global hold alongside exact thread paths when Codex workspace metadata is missing", async () => {
+    const context = await fixtureContext();
+    const root = join(context.home, ".codex");
+    await mkdir(root);
+    const path = join(context.home, "task");
+    const reachability = new ReachabilityIndex();
+    const adapter = new ProviderAuditAdapter(PROVIDER_SPECS.codex, {
+      root,
+      measureBytes: false,
+      maxEntries: 100,
+      reachability,
+    });
+    const read = vi.spyOn(codex, "storedThreadDirectories").mockResolvedValue([path]);
+    try {
+      await adapter.collect(context, await adapter.probe(context));
+      const codes = (target: string) =>
+        reachability.rootsFor(target, context.now.toISOString()).map((r) => r.code);
+      expect(codes(path)).toEqual(["stored-thread-workspace", "unknown-provider-state"]);
+      expect(codes(join(path, "other"))).toEqual(["unknown-provider-state"]);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("fails closed when supported provider metadata is malformed", async () => {

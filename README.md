@@ -233,8 +233,12 @@ Both profiles show each registered checkout and the reasons to keep it.
 In JSON, `data.worktreeDecisions` distinguishes eligibility from selection in
 the plan (`planned`). Last change uses the newer of the latest file or directory
 change and the checkout’s HEAD reflog entry. Reading files leaves no such signal.
-A process check skipped because the checkout is already protected appears as
-`not checked`. Incomplete inspections never authorize quarantine.
+Fleet cleanup keeps a checkout when the directory itself changed recently
+or session metadata protects it. In those cases it reports `directoryChangedAt` and skips deeper file and history
+checks. Session and path protections still apply. On macOS, `root-only` means
+only the checkout directory was checked for open handles. A skipped check
+appears as `not checked`. Every candidate needs a full process check.
+Incomplete inspections never authorize quarantine.
 If a deadline leaves rows unknown, use `agentrinse worktree-grades --repo /src/project --worktree /src/task --json` with the same provider home and config.
 Each verified row includes `evidence` unless redacted. These grades are read-only.
 
