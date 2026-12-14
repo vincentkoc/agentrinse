@@ -242,6 +242,12 @@ result requires a broader status check before reporting clean. A
 snapshot with no observed holder cannot prove idleness. Every removal
 candidate needs the full ownership and content checks.
 
+On macOS, repeat fleet previews can reuse file status for checkouts already
+excluded from the plan. AgentRinse checks the macOS change journal, Git index,
+checkout identity and Git configuration first. It rereads files when those
+checks cannot establish continuity. Every run checks current ownership,
+history and eligibility. Applying a plan never uses cached file status.
+
 Each row has one primary `reason`. The audit retains all protection roots.
 A stored thread directory is a hint. Active workspaces and live processes
 still protect a checkout. When desktop metadata is missing, AgentRinse

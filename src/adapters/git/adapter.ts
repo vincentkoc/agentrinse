@@ -258,11 +258,9 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       const [matches, remoteHeads, shallow, trees] = await Promise.all([
         openWorktreeDirectories(
           records.map((record) => record.path),
-          {
-            ...(this.options.processOwnershipTimeoutMs === undefined
-              ? {}
-              : { timeoutMs: this.options.processOwnershipTimeoutMs }),
-          },
+          this.options.processOwnershipTimeoutMs === undefined
+            ? {}
+            : { timeoutMs: this.options.processOwnershipTimeoutMs },
         ),
         git("rev-list", "--remotes")
           .then((out) => new Set(lines(out)))
@@ -297,9 +295,23 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
     const shared =
       fleet && records.some((record) => record.head) ? await fleetEvidence() : undefined;
     const selected = this.dependencies.selectedPath ?? this.dependencies.revalidatePath;
-    for (const record of records) {
-      signal?.throwIfAborted();
-      if (selected !== undefined && record.path !== selected) continue;
+    const inspect = async (
+      member: AuditContext,
+      record: GitWorktreeRecord,
+      resource: ResourceSnapshot["resource"] & { path: string },
+    ) => {
+      const diagnostics: Diagnostic[] = [];
+      const { signal } = member;
+      const worktreePath = resource.path;
+      const runGit = (args: string[]) => this.runGit(args, signal);
+      if (pins.length && fleet && observer?.inspectSeparately)
+        signal?.addEventListener(
+          "abort",
+          () => {
+            this.reachability?.bindGitRefsToPath(worktreePath, [], observedAt, false);
+          },
+          { once: true },
+        );
       let stats: Awaited<ReturnType<typeof lstat>> | undefined;
       let exists = true;
       let pathInspectionFailed = false;
@@ -322,16 +334,6 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       }
 
       signal?.throwIfAborted();
-      const worktreePath = resolve(record.path);
-      const canonicalKey = `git:git-worktree:${worktreePath}`;
-      const resource = {
-        id: `git:git-worktree:${sha256(canonicalKey)}`,
-        adapter: this.id,
-        kind: "git-worktree" as const,
-        canonicalKey,
-        displayName: worktreePath === mainWorktreePath ? "Main worktree" : "Linked worktree",
-        path: worktreePath,
-      };
       const registration = {
         missing: !exists && stats === undefined,
         storedThread: this.reachability?.hasThreadDirectory(worktreePath) ?? false,
@@ -387,9 +389,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
               reportOnly: true,
             },
           };
-          resources.push(snapshot);
-          observer?.reportResource(snapshot);
-          continue;
+          return { snapshot, diagnostics };
         }
       }
       let inspectionComplete = exists && !pathInspectionFailed;
@@ -602,7 +602,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       const untracked = status?.untracked ?? 0;
       const conflicted = status?.conflicted ?? 0;
       const ignored = status?.ignored ?? 0;
-      resources.push({
+      const snapshot: ResourceSnapshot = {
         resource,
         observedAt,
         exists,
@@ -667,8 +667,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           processOwnershipDeferred,
         },
         ...(measurement === undefined ? {} : { measuredBytes: measurement.bytes }),
-      });
-      const snapshot = resources[resources.length - 1]!;
+      };
       if (shared && processOwnershipDeferred) {
         const holders = shared.matches?.get(worktreePath);
         snapshot.facts.processOwnership = holders
@@ -678,7 +677,39 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
             : "unknown";
         snapshot.facts.processMatches = holders?.map(({ pid, source }) => ({ pid, source })) ?? [];
       }
-      observer?.reportResource(snapshot);
+      return { snapshot, diagnostics };
+    };
+    for (const record of records) {
+      signal?.throwIfAborted();
+      if (selected !== undefined && record.path !== selected) continue;
+      const worktreePath = resolve(record.path);
+      const canonicalKey = `git:git-worktree:${worktreePath}`;
+      const resource = {
+        id: `git:git-worktree:${sha256(canonicalKey)}`,
+        adapter: this.id,
+        kind: "git-worktree" as const,
+        canonicalKey,
+        displayName: worktreePath === mainWorktreePath ? "Main worktree" : "Linked worktree",
+        path: worktreePath,
+      };
+      if (fleet && observer?.inspectSeparately) {
+        // Membership is already known. One slow checkout must not consume its
+        // siblings' collection budget or invalidate completed observations.
+        const member = {
+          resource,
+          observedAt,
+          exists: false,
+          facts: { head: record.head, branch: record.branch },
+        };
+        resources.push(member);
+        observer.reportResource(member);
+        observer.inspectSeparately(member, (ctx) => inspect(ctx, record, resource));
+      } else {
+        const result = await inspect(context, record, resource);
+        resources.push(result.snapshot);
+        diagnostics.push(...result.diagnostics);
+        observer?.reportResource(result.snapshot);
+      }
     }
     return { resources, diagnostics };
   }

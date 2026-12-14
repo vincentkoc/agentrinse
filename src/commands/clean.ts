@@ -7,6 +7,7 @@ import { isPathInside } from "../core/safety.js";
 import { promisify } from "node:util";
 
 import { GIT_OUTPUT_MAX_BUFFER_BYTES } from "../adapters/git/adapter.js";
+import { previewCache } from "../adapters/git/preview-cache.js";
 import { previewWorktreeChanges } from "../adapters/git/status.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
@@ -335,6 +336,7 @@ async function worktreeDecisions(
   findings: AuditReport["findings"],
   plan: CleanupPlan,
   config: AgentRinseConfig,
+  stateRoot: string,
   previewSignal?: AbortSignal,
 ) {
   const byPath = new Map(findings.map((finding) => [finding.resource.path, finding]));
@@ -361,20 +363,33 @@ async function worktreeDecisions(
   });
   // The saved plan is final. Extra preview observations cannot promote a checkout.
   if (previewSignal) {
-    await Readable.from(rows).forEach(
+    const pending = rows.filter((row) => row.directoryChangedAt && row.changes === "not checked");
+    const cache = await previewCache(
+      stateRoot,
+      pending.map((row) => row.path),
+      config.audit.gitTimeoutMs,
+      previewSignal,
+    );
+    await Readable.from(pending).forEach(
       async (row: (typeof rows)[number]) => {
-        if (!row.directoryChangedAt || row.changes !== "not checked" || previewSignal.aborted)
-          return;
-        row.changes = await previewWorktreeChanges(
-          row.path,
-          byPath.get(row.path)!.facts,
-          config.audit.gitTimeoutMs,
-          previewSignal,
-          GIT_OUTPUT_MAX_BUFFER_BYTES,
-        );
+        if (previewSignal.aborted) return;
+        const facts = byPath.get(row.path)!.facts;
+        const key = await cache?.key(row.path, facts).catch(() => undefined);
+        const cached = key && cache?.get(row.path, key);
+        row.changes =
+          cached ||
+          (await previewWorktreeChanges(
+            row.path,
+            facts,
+            config.audit.gitTimeoutMs,
+            previewSignal,
+            GIT_OUTPUT_MAX_BUFFER_BYTES,
+          ));
+        if (cache && key && row.changes !== "unknown") cache.set(key, row.changes);
       },
       { concurrency: 4 },
     );
+    await cache?.save();
   }
   return rows.map((row) => ({
     ...row,
@@ -716,7 +731,8 @@ export async function executeCleanCommand(
     gitFindings,
     plan,
     scoped,
-    options.apply || deadlineExceeded
+    layout.root,
+    options.apply
       ? undefined
       : options.signal
         ? AbortSignal.any([deadline, options.signal])

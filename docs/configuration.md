@@ -136,7 +136,10 @@ created for an audit, and each process-ownership probe that `apply` (and
 worktree executors. Both default to 10 seconds and are capped at 120 seconds;
 a timeout remains unknown, not permission to act. `deadlineMs` is the total audit
 budget for a clean/audit pass (default 180 seconds, max 600). `phaseTimeoutMs`
-bounds each probe/collect/classify phase (default 30 seconds, max 120). Progress
+bounds each probe/collect/classify phase (default 30 seconds, max 120).
+In fleet cleanup the repository roster and each checkout have separate
+collection phases. A slow checkout stays protected and other checkouts
+can finish within the overall audit budget. Progress
 events for `--json` clean go to stderr; the final JSON document on stdout includes
 deadline diagnostics and never mixes progress text into stdout. Other
 mutation-time revalidation, including `undo` and `purge`, retains its own

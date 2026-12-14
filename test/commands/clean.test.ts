@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { access, mkdir, readFile, realpath, rename, utimes, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  unlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -450,8 +459,14 @@ describe("clean fleet profile", () => {
     const { home, main, linked, configPath } = await pushedGitFixture();
     await writeJsonAtomic(configPath, fixtureConfig([]));
     const file = join(linked, "README.md");
-    for (const expected of ["clean", "unstaged", "staged"]) {
-      if (expected === "unstaged") await writeFile(file, "changed\n");
+    const nested = join(linked, "nested");
+    await mkdir(nested);
+    for (const expected of ["clean", "untracked", "unstaged", "staged"]) {
+      if (expected === "untracked") await writeFile(join(nested, "new"), "work");
+      if (expected === "unstaged") {
+        await unlink(join(nested, "new"));
+        await writeFile(file, "changed\n");
+      }
       if (expected === "staged") await runFixtureGit(["-C", linked, "add", "README.md"], { home });
       const result = await executeCleanCommand({
         home,
