@@ -25,7 +25,11 @@ import {
   lifecycleFor,
   ownerSignoffFor,
 } from "../../src/commands/worktree-lifecycle.js";
-import { checkoutAge } from "../../src/rules/git/checkout-age.js";
+import {
+  checkoutAge,
+  linkedCheckoutEvidence,
+  linkedCheckoutSummary,
+} from "../../src/rules/git/checkout-age.js";
 import { executeGitInventory } from "../../src/commands/git-inventory.js";
 import { runFixtureGit } from "../helpers/git.js";
 
@@ -121,7 +125,85 @@ describe("worktree inventory", () => {
         : { presence: "reciprocal" },
     );
     expect(item.checkoutAge).toBe("unknown");
+    expect(item).not.toHaveProperty("detached");
   });
+
+  it.each([
+    ["worktrees", true],
+    ["worktrees", false],
+    ["git-inventory", true],
+    ["git-inventory", false],
+  ] as const)(
+    "withholds %s HEAD mode after a same-commit switch to detached=%s",
+    async (command, detach) => {
+      const home = await fixture();
+      const repo = join(home, "repo");
+      const root = join(home, "managed");
+      const checkout = join(root, "task");
+      await runFixtureGit(["init", "-b", "main", repo]);
+      await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+      await runFixtureGit(["-C", repo, "worktree", "add", "-b", "topic", checkout]);
+      if (!detach) await runFixtureGit(["-C", checkout, "switch", "--detach", "HEAD"]);
+      const head = (await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout;
+      const before = await lstat(checkout, { bigint: true });
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+
+      let switched = false;
+      const switchHead = async () => {
+        if (switched) return;
+        switched = true;
+        await runFixtureGit([
+          "-C",
+          checkout,
+          "switch",
+          ...(detach ? ["--detach", "HEAD"] : ["topic"]),
+        ]);
+      };
+      if (command === "worktrees") {
+        const original = worktreeAdmin.registeredCheckoutPath;
+        vi.spyOn(worktreeAdmin, "registeredCheckoutPath").mockImplementation(async (...args) => {
+          const path = await original(...args);
+          if (path === checkout) await switchHead();
+          return path;
+        });
+      } else {
+        const original = projectFile.readProjectFile;
+        vi.spyOn(projectFile, "readProjectFile").mockImplementation(async (...args) => {
+          const contents = await original(...args);
+          if (args[0] === join(checkout, ".git")) await switchHead();
+          return contents;
+        });
+      }
+
+      const report =
+        command === "worktrees"
+          ? await inventoryWorktrees({ home, root: [root], repo: [] })
+          : JSON.parse(
+              await executeGitInventory({
+                home,
+                repo: [repo],
+                repoRoot: [],
+                worktreeRoot: [root],
+                json: true,
+              }),
+            ).data;
+      const entries =
+        command === "worktrees" ? report.entries : report.repositories[0].worktrees.entries;
+      const item = entries.find((row: { path: string }) => row.path === checkout);
+      expect(switched).toBe(true);
+      expect((await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout).toBe(head);
+      expect(await lstat(checkout, { bigint: true })).toMatchObject({
+        dev: before.dev,
+        ino: before.ino,
+        birthtimeNs: before.birthtimeNs,
+      });
+      expect(item).toMatchObject({
+        checkoutAge: before.birthtimeNs > 0n ? "over-48h" : "unknown",
+      });
+      expect(item).not.toHaveProperty("detached");
+      expect(report.summary).toMatchObject({ detached: 0, attached: 0, unknownHeadMode: 1 });
+    },
+  );
 
   it("screens strictly beyond 48 hours without interpreting invalid birth times", () => {
     const start = new Date("2026-01-01T00:00:00Z");
@@ -131,6 +213,39 @@ describe("worktree inventory", () => {
     expect(checkoutAge(cutoff, start)).toBe("within-48h");
     expect(checkoutAge(cutoff + 1n, start)).toBe("within-48h");
     for (const invalid of [0n, -1n, now + 1n]) expect(checkoutAge(invalid, start)).toBe("unknown");
+  });
+
+  it("keeps ambiguous native HEAD mode independent of age", () => {
+    const started = new Date("2026-01-04T00:00:00Z");
+    const birthtime = BigInt(Date.parse("2026-01-01T00:00:00Z")) * 1_000_000n;
+    const record = { path: "/fixture", head: "ab".repeat(20), bare: false, detached: false };
+    const unclear = [
+      record,
+      { ...record, branch: "refs/heads/topic", detached: true },
+      { ...record, head: "ab".repeat(19), detached: true },
+      { ...record, head: "0".repeat(40), detached: true },
+      { ...record, head: "ab".repeat(32), bare: true, detached: true },
+    ].map((item) => linkedCheckoutEvidence(item, birthtime, started));
+    expect(unclear).toEqual(Array.from({ length: 5 }, () => ({ checkoutAge: "over-48h" })));
+
+    const detached = linkedCheckoutEvidence(
+      { ...record, head: "ab".repeat(32), detached: true },
+      0n,
+      started,
+    );
+    const attached = linkedCheckoutEvidence(
+      { ...record, branch: "refs/heads/topic" },
+      birthtime,
+      started,
+    );
+    expect(detached).toEqual({ checkoutAge: "unknown", detached: true });
+    expect(attached).toEqual({ checkoutAge: "over-48h", detached: false });
+    expect(linkedCheckoutSummary([...unclear, detached, attached, {}])).toEqual({
+      detached: 1,
+      attached: 1,
+      unknownHeadMode: 5,
+      checkoutAge: { over48h: 6, within48h: 0, unknown: 1 },
+    });
   });
 
   it("keeps grouped checkouts visible under overlapping default and selected roots", async () => {
@@ -175,7 +290,7 @@ describe("worktree inventory", () => {
     ).data;
     for (const path of checkouts) {
       const birth = (await lstat(path, { bigint: true })).birthtimeNs;
-      const item = { path, checkoutAge: birth > 0n ? "over-48h" : "unknown" };
+      const item = { path, detached: true, checkoutAge: birth > 0n ? "over-48h" : "unknown" };
       expect(report.entries.find((row) => row.path === path)).toMatchObject({
         ...item,
         kind: "registered-linked",
@@ -310,12 +425,20 @@ describe("worktree inventory", () => {
       ),
     ).data;
     expect(data.summary.checkoutAge).toEqual(report.summary.checkoutAge);
+    for (const { summary } of [report, data]) {
+      expect(summary).toMatchObject({
+        detached: checkouts.length,
+        attached: 0,
+        unknownHeadMode: 0,
+      });
+    }
     expect(data.repositories[0].worktrees.entries).toEqual(
       expect.arrayContaining(
         checkouts.map((path, index) =>
           expect.objectContaining({
             path,
             scope: index === 4 ? "project-local" : "managed-container",
+            detached: true,
             checkoutAge: old.includes(path) ? "over-48h" : "unknown",
           }),
         ),
@@ -373,11 +496,15 @@ describe("worktree inventory", () => {
       missing: 2,
       unresolved: 1,
       historicalMissing: 1,
+      detached: 0,
+      attached: 1,
+      unknownHeadMode: 0,
       nativeCloseoutReview: 1,
       partialMeasurements: 2,
     });
     expect(report.entries.find((e) => e.path === checkout)).toMatchObject({
       kind: "registered-linked",
+      detached: false,
       ownerRepository: owner,
       locked: true,
       gwtLock: true,
@@ -390,6 +517,10 @@ describe("worktree inventory", () => {
     ]);
     expect(report.entries.find((e) => e.path === gone)?.adminDirectFileBytes).toBeGreaterThan(0);
     expect(report.entries.find((e) => e.path === historical)?.disposition).toBe("recorded-removed");
+    for (const missing of report.entries.filter((item) => item.kind === "missing")) {
+      expect(missing).not.toHaveProperty("detached");
+      expect(missing).not.toHaveProperty("checkoutAge");
+    }
     await runFixtureGit(["-C", owner, "worktree", "unlock", checkout]);
     const again = await inventoryWorktrees(
       { ...opts, measure: false },
