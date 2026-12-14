@@ -128,6 +128,12 @@ export function buildProgram(): Command {
       [],
     )
     .option(
+      "--pr-anchor-root <path>",
+      "count OpenClaw PR wrapper anchors; repeat private roots or use macOS /private/tmp alone for counts only",
+      collectOption,
+      [],
+    )
+    .option(
       "--crabbox-root <path>",
       "use an explicit source staging container; repeatable",
       collectOption,

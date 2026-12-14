@@ -82,6 +82,31 @@ The PR dependency report covers direct legacy entries and the installations, ins
 
 `directoryMtimeReview: older-than-48-hours` means the directory's own modification time is over two days old. A running lane can reuse a donor through a symlink without changing that time. For Crabbox, compare the separate receipt-backed `lastUseReview` when present. Before pruning, use the producing tool to verify lane references, leases, locks and live holders. Preserve unresolved entries. The inventory creates no cleanup actions.
 
+### Temporary OpenClaw PR wrappers
+
+Supply a reviewed, physical temporary directory to inventory materialized copies of the PR wrapper. Repeat the option for other directories. You can explicitly select a dedicated temporary directory used by the wrapper. AgentRinse never selects one from `TMPDIR`, a profile or a family alone. Symlink components and macOS Data-volume aliases block inspection. Roots that overlap retained, image or file-group locations are rejected, including areas declared by `--at`, `--retained-root` or `--project`.
+
+```sh
+agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --max-entries 50000 --json --redact
+agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --measure --max-entries 1000000 --json --redact
+```
+
+On macOS, run `agentrinse storage --pr-anchor-root /private/tmp --max-entries 50000 --json --redact` separately for the shared temporary directory. This counts direct matches for the current non-root user and never lists their contents. Use the literal path alone. Aliases such as `/tmp`, other path or rule selectors and `--measure` are rejected. The directory must be local, root-owned and mode 01777. Symlinks in the path, nested mounts and changes to the listing or counted identities withhold the counts. The report omits mount paths.
+
+`data.prAnchors.layouts` counts immediate, user-owned directories that match three historical templates. They must have mode 0700 with no special bits. The suffix represents six random alphanumeric characters.
+
+| Field       | Template                             |
+| ----------- | ------------------------------------ |
+| `legacy`    | `openclaw-pr-anchor.XXXXXX`          |
+| `legacyPid` | `openclaw-pr-anchor.<pid>.XXXXXX`    |
+| `v3`        | `openclaw-pr-anchor-v3.<pid>.XXXXXX` |
+
+The report groups directory mtimes by the strict 48-hour cutoff and omits paths, PIDs and filenames. `coverage` describes parent enumeration. `excluded` counts withheld observations. A change during enumeration yields `changed` and withholds the counts. For private roots, `parent-churn` means the same parent changed after enumeration. The listing may be stale. Counts retain only observations that passed revalidation. Replacing the parent or changing a measured directory invalidates the totals. Missing ledger entries, old mtimes and PID-shaped names cannot establish that a lane has finished. Keep the wrappers and their dependency targets until the owner verifies creation, lifetime holds and current users.
+
+For a large parent, start with counts only and `--max-entries 50000`. The default is 20,000. Under disk or memory pressure, keep the smaller limit. Reserve the 1,000,000 maximum for a separate measurement when resources permit. Even that cap can cover only part of the tree.
+
+With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
+
 ## Add a storage location
 
 The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known cache leaf that supports metadata-only traversal. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.

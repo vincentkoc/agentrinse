@@ -17,6 +17,12 @@ import {
 import { formatStorageReport } from "./storage-output.js";
 import { collectPackStorage } from "../rules/git/pack-storage.js";
 import { collectCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
+import {
+  collectPrAnchors,
+  darwinAnchorPathKey,
+  darwinPublicTemp,
+  isDarwinAnchorAlias,
+} from "../rules/openclaw/pr-anchors.js";
 import { collectPrDependencies } from "../rules/openclaw/pr-dependencies.js";
 import { crabboxStagingRule, prDependenciesRule } from "../rules/openclaw/lane-caches.js";
 import { loadConfigForHome } from "../config/load.js";
@@ -33,6 +39,7 @@ export type StorageOptions = {
   system?: boolean;
   repo?: string[];
   crabboxRoot?: string[];
+  prAnchorRoot?: string[];
   volume?: string[];
   nativeVolume?: string[];
   maxEntries?: string;
@@ -59,6 +66,7 @@ export async function inventoryStorage(
     !options.rule?.length &&
     !options.at?.length &&
     !options.project?.length &&
+    !options.prAnchorRoot?.length &&
     !options.system;
   const families = nativeOnly ? ["mounts"] : (options.family ?? []);
   const allowed: readonly string[] = storageFamilies;
@@ -78,40 +86,54 @@ export async function inventoryStorage(
     projectAreas,
     explicitLocations: selectedLocations,
   } = selectStorageLocations(options, home, catalog);
-  const explicitLocations = configuredRuleScope || selectedLocations;
-  const mounts = await (deps.readMounts ?? readStorageMounts)(platform);
+  const anchorRoots = [...new Set((options.prAnchorRoot ?? []).map(literal))];
+  const explicitLocations = configuredRuleScope || selectedLocations || anchorRoots.length > 0;
+  const refresh = () => (deps.readMounts ?? readStorageMounts)(platform);
   const retained = [...new Set((options.retainedRoot ?? []).map(literal))];
   const volumes = [...new Set((options.volume ?? []).map(literal))];
   const nativeVolumes = [...new Set((options.nativeVolume ?? []).map(literal))];
   if (nativeVolumes.length > 8) throw new Error("At most eight native volumes may be requested");
   const repos = [...new Set((options.repo ?? []).map(literal))];
   const staging = [...new Set((options.crabboxRoot ?? []).map(literal))];
-  if (
+  const pathCount =
     retained.length +
-      projects.length +
-      supplied.length +
-      nativeVolumes.length +
-      volumes.length +
-      repos.length +
-      staging.length >
-    64
-  )
-    throw new Error("At most 64 explicit storage paths are supported");
-  for (const path of [...repos, ...staging]) {
+    projects.length +
+    supplied.length +
+    nativeVolumes.length +
+    volumes.length +
+    repos.length +
+    anchorRoots.length +
+    staging.length;
+  if (pathCount > 64) throw new Error("At most 64 explicit storage paths are supported");
+  // Keep the shared parent out of every collector that can descend into a payload.
+  const publicTemp = platform === "darwin" && anchorRoots.includes(darwinPublicTemp);
+  if (platform === "darwin" && anchorRoots.some(isDarwinAnchorAlias))
+    throw new Error("Select the physical temporary directory");
+  if (publicTemp && (pathCount !== 1 || selectedLocations || options.measure))
+    throw new Error("Select the shared temporary directory alone without --measure");
+  // Apply opaque descriptors even if their family wasn't selected for reporting.
+  const anchorKey = (path: string) => (platform === "darwin" ? darwinAnchorPathKey(path) : path);
+  if (anchorRoots.length) {
+    const opaque = [
+      ...catalog.filter((location) => location.scope !== "direct").map((location) => location.path),
+      ...supplied.map((area) => area.path),
+      ...projectAreas.map((area) => area.path),
+      ...retained,
+    ].map(anchorKey);
+    for (const root of anchorRoots.map(anchorKey)) {
+      if (
+        root.split("/").includes(".config") ||
+        opaque.some((path) => isPathInside(path, root) || isPathInside(root, path))
+      )
+        throw new Error("Select a temporary directory outside retained storage");
+    }
+  }
+  for (const path of [...repos, ...staging, ...anchorRoots]) {
     if (
       isPathInside(path, home) ||
-      [
-        "/tmp",
-        "/private/tmp",
-        tmpdir(),
-        "/Volumes",
-        "/Users",
-        "/home",
-        "/var",
-        "/private",
-        "/opt",
-        "/usr",
-      ].includes(path)
+      (path === tmpdir() && (repos.includes(path) || staging.includes(path))) ||
+      (!publicTemp && path === darwinPublicTemp) ||
+      ["/tmp", "/Volumes", "/Users", "/home", "/var", "/private", "/opt", "/usr"].includes(path)
     )
       throw new Error("Select a specific owner location");
     if (
@@ -132,7 +154,7 @@ export async function inventoryStorage(
     )
       throw new Error("Protected owner location");
   }
-  for (const path of staging) {
+  for (const path of [...staging, ...anchorRoots]) {
     if (
       path.split("/").some(protectedStorageName) ||
       [
@@ -145,6 +167,7 @@ export async function inventoryStorage(
     )
       throw new Error("Select the staging container itself");
   }
+  const mounts = await refresh();
   const gitPacks = await collectPackStorage(repos, mounts, budget);
   const crabbox = [];
   const receiptBudget = { remaining: 256 };
@@ -189,6 +212,18 @@ export async function inventoryStorage(
           Boolean(options.measure && (openClawFamily || prRule)),
           undefined,
           reviewAges[prDependenciesRule.id],
+        )
+      : undefined;
+  const prAnchors =
+    anchorRoots.length && selected("openclaw")
+      ? await collectPrAnchors(
+          anchorRoots,
+          mounts,
+          budget,
+          now,
+          !!options.measure,
+          refresh,
+          platform,
         )
       : undefined;
   const areas: AreaReport[] = [];
@@ -269,9 +304,15 @@ export async function inventoryStorage(
   }));
   const relevant =
     mounts?.filter(
-      (m) => m.extentSharing === "possible" || m.access === "network" || m.access === "automount",
+      (m) =>
+        (m.extentSharing === "possible" || m.access === "network" || m.access === "automount") &&
+        !anchorRoots.some((root) => isPathInside(anchorKey(root), anchorKey(m.path))),
     ) ?? [];
   const partial =
+    (prAnchors &&
+      (prAnchors.coverage !== "direct-complete" ||
+        prAnchors.excluded > 0 ||
+        prAnchors.measurement !== undefined)) ||
     nativeVolumeEvidence.some((v) => v.status !== "observed") ||
     areas.some(
       (a) => a.coverage !== "missing" && a.measurement && a.measurement.extent !== "complete",
@@ -299,13 +340,14 @@ export async function inventoryStorage(
     status: !mounts || partial ? ("degraded" as const) : ("ok" as const),
     data: {
       mountCoverage: mounts ? "available" : "unknown",
-      reportedMounts: relevant.slice(0, 128),
-      omittedMounts: Math.max(0, relevant.length - 128),
+      reportedMounts: publicTemp ? [] : relevant.slice(0, 128),
+      omittedMounts: publicTemp ? relevant.length : Math.max(0, relevant.length - 128),
       volumeEvidence,
       ...(nativeVolumes.length ? { nativeVolumeEvidence } : {}),
       gitPacks,
       crabbox,
       ...(prDependencies ? { prDependencies } : {}),
+      ...(prAnchors ? { prAnchors } : {}),
       areas,
       entryBudget: Number(limit),
       entriesInspected: Number(limit) - budget.remaining,
@@ -330,6 +372,7 @@ export async function executeStorageCommand(options: StorageOptions, deps: Depen
       options.project,
       options.at,
       options.crabboxRoot,
+      options.prAnchorRoot,
     ].some((values) => values && values.length > 0);
   const useProfile = policy !== undefined && !explicitScope;
   const availableIds = new Set(

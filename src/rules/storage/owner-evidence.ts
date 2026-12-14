@@ -18,6 +18,13 @@ export const ownerEvidence = [
       "Pack metadata covers stable packs, temporary packs and sidecars. The owner checks count-objects garbage, in-flight writers, promisor objects, keep markers, refs and maintenance headroom.",
   },
   ...laneCacheRules,
+  {
+    id: "openclaw.pr-anchors",
+    owner: "OpenClaw PR tooling",
+    inventory: "storage --pr-anchor-root <directory> --measure",
+    requires:
+      "Verify wrapper creation, lifetime holds and live consumers with the owner. Names and modification times are review hints only.",
+  },
   prWorktreeRule,
   {
     id: "codebase-memory.registration",
