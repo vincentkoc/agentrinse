@@ -2,7 +2,7 @@
 
 Run `agentrinse storage-rules` to find the stable ID and inspection method for a location. Run `agentrinse storage --json --redact` to inventory the default locations on this host. Both commands are read-only. The inventory reports what the process could observe, including missing paths, withheld mounts and incomplete measurements.
 
-A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
+A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root unless an allowlisted tree rule is named with `--measure`. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
 
 The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. Both charge the same budget, and results remain in catalog order. Higher budgets can take longer. Use `--rule` to focus on one location.
 
@@ -27,6 +27,24 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 | Vendored source and an experimental transform cache under a project | `agentrinse storage --project /work/project`                          |
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
+
+### Homebrew cask staging
+
+Use the rule for the installed macOS prefix.
+
+```sh
+agentrinse storage --rule homebrew.caskroom-arm64 --measure --json --redact
+agentrinse storage --rule homebrew.caskroom-intel --measure --json --redact
+```
+
+The arm64 rule covers `/opt/homebrew/Caskroom` and the Intel rule covers
+`/usr/local/Caskroom`. Homebrew can reinstall the previous cask's staged
+package during [upgrade rollback](https://github.com/Homebrew/brew/blob/142391037ac305937eb8125cf460398ad743b91e/Library/Homebrew/cask/installer.rb#L727-L736).
+Keep this installed staging in retained storage. `homebrew.downloads` covers
+the separate download cache. `--system` alone or with `--measure` checks only
+the Caskroom roots. A named Caskroom measurement counts eligible files in the
+tree within the shared budget and reports allocated bytes. Physical reclaim
+remains unknown.
 
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
@@ -111,7 +129,7 @@ With `--measure`, `measurement.anchorsObserved` counts directories that passed t
 
 ## Add a storage location
 
-The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known cache leaf that supports metadata-only traversal. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.
+The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known owner tree that supports metadata-only traversal. Retained trees require a named rule in addition to `--measure`. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.
 
 ## OpenClaw PR review checkouts
 

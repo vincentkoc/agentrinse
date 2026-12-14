@@ -47,6 +47,16 @@ export const toolchainsLocations = [
     },
     { platform: "darwin" },
   ),
+  ...locations(
+    "Homebrew",
+    "retained",
+    "Installed cask staging can supply upgrade rollback",
+    {
+      "homebrew.caskroom-arm64": "opt/homebrew/Caskroom",
+      "homebrew.caskroom-intel": "usr/local/Caskroom",
+    },
+    { platform: "darwin", base: "system", optIn: true, measureTree: true },
+  ),
   ...locations("ccache", "direct", "Compiler cache metadata", {
     "ccache.xdg": ".cache/ccache",
     "ccache.legacy": ".ccache",
