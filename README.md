@@ -164,6 +164,10 @@ are lower bounds. Administrative bytes count only direct regular files in Git
 slots for missing checkouts, correlated by Git's backlink. Neither figure
 predicts reclaimed disk space.
 
+When the discovery deadline expires, unvisited roots are incomplete and skipped
+registration checks remain unresolved. The report keeps completed observations.
+Filesystem operations already in flight can finish after the deadline.
+
 For a private shortlist of linked checkouts older than two days, including
 `~/.codex/worktrees/<project>/<worktree>`, check the report status and roots
 before filtering its entries.

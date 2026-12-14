@@ -385,15 +385,19 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     roots.push(root);
     const group = deferredGroups.get(path);
     try {
+      deadline.throwIfAborted();
       const stats = await lstat(path, { bigint: true });
+      deadline.throwIfAborted();
       if (!stats.isDirectory() || (await realpath(path)) !== path) throw new Error("unsafe root");
       if (group && !sameDirectoryBinding(group, stats)) throw new Error("group replaced");
       try {
+        deadline.throwIfAborted();
         await lstat(join(path, ".git"));
         throw new Error("root is a checkout");
       } catch (error) {
         if (!missing(error)) throw error;
       }
+      deadline.throwIfAborted();
       await scan(path, 1, stats);
     } catch (error) {
       if (group) incompleteCheckout(path);
@@ -428,6 +432,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         !withheldContainers.some((root) => path === root || path.startsWith(root + sep)) &&
         (await realpath(dirname(path))) === dirname(path)
       ) {
+        deadline.throwIfAborted();
         const stats = await lstat(path);
         if (stats.isDirectory()) presence = "directory";
       }
@@ -441,11 +446,13 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     if (importOwner && !directPr(path, join(importOwner, ".worktrees"))) continue;
     if (entries.has(path) || !withinRoot(roots, path)) continue;
     try {
+      deadline.throwIfAborted();
       // Only inspect a literal registration below a verified container. A linked
       // parent may point outside it, so keep parent identity failures unresolved.
       const parent = dirname(path);
       try {
         const stats = await lstat(parent);
+        deadline.throwIfAborted();
         if (!stats.isDirectory() || (await realpath(parent)) !== parent) {
           entry(path, "unresolved");
           continue;
@@ -453,9 +460,14 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       } catch (error) {
         if (!missing(error)) throw error;
       }
+      deadline.throwIfAborted();
       await lstat(path);
       entry(path, "unresolved");
     } catch (error) {
+      if (deadline.aborted && error === deadline.reason) {
+        incompleteCheckout(path);
+        continue;
+      }
       const item = entry(path, missing(error) ? "missing" : "unresolved");
       if (item.kind === "missing" && item.lifecycle === "removed" && !registrations.has(path)) {
         item.disposition = "recorded-removed";

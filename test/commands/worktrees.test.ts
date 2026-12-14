@@ -1,4 +1,4 @@
-import {
+import fs, {
   copyFile,
   lstat,
   mkdir,
@@ -9,6 +9,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +58,96 @@ const status = (worktree: string, state = "finished") => ({
 });
 
 describe("worktree inventory", () => {
+  it("leaves an external checkout unresolved when its parent lookup outlasts discovery", async () => {
+    const home = await fixture();
+    const owner = join(home, "owner");
+    const root = join(home, "managed");
+    const parent = join(home, "external");
+    const checkout = join(parent, "checkout");
+    await mkdir(root);
+    await mkdir(parent);
+    await runFixtureGit(["init", "-b", "main", owner]);
+    await runFixtureGit(["-C", owner, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", owner, "worktree", "add", "--detach", checkout]);
+
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const resolvePath = fs.realpath;
+    const lookup = vi.spyOn(fs, "realpath").mockImplementation((...args) => {
+      const pending = resolvePath(...args);
+      if (args[0] === parent) deadline.abort();
+      return pending;
+    });
+    const stat = vi.spyOn(fs, "lstat");
+    syncBuiltinESMExports();
+    try {
+      const report = await inventoryWorktrees(
+        { home, root: [root], repo: [owner] },
+        { environment: {} },
+      );
+      expect(deadline.signal.aborted).toBe(true);
+      expect(stat.mock.calls.map(([path]) => path)).not.toContain(checkout);
+      expect(report.externalRegistrations).toEqual([
+        { path: checkout, ownerRepository: owner, presence: "unresolved" },
+      ]);
+    } finally {
+      stat.mockRestore();
+      lookup.mockRestore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  it("retains partial results when the worktree discovery deadline expires", async () => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const root = join(home, "a-managed");
+    const later = join(home, "z-managed");
+    const checked = join(root, "checked");
+    const unverified = join(root, "unverified");
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", checked]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", unverified]);
+    await rename(unverified, join(home, "previous"));
+    await mkdir(later);
+
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const run = gitCommand.inventoryGit;
+    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+      const result = await run(...args);
+      if (args[0] === checked && args[1].includes("--symbolic-full-name")) deadline.abort();
+      return result;
+    });
+
+    const result = JSON.parse(
+      await executeWorktreesCommand({ home, root: [later, root], repo: [], json: true }),
+    );
+    expect(deadline.signal.aborted).toBe(true);
+    expect(result.status).toBe("degraded");
+    expect(result.data.roots).toEqual([
+      { path: root, status: "available" },
+      { path: later, status: "incomplete" },
+    ]);
+    expect(result.data.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: checked, kind: "registered-linked", detached: true }),
+        expect.objectContaining({
+          path: unverified,
+          kind: "unresolved",
+          unresolvedReason: "inspection-incomplete",
+          disposition: "retain",
+        }),
+      ]),
+    );
+    expect(result.data.problems).toEqual(
+      expect.arrayContaining([
+        { path: later, code: "WORKTREE_ROOT_INCOMPLETE" },
+        { path: unverified, code: "WORKTREE_INSPECTION_INCOMPLETE" },
+      ]),
+    );
+  });
+
   it.each([
     ["worktrees", "replacement"],
     ["worktrees", "symlink"],
