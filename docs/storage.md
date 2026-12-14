@@ -74,6 +74,14 @@ Use `agentrinse storage --family developer --rule npm.content --measure --max-en
 
 For Crabbox, request `--family crabbox --measure` or supply `--crabbox-root /path/to/staging --measure`. The inventory visits ordinary files and directories by metadata inside receipt-verified capsules. It reads only the fixed receipt contents. Protected agent and VCS directories, credential roots, symlinks, special entries and nested mounts are excluded. A failed identity check leaves the capsule unmeasured. Per-root results label complete, lower-bound and unknown measurements. File hardlinks count once within each measured tree. Do not add these numbers across overlapping selections or treat allocated bytes as physical reclaim.
 
+### Task-local Go build cache
+
+Use `agentrinse storage --go-build-cache "$REVIEWED_GOCACHE" --max-entries 50000 --json --redact` on macOS or Linux for a literal, physical, task-local build cache. Resolve the path and check the effective producer separately. This selector uses its own standard Go layout and leaves supplied `--at` locations metadata-only.
+
+The scan requires a physical, current-user directory with its `README` and all 256 lowercase hex shards. It counts metadata for regular, single-link `-a` and `-d` files in the shard matching their SHA-256 name prefix. Top-level Go control files are excluded from byte totals. Optional `fuzz` and native executable output directories stay opaque and make the total a lower bound. Links, mixed layouts, mount boundaries, changed bindings, or budget exhaustion withhold byte totals. Check `areas[].measurement` for `go.build-task-local`.
+
+AgentRinse reads directory entries and file metadata only. It uses the existing shared entry budget, leaves module caches and siblings untouched, and never launches Go. Allocated bytes may include shared extents. Verify the effective `GOCACHE` and `GOCACHEPROG`, current activity, and cleanup authorization separately. [Go build-cache layout](https://github.com/golang/go/blob/go1.26.4/src/cmd/go/internal/cache/cache.go#L95-L118)
+
 ## OpenClaw review lanes
 
 Run `agentrinse storage --family openclaw --measure --json --redact` to inspect both `~/.cache/openclaw/crabbox-sync` and `~/.cache/openclaw/pr-dependencies`. Plain `storage` discovers both. To select just one, use `--rule crabbox.staging` or `--rule openclaw.pr-dependencies`.
