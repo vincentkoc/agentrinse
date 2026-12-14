@@ -25,9 +25,13 @@ Run `agentrinse worktrees --json` privately. Check the envelope status, roots an
 
 `checkoutAge` uses the linked checkout directory's birth time at scan start. Exactly 48 hours is `within-48h`. Keep `unknown` and absent fields separate, including older builds without this field. `directoryAgeDays` floors mtime age and cannot establish creation age. `git-inventory` also reports `checkoutAge` on reciprocal registrations of selected owners, including external paths. Age screening is independent of detached or missing registrations, ownership, activity and quarantine policy. Never retire by age alone.
 
+Screen detached HEAD separately with `.data.entries[] | select(.detached == true)`, including recent checkouts. Both inventories report `summary.detached`, `summary.attached` and `summary.unknownHeadMode` for linked checkout observations. An omitted `detached` leaves HEAD mode unknown. Missing registrations have separate counts. `adminInspection.detached` describes an unverified admin slot.
+
 ## Grade selected linked checkouts
 
 When a full Git audit times out, run `agentrinse worktree-grades --repo "$OWNER" --worktree "$CHECKOUT" --redact --json` on macOS or Linux. Use the canonical absolute owner and checkout paths. Repeat `--worktree` for up to 64 selections. Supply the same `--config` and provider home as the original audit. The report includes the full native registration count and one row per input in order. Check `graded`, `unknown` and each row's protection reasons. Retry smaller batches if the configured deadline expires. A grade is read-only evidence. It cannot authorize retirement or serve as input to a cleanup plan.
+
+The same age and HEAD-mode fields appear on reverified `.data.rows[]` selections, including rows whose grade stays unknown. Identify redacted rows by zero-based `index`. Check `.data.summary` for observed age and HEAD mode across those selections.
 
 Use `config policy` for the installed policy catalog. For a 72-hour worktree preview, render a separate profile with `config render --set '/worktrees/minAgeMinutes=4320'` and pass the same file with `--config` to the preview and any separately authorized plan or apply. Use `storage.reviewAgeMinutes` for read-only cache screening.
 

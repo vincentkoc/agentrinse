@@ -21,7 +21,7 @@ import {
   inventoryRegistrations,
   type ReviewRegistrations,
 } from "../rules/git/inventory-registrations.js";
-import { checkoutAgeSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
+import { linkedCheckoutSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
 import { gitLifecycleInput } from "../rules/git/inventory-lifecycle.js";
 
 export type GitInventoryOptions = {
@@ -268,6 +268,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     if (counts.get(r.path) !== 1) {
       r.presence = "withheld";
       delete r.checkoutAge;
+      delete r.detached;
       r.nativeReview = "retain";
       r.finishedEvidence = null;
       if (r.adminInspection)
@@ -326,7 +327,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       partialOwners: repositories.filter(
         (r) => !["complete", "duplicate-store"].includes(r.coverage),
       ).length,
-      checkoutAge: checkoutAgeSummary(registrations),
+      ...linkedCheckoutSummary(registrations),
       linkedRegistrations: registrations.length,
       nativeListedRegistrations: registrations.filter((r) => r.nativeListed === true).length,
       adminBacklinkOnly: registrations.filter((r) => r.source === "admin-backlink").length,
@@ -416,12 +417,16 @@ export async function executeGitInventory(
         : "Temporary pack headers were not inspected. Use --pack-headers to inspect them.",
     `Loose objects: ${s.looseObjects.requested ? `${s.looseObjects.regularNames} observed regular names, ${s.looseObjects.completeStores}/${s.commonStores} complete stores` : "not measured; use --loose-objects"}.`,
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
+    `Linked checkout HEAD: ${s.detached} detached, ${s.attached} attached, ${s.unknownHeadMode} unknown.`,
     `Linked checkout creation age: ${s.checkoutAge.over48h} over 48 hours, ${s.checkoutAge.within48h} within 48 hours, ${s.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
     ...view.repositories.flatMap(
       (repo) =>
         repo.worktrees?.entries
-          .filter((r) => r.checkoutAge === "over-48h")
-          .map((r) => `  over-48h  ${r.path}`) ?? [],
+          .filter((r) => r.detached === true || r.checkoutAge === "over-48h")
+          .map(
+            (r) =>
+              `  ${r.detached === true ? "detached  " : ""}${r.checkoutAge ?? "unknown"}  ${r.path}`,
+          ) ?? [],
     ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
     `GWT evidence: ${s.gwtEvidence}; native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,

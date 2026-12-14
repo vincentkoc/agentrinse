@@ -21,7 +21,7 @@ import {
   lifecycleEvidence,
   type GitLifecycleInput,
 } from "./inventory-lifecycle.js";
-import { checkoutAge, type CheckoutAge } from "./checkout-age.js";
+import { recheckedLinkedCheckoutEvidence, type LinkedCheckoutEvidence } from "./checkout-age.js";
 import { inventoryPath } from "./inventory-path.js";
 
 import type { InventoryOwner as Owner } from "./inventory-owner.js";
@@ -80,10 +80,9 @@ export type AdminInspection =
       status: "unknown";
       reason: AdminInspectionReason;
     };
-export type Registration = {
+export type Registration = LinkedCheckoutEvidence & {
   path: string;
   scope: string;
-  checkoutAge?: CheckoutAge;
   presence: "missing" | "reciprocal" | "present-unverified" | "withheld";
   source: "git-porcelain" | "admin-backlink";
   nativeListed: boolean | null;
@@ -472,10 +471,16 @@ export async function inventoryRegistrations(
         item.presence = reciprocalPointer && r ? "reciprocal" : "present-unverified";
         if (reciprocalPointer && r) {
           const current = await observeStoragePath(path, mounts);
-          item.checkoutAge =
-            current.stats && sameDirectoryBinding(checkout.stats, current.stats)
-              ? checkoutAge(checkout.stats.birthtimeNs, started)
-              : "unknown";
+          if (current.stats && sameDirectoryBinding(checkout.stats, current.stats)) {
+            Object.assign(
+              item,
+              await recheckedLinkedCheckoutEvidence(r, checkout.stats.birthtimeNs, started, {
+                path: owner.path,
+                admin,
+                signal: AbortSignal.timeout(5000),
+              }),
+            );
+          } else item.checkoutAge = "unknown";
           if (statuses.rows.has(path)) candidates.push({ slot, record: r, item });
         }
       }
