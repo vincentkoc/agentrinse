@@ -432,6 +432,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         !withheldContainers.some((root) => path === root || path.startsWith(root + sep)) &&
         (await realpath(dirname(path))) === dirname(path)
       ) {
+        deadline.throwIfAborted();
         const stats = await lstat(path);
         if (stats.isDirectory()) presence = "directory";
       }
