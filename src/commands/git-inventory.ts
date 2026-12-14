@@ -257,7 +257,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       ...(keepPacks ? { packs } : {}),
       ...(keepRegistrations ? { worktrees } : {}),
       ...(looseObjects && keepLoose ? { looseObjects } : {}),
-      uniqueWithinOwner: localLedger.report(),
+      uniqueWithinOwner: localLedger.report(started),
     });
   }
   const registrations = repositories.flatMap((r) => r.worktrees?.entries ?? []);
@@ -303,7 +303,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       : observedHeaderStores
         ? "partial"
         : "unavailable";
-  const bytes = ledger.report(),
+  const bytes = ledger.report(started),
     summary = {
       packHeaders: {
         requested: !!headerBudget,
@@ -406,6 +406,7 @@ export async function executeGitInventory(
       }),
     );
   const { summary: s, bytes: b } = view;
+  const age = b.temporaryNames.packMetadataAge;
   const lines = [
     `Git inventory (${status}): ${s.commonStores} stores, ${s.partialOwners} partial or withheld owners.`,
     `Observed direct Git files: ${b.uniqueFiles.files} unique identities, ${b.uniqueFiles.logicalBytes} logical bytes, ${b.uniqueFiles.allocatedBytes} allocated bytes; ${b.changedIdentitiesOmitted} changing identities omitted.`,
@@ -435,6 +436,8 @@ export async function executeGitInventory(
     ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
     `GWT evidence: ${s.gwtEvidence}; native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
+    `Temporary pack metadata age: ${age.over48h.files} distinct inodes over 48 hours (${age.over48h.allocatedBytes} allocated bytes), ${age.within48h.files} within 48 hours (${age.within48h.allocatedBytes} allocated bytes), ${age.unknown.files} unknown (${age.unknown.allocatedBytes} allocated bytes).`,
+    `Single-link temporary packs over 48 hours: ${age.singleLinkOver48h.files} inodes, ${age.singleLinkOver48h.allocatedBytes} allocated bytes.`,
     ...Object.entries(b.byKind).map(
       ([kind, n]) =>
         `${kind}: ${n.files} unique files, ${n.logicalBytes} logical bytes, ${n.allocatedBytes} allocated bytes`,
@@ -449,7 +452,7 @@ export async function executeGitInventory(
       if (!r.uniqueWithinOwner) return `${r.coverage}  ${r.path}`;
       const files = r.uniqueWithinOwner.temporaryNames;
       const pack = r.packs
-        ? `${files.observedNames} temporary names, ${files.uniqueIdentities.allocatedBytes} temporary-name allocated bytes`
+        ? `${files.observedNames} temporary names, ${files.uniqueIdentities.allocatedBytes} temporary-name allocated bytes, ${files.packMetadataAge.singleLinkOver48h.allocatedBytes} allocated bytes in single-link temporary packs over 48 hours`
         : "pack count withheld";
       const registrations = r.worktrees
         ? `${r.worktrees.entries.length} registration entries`

@@ -373,6 +373,51 @@ describe("git-inventory", () => {
       expect(result?.observedNamesByKind[kind]?.files).toBe(1);
     expect(data.reclaimableBytes).toBeNull();
   });
+  it("reports old temporary pack bytes globally and per owner in redacted output", async () => {
+    const { repo, options } = await setup();
+    const temporary = join(repo, ".git", "objects", "pack", "tmp_pack_private");
+    await writeFile(temporary, "temporary object payload");
+    const stats = await lstat(temporary, { bigint: true });
+    const count = {
+      files: 1,
+      logicalBytes: String(stats.size),
+      allocatedBytes: String(stats.blocks * 512n),
+    };
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+    try {
+      const redacted = { ...options, redact: true };
+      const output = await executeGitInventory({ ...redacted, json: true }, { mounts });
+      const data = JSON.parse(output).data;
+      expect(data.bytes.temporaryNames.packMetadataAge).toMatchObject({
+        over48h: count,
+        singleLinkOver48h: count,
+      });
+      expect(data.repositories[0].uniqueWithinOwner.temporaryNames.packMetadataAge).toEqual(
+        data.bytes.temporaryNames.packMetadataAge,
+      );
+      expect(data.holderStatus).toBe("not-inspected");
+      expect(data.reclaimableBytes).toBeNull();
+      const human = await executeGitInventory(redacted, { mounts });
+      expect(human).toContain(
+        `1 distinct inodes over 48 hours (${count.allocatedBytes} allocated bytes)`,
+      );
+      expect(human).toContain(
+        `Single-link temporary packs over 48 hours: 1 inodes, ${count.allocatedBytes} allocated bytes.`,
+      );
+      expect(human).toContain(
+        `${count.allocatedBytes} allocated bytes in single-link temporary packs over 48 hours`,
+      );
+      for (const text of [output, human]) {
+        expect(text).not.toContain(repo);
+        expect(text).not.toContain("tmp_pack_private");
+      }
+      expect(opened.mock.calls.some(([path]) => path === temporary)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("withholds separate object mounts and redacts explicit private roots in both output formats", async () => {
     const { repo, home, options } = await setup();
     const foreign = await realpath(

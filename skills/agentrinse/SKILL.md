@@ -19,6 +19,8 @@ Check the envelope status, per-owner coverage and entry budget first. A reposito
 
 When the checkout allocator supports it, stream its read-only inventory projection directly into the CLI using `gwt finish-status --all --read-only --inventory-json | agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --gwt-status-stdin`. Add `--worktree-root "$MANAGED_CONTAINER"` for a custom container. Legacy finish-status arrays establish reported signoff only. The native allocator must check current holders, protected history, recovery and retirement before a closeout.
 
+Use `temporaryNames.packMetadataAge` to rank selected owners by observed allocation of older temporary packs. `over48h` requires both modification and metadata change times to be older than 48 hours at scan start. Compare `singleLinkOver48h` with the existing alias and coverage evidence. An older single-link temporary pack still needs owner and holder proof.
+
 ## Review linked worktrees older than two days
 
 Run `agentrinse worktrees --json` privately. Check the envelope status, roots and problems, then list `.data.entries[] | select(.checkoutAge == "over-48h")` with owner, lifecycle and disposition. The default includes `~/.codex/worktrees/<project>/<worktree>`, `~/GIT/_Worktrees`, `$CODEX_HOME/worktrees` and `$DOTFILES_WORKTREES_ROOT`. Direct and grouped checkouts both count. Add `--repo "$OWNER" --project-roots` for repository-local containers. Repeated `--root` replaces defaults.
