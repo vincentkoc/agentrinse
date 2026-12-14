@@ -1,4 +1,6 @@
+import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, readFile, realpath } from "node:fs/promises";
 import { createScriptFixture } from "./owned-fixture.mjs";
 import { tmpdir } from "node:os";
@@ -71,6 +73,27 @@ if (
   throw new Error("Installed Git inventory contract mismatch");
 }
 const version = (await execFileAsync(executable, ["--version"], { cwd: root })).stdout.trim();
+if (process.platform !== "win32") {
+  // Start the installed CLI only after the parent has closed the pipe reader.
+  const invocation = execFileAsync(
+    "/bin/sh",
+    [
+      "-c",
+      'IFS= read -r gate || exit 97; exec "$@"',
+      "closed-stdout",
+      executable,
+      "storage-rules",
+      "--json",
+    ],
+    { cwd: root, timeout: 5_000 },
+  );
+  const rejected = assert.rejects(invocation, { code: 1, signal: null, stderr: "" });
+  const stdoutClosed = once(invocation.child.stdout, "close");
+  invocation.child.stdout.destroy();
+  await stdoutClosed;
+  invocation.child.stdin.end("\n");
+  await rejected;
+}
 const smoke = await execFileAsync(process.execPath, ["scripts/smoke.mjs"], {
   cwd: process.cwd(),
   env: {
