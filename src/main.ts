@@ -222,6 +222,11 @@ export function buildProgram(): Command {
       "classify empty temporary packs and inspect eligible 12-byte files only",
       false,
     )
+    .option(
+      "--apfs-private-pack-bytes",
+      "measure APFS private bytes for up to 256 eligible temporary packs",
+      false,
+    )
     .option("--gwt-status-stdin", "read native lifecycle evidence from stdin", false)
     .option("--max-entries <count>", "shared direct storage entry budget", "1000000")
     .option("--redact", "redact paths and identifiers", false)
