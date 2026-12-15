@@ -33,7 +33,14 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           "Volume " + v.path + "  " + (v.coveringMount?.filesystem ?? "unknown") + " (mount table)",
       ),
       ...(view.nativeVolumeEvidence ?? []).map(formatNativeVolume),
-      ...view.gitPacks.repositories.map((r) => "Git pack store  " + r.coverage + "  " + r.path),
+      ...view.gitPacks.repositories.map(
+        (r) =>
+          "Git pack store  " +
+          r.coverage +
+          "  " +
+          r.path +
+          (r.changedNamesOmitted ? `  (${r.changedNamesOmitted} changed names omitted)` : ""),
+      ),
       ...Object.entries(view.gitPacks.byKind).map(
         ([kind, g]) =>
           "Git " +
