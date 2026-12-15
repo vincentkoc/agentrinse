@@ -1,9 +1,18 @@
 import { locations } from "./location.js";
+import type { Location } from "./location.js";
 
 export const toolchainsLocations = [
   ...locations("Rustup", "retained", "Installed Rust toolchains and compiler components", {
     "rustup.toolchains": ".rustup/toolchains",
   }),
+  {
+    id: "rustup.downloads",
+    owner: "Rustup",
+    relative: ".rustup/downloads",
+    scope: "file-group",
+    selectFile: (name) => name.length === 64 && /^[0-9a-f]+$/.test(name),
+    reason: "Hash-shaped Rustup download names provide filename evidence only.",
+  } satisfies Location,
   ...locations("mise", "retained", "Installed runtimes and executable tools", {
     "mise.installs": ".local/share/mise/installs",
   }),
