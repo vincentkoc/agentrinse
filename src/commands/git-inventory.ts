@@ -21,7 +21,7 @@ import {
   inventoryRegistrations,
   type ReviewRegistrations,
 } from "../rules/git/inventory-registrations.js";
-import { checkoutAgeSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
+import { linkedCheckoutSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
 import { gitLifecycleInput } from "../rules/git/inventory-lifecycle.js";
 
 export type GitInventoryOptions = {
@@ -220,6 +220,10 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     }
     const changed = await compareInventorySections(owner.common, sections, mounts, bound.mounts);
     const keepPacks = !changed.objects && !changed.pack;
+    if (changed.maintenanceLockMount && packs.maintenanceLockNamePresent !== null) {
+      packs.maintenanceLockNamePresent = null;
+      packs.excluded++;
+    }
     const keepRegistrations = !changed.worktrees;
     const sameFormat =
       !changed.config ||
@@ -257,7 +261,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       ...(keepPacks ? { packs } : {}),
       ...(keepRegistrations ? { worktrees } : {}),
       ...(looseObjects && keepLoose ? { looseObjects } : {}),
-      uniqueWithinOwner: localLedger.report(),
+      uniqueWithinOwner: localLedger.report(started),
     });
   }
   const registrations = repositories.flatMap((r) => r.worktrees?.entries ?? []);
@@ -268,6 +272,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     if (counts.get(r.path) !== 1) {
       r.presence = "withheld";
       delete r.checkoutAge;
+      delete r.detached;
       r.nativeReview = "retain";
       r.finishedEvidence = null;
       if (r.adminInspection)
@@ -302,7 +307,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       : observedHeaderStores
         ? "partial"
         : "unavailable";
-  const bytes = ledger.report(),
+  const bytes = ledger.report(started),
     summary = {
       packHeaders: {
         requested: !!headerBudget,
@@ -326,7 +331,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       partialOwners: repositories.filter(
         (r) => !["complete", "duplicate-store"].includes(r.coverage),
       ).length,
-      checkoutAge: checkoutAgeSummary(registrations),
+      ...linkedCheckoutSummary(registrations),
       linkedRegistrations: registrations.length,
       nativeListedRegistrations: registrations.filter((r) => r.nativeListed === true).length,
       adminBacklinkOnly: registrations.filter((r) => r.source === "admin-backlink").length,
@@ -405,26 +410,38 @@ export async function executeGitInventory(
       }),
     );
   const { summary: s, bytes: b } = view;
+  const age = b.temporaryNames.packMetadataAge;
   const lines = [
     `Git inventory (${status}): ${s.commonStores} stores, ${s.partialOwners} partial or withheld owners.`,
     `Observed direct Git files: ${b.uniqueFiles.files} unique identities, ${b.uniqueFiles.logicalBytes} logical bytes, ${b.uniqueFiles.allocatedBytes} allocated bytes; ${b.changedIdentitiesOmitted} changing identities omitted.`,
     `Temporary pack-directory names: ${b.temporaryNames.observedNames}, ${b.temporaryNames.uniqueIdentities.files} unique inodes, ${b.temporaryNames.uniqueIdentities.allocatedBytes} allocated bytes; all observed links temporary: ${b.temporaryNames.allLinksAccountedForAndTemporary.allocatedBytes} allocated bytes; shared with other names: ${b.temporaryNames.alsoHasNonTemporaryName.allocatedBytes}; unknown links: ${b.temporaryNames.unobservedLinks.allocatedBytes}.`,
     s.packHeaders.observed
-      ? `Temporary pack evidence (${s.packHeaders.coverage}, ${s.packHeaders.completeStores}/${s.commonStores} complete stores): ${s.packHeaders.observed.empty} empty, ${s.packHeaders.observed.headerOnly} header only, ${s.packHeaders.observed.unknown} unknown contents, ${s.packHeaders.observed.withheld} withheld, ${s.packHeaders.observed.readLimitSkipped} skipped at the read limit.`
+      ? `Temporary pack name classification (${s.packHeaders.coverage}, ${s.packHeaders.completeStores}/${s.commonStores} complete stores): ${s.packHeaders.observed.empty} empty, ${s.packHeaders.observed.headerOnly} header only, ${s.packHeaders.observed.unknown} unknown contents, ${s.packHeaders.observed.withheld} withheld, ${s.packHeaders.observed.readLimitSkipped} skipped at the read limit.`
       : s.packHeaders.requested
-        ? "Temporary pack header evidence unavailable for the selected scope."
-        : "Temporary pack headers were not inspected. Use --pack-headers to inspect them.",
+        ? "Temporary pack name classification unavailable for the selected scope."
+        : "Use --pack-headers to classify temporary pack names.",
+    ...(s.packHeaders.readsAttempted === null
+      ? []
+      : [
+          `Temporary pack header reads attempted: ${s.packHeaders.readsAttempted}. Only exact 12-byte files are eligible.`,
+        ]),
     `Loose objects: ${s.looseObjects.requested ? `${s.looseObjects.regularNames} observed regular names, ${s.looseObjects.completeStores}/${s.commonStores} complete stores` : "not measured; use --loose-objects"}.`,
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
+    `Linked checkout HEAD: ${s.detached} detached, ${s.attached} attached, ${s.unknownHeadMode} unknown.`,
     `Linked checkout creation age: ${s.checkoutAge.over48h} over 48 hours, ${s.checkoutAge.within48h} within 48 hours, ${s.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
     ...view.repositories.flatMap(
       (repo) =>
         repo.worktrees?.entries
-          .filter((r) => r.checkoutAge === "over-48h")
-          .map((r) => `  over-48h  ${r.path}`) ?? [],
+          .filter((r) => r.detached === true || r.checkoutAge === "over-48h")
+          .map(
+            (r) =>
+              `  ${r.detached === true ? "detached  " : ""}${r.checkoutAge ?? "unknown"}  ${r.path}`,
+          ) ?? [],
     ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
     `GWT evidence: ${s.gwtEvidence}; native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
+    `Temporary pack metadata age: ${age.over48h.files} distinct inodes over 48 hours (${age.over48h.allocatedBytes} allocated bytes), ${age.within48h.files} within 48 hours (${age.within48h.allocatedBytes} allocated bytes), ${age.unknown.files} unknown (${age.unknown.allocatedBytes} allocated bytes).`,
+    `Single-link temporary packs over 48 hours: ${age.singleLinkOver48h.files} inodes, ${age.singleLinkOver48h.allocatedBytes} allocated bytes.`,
     ...Object.entries(b.byKind).map(
       ([kind, n]) =>
         `${kind}: ${n.files} unique files, ${n.logicalBytes} logical bytes, ${n.allocatedBytes} allocated bytes`,
@@ -439,7 +456,7 @@ export async function executeGitInventory(
       if (!r.uniqueWithinOwner) return `${r.coverage}  ${r.path}`;
       const files = r.uniqueWithinOwner.temporaryNames;
       const pack = r.packs
-        ? `${files.observedNames} temporary names, ${files.uniqueIdentities.allocatedBytes} temporary-name allocated bytes`
+        ? `${files.observedNames} temporary names, ${files.uniqueIdentities.allocatedBytes} temporary-name allocated bytes, ${files.packMetadataAge.singleLinkOver48h.allocatedBytes} allocated bytes in single-link temporary packs over 48 hours`
         : "pack count withheld";
       const registrations = r.worktrees
         ? `${r.worktrees.entries.length} registration entries`

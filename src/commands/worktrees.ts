@@ -15,10 +15,10 @@ import {
 import { readPrGcPreview } from "../rules/openclaw/pr-gc-preview.js";
 import { selectedBinding } from "../rules/git/selected-binding.js";
 import {
-  checkoutAge,
-  checkoutAgeSummary,
+  linkedCheckoutSummary,
   managedWorktreeRoots,
-  type CheckoutAge,
+  recheckedLinkedCheckoutEvidence,
+  type LinkedCheckoutEvidence,
 } from "../rules/git/checkout-age.js";
 import { projectWorktreeRoots } from "../rules/git/project-worktree-roots.js";
 import { coveringMount, readStorageMounts } from "../core/storage-mounts.js";
@@ -29,11 +29,11 @@ import { redactAuditValue } from "../core/redaction.js";
 import { isPathInside } from "../core/safety.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 import {
-  lifecycleFor,
-  ownerSignoffFor,
-  readGwtStatus,
-  type Lifecycle,
-} from "./worktree-lifecycle.js";
+  finishedEvidence,
+  gitLifecycleInput,
+  lifecycleEvidence,
+  projectedOwnerCounts,
+} from "../rules/git/inventory-lifecycle.js";
 
 const DISCOVERY_LIMIT = 50_000;
 const TIME_BUDGET_MS = 180_000;
@@ -41,27 +41,27 @@ const TIME_BUDGET_MS = 180_000;
 type Root = { path: string; status: "available" | "absent" | "incomplete" };
 type Kind = "registered-linked" | "standalone" | "unresolved" | "missing";
 type Size = { status: "complete" | "lower-bound" | "unavailable"; logicalBytes: number | null };
-type Entry = {
-  path: string;
-  kind: Kind;
-  unresolvedReason?:
-    | "empty-group"
-    | "group-with-nondirectory-entries"
-    | "no-git-marker"
-    | "unverified-checkout"
-    | "inspection-incomplete";
-  ownerRepository?: string;
-  directoryAgeDays?: number;
-  checkoutAge?: CheckoutAge;
-  locked?: boolean;
-  gwtLock?: boolean;
-  prunable?: boolean;
-  lifecycle: Lifecycle;
-  ownerSignoff: ReturnType<typeof ownerSignoffFor>;
-  disposition: "review-native-closeout" | "recorded-removed" | "retain";
-  size?: Size;
-  adminDirectFileBytes?: number | null;
-};
+type Entry = LinkedCheckoutEvidence &
+  ReturnType<typeof lifecycleEvidence> & {
+    path: string;
+    kind: Kind;
+    unresolvedReason?:
+      | "empty-group"
+      | "group-with-nondirectory-entries"
+      | "no-git-marker"
+      | "unverified-checkout"
+      | "inspection-incomplete";
+    ownerRepository?: string;
+    directoryAgeDays?: number;
+    locked?: boolean;
+    gwtLock?: boolean;
+    prunable?: boolean;
+    projectedOwners?: ReturnType<typeof projectedOwnerCounts>;
+    finishedEvidence?: NonNullable<ReturnType<typeof finishedEvidence>>;
+    disposition: "review-native-closeout" | "recorded-removed" | "retain";
+    size?: Size;
+    adminDirectFileBytes?: number | null;
+  };
 type Options = {
   home: string;
   root: string[];
@@ -137,9 +137,9 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     throw new Error("--max-entries must be between 1 and 1000000");
   if (options.maxEntries !== undefined && !/^\d+$/u.test(options.maxEntries))
     throw new Error("--max-entries must be a positive integer");
-  const statuses: Awaited<ReturnType<typeof readGwtStatus>> = options.gwtStatusStdin
-    ? await readGwtStatus(dependencies.input ?? process.stdin)
-    : new Map();
+  const statuses = await gitLifecycleInput(
+    options.gwtStatusStdin ? (dependencies.input ?? process.stdin) : undefined,
+  );
   const deadline = AbortSignal.timeout(TIME_BUDGET_MS);
   const roots: Root[] = [];
   const prProjects = new Map<string, PrProject>();
@@ -156,31 +156,52 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     const value: Entry = {
       path,
       kind,
-      lifecycle: lifecycleFor(statuses.get(path)),
-      ownerSignoff: ownerSignoffFor(statuses.get(path)),
+      ...lifecycleEvidence(statuses, path),
       disposition: "retain",
     };
+    const projected = projectedOwnerCounts(statuses, path);
+    if (projected) value.projectedOwners = projected;
     entries.set(path, value);
     return value;
   }
 
-  async function bindRecord(item: Entry, record: GitWorktreeRecord, stats: BigIntStats) {
-    if (item.kind === "registered-linked") {
+  async function bindRecord(
+    item: Entry,
+    record: GitWorktreeRecord,
+    stats: BigIntStats,
+    admin?: string,
+  ) {
+    if (admin !== undefined) {
       const current = await lstat(item.path, { bigint: true }).catch(() => undefined);
-      item.checkoutAge =
+      if (
         current &&
         sameDirectoryBinding(stats, current) &&
         (await realpath(item.path).catch(() => undefined)) === item.path
-          ? checkoutAge(stats.birthtimeNs, started)
-          : "unknown";
+      ) {
+        Object.assign(
+          item,
+          await recheckedLinkedCheckoutEvidence(record, stats.birthtimeNs, started, {
+            path: item.path,
+            admin,
+            signal: deadline,
+          }),
+        );
+      } else item.checkoutAge = "unknown";
     }
-    item.lifecycle = lifecycleFor(statuses.get(item.path), record.head);
-    item.ownerSignoff = ownerSignoffFor(statuses.get(item.path), record.head);
+    Object.assign(item, lifecycleEvidence(statuses, item.path, record));
     item.locked = record.locked !== undefined;
     item.gwtLock = /^gwt-finish\.v2:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(
       record.locked ?? "",
     );
     item.prunable = record.prunable !== undefined;
+    if (statuses.mode === "inventory-v1") {
+      // Only git-inventory checks all four recorded identities for native review.
+      if (item.kind === "registered-linked" && item.detached !== undefined) {
+        const evidence = finishedEvidence(statuses, item.path, record);
+        if (evidence) item.finishedEvidence = evidence;
+      }
+      return;
+    }
     if (
       item.kind === "registered-linked" &&
       item.gwtLock &&
@@ -268,7 +289,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
             0,
             Math.floor((started.getTime() - Number(stats.mtimeMs)) / 86_400_000),
           );
-          await bindRecord(item, record, stats);
+          await bindRecord(item, record, stats, binding.admin);
           continue;
         }
         let marker;
@@ -299,16 +320,17 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         const record = await readRepository(path);
         if (!record) continue;
         // The main checkout may also use a gitfile (e.g. --separate-git-dir).
-        if (owners.get(path) === path) item.kind = "standalone";
-        else {
-          const admin = (await git(path, ["rev-parse", "--absolute-git-dir"], deadline)).replace(
-            /\r?\n$/u,
-            "",
+        if (owners.get(path) === path) {
+          item.kind = "standalone";
+          await bindRecord(item, record, stats);
+        } else {
+          const admin = resolve(
+            (await git(path, ["rev-parse", "--absolute-git-dir"], deadline)).replace(/\r?\n$/u, ""),
           );
-          if ((await registeredCheckoutPath(resolve(admin))) !== path) continue;
+          if ((await registeredCheckoutPath(admin)) !== path) continue;
           item.kind = "registered-linked";
+          await bindRecord(item, record, stats, admin);
         }
-        await bindRecord(item, record, stats);
       } catch {
         incompleteCheckout(path);
       }
@@ -372,15 +394,19 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     roots.push(root);
     const group = deferredGroups.get(path);
     try {
+      deadline.throwIfAborted();
       const stats = await lstat(path, { bigint: true });
+      deadline.throwIfAborted();
       if (!stats.isDirectory() || (await realpath(path)) !== path) throw new Error("unsafe root");
       if (group && !sameDirectoryBinding(group, stats)) throw new Error("group replaced");
       try {
+        deadline.throwIfAborted();
         await lstat(join(path, ".git"));
         throw new Error("root is a checkout");
       } catch (error) {
         if (!missing(error)) throw error;
       }
+      deadline.throwIfAborted();
       await scan(path, 1, stats);
     } catch (error) {
       if (group) incompleteCheckout(path);
@@ -415,6 +441,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         !withheldContainers.some((root) => path === root || path.startsWith(root + sep)) &&
         (await realpath(dirname(path))) === dirname(path)
       ) {
+        deadline.throwIfAborted();
         const stats = await lstat(path);
         if (stats.isDirectory()) presence = "directory";
       }
@@ -424,15 +451,21 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     externalRegistrations.push({ path, ownerRepository, presence });
   }
   let historicalMissing = 0;
-  for (const path of new Set([...registrations.keys(), ...statuses.keys()])) {
+  for (const path of new Set([
+    ...registrations.keys(),
+    ...statuses.legacy.keys(),
+    ...statuses.rows.keys(),
+  ])) {
     if (importOwner && !directPr(path, join(importOwner, ".worktrees"))) continue;
     if (entries.has(path) || !withinRoot(roots, path)) continue;
     try {
+      deadline.throwIfAborted();
       // Only inspect a literal registration below a verified container. A linked
       // parent may point outside it, so keep parent identity failures unresolved.
       const parent = dirname(path);
       try {
         const stats = await lstat(parent);
+        deadline.throwIfAborted();
         if (!stats.isDirectory() || (await realpath(parent)) !== parent) {
           entry(path, "unresolved");
           continue;
@@ -440,9 +473,14 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       } catch (error) {
         if (!missing(error)) throw error;
       }
+      deadline.throwIfAborted();
       await lstat(path);
       entry(path, "unresolved");
     } catch (error) {
+      if (deadline.aborted && error === deadline.reason) {
+        incompleteCheckout(path);
+        continue;
+      }
       const item = entry(path, missing(error) ? "missing" : "unresolved");
       if (item.kind === "missing" && item.lifecycle === "removed" && !registrations.has(path)) {
         item.disposition = "recorded-removed";
@@ -473,6 +511,8 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     if (conflicting.has(item.path)) {
       item.kind = "unresolved";
       delete item.checkoutAge;
+      delete item.detached;
+      delete item.finishedEvidence;
       item.unresolvedReason = "unverified-checkout";
       item.disposition = "retain";
       problems.push({ path: item.path, code: "WORKTREE_REGISTRATION_CONFLICT" });
@@ -508,7 +548,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     }
   }
   const summary = {
-    checkoutAge: checkoutAgeSummary(items),
+    ...linkedCheckoutSummary(items),
     registeredLinked: items.filter((i) => i.kind === "registered-linked").length,
     standalone: items.filter((i) => i.kind === "standalone").length,
     unresolved: items.filter((i) => i.kind === "unresolved").length,
@@ -560,7 +600,11 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         items.filter((i) => i.kind !== "missing" && i.lifecycle === lifecycle).length,
       ]),
     ),
-    nativeCloseoutReviewBasis: "provisional-path-signoff-only",
+    gwtEvidence: statuses.mode,
+    nativeCloseoutReviewBasis:
+      statuses.mode === "inventory-v1"
+        ? "inventory-v1-display-only"
+        : "provisional-path-signoff-only",
     nativeCloseoutReview: items.filter((i) => i.disposition === "review-native-closeout").length,
     logicalBytesMeasured: options.measure
       ? items.reduce((n, i) => n + (i.size?.logicalBytes ?? 0), 0)
@@ -646,8 +690,9 @@ export async function executeWorktreesCommand(
   return (
     [
       `Worktree inventory (${status}): ${summary.registeredLinked} registered linked, ${summary.standalone} standalone, ${summary.unresolved} unresolved, ${summary.missing} missing (${summary.historicalMissing} historical).`,
+      `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
-      `Provisional signoff review: ${summary.nativeCloseoutReview} path matches. Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
+      `GWT evidence: ${summary.gwtEvidence}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
       ...(options.measure
         ? [
             `Checkout logical bytes observed: ${summary.logicalBytesMeasured} (${summary.partialMeasurements} partial or unavailable). Direct Git admin file bytes for missing registrations: ${summary.missingAdminDirectFileBytes} (${summary.missingAdminMeasurementsUnavailable} unavailable).`,
@@ -667,7 +712,7 @@ export async function executeWorktreesCommand(
         .filter((item) => item.disposition !== "recorded-removed")
         .map(
           (item) =>
-            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.checkoutAge ? `  (age: ${item.checkoutAge})` : ""}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
+            `${item.kind}  ${item.lifecycle}  ${item.disposition}  ${item.path}${item.checkoutAge ? `  (age: ${item.checkoutAge})` : ""}${item.detached === true ? "  (detached)" : ""}${item.unresolvedReason ? `  (${item.unresolvedReason})` : ""}${item.size ? `  ${item.size.logicalBytes ?? "?"} logical bytes (${item.size.status})` : ""}`,
         ),
       ...view.problems.map((problem) => `${problem.code}: ${problem.path}`),
     ].join("\n") + "\n"

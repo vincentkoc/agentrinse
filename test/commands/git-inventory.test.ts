@@ -128,6 +128,37 @@ describe("git-inventory", () => {
     );
   });
 
+  it("checks maintenance lock names in later owners after the entry budget is exhausted", async () => {
+    const { repo, parent, home, options } = await setup();
+    const active = join(parent, "later-active");
+    const clear = join(parent, "later-clear");
+    const unsafe = join(parent, "later-unsafe");
+    for (const owner of [active, clear, unsafe]) await runFixtureGit(["init", "--bare", owner]);
+    await writeFile(join(active, "objects", "maintenance.lock"), "");
+    const retained = join(home, "retained-lock-target");
+    await writeFile(retained, "retained");
+    await symlink(retained, join(unsafe, "objects", "maintenance.lock"));
+
+    const result = await inventoryGitOwners(
+      { ...options, repo: [unsafe, clear, active, repo], repoRoot: [], maxEntries: "1" },
+      { mounts },
+    );
+    expect(result.status).toBe("degraded");
+    expect(result.data.bounds.entriesObserved).toBe(1);
+    expect(result.data.summary.commonStores).toBe(4);
+    for (const [owner, presence] of [
+      [active, true],
+      [clear, false],
+      [unsafe, null],
+    ] as const) {
+      expect(result.data.repositories.find((r) => r.path === owner)?.packs).toMatchObject({
+        objectRootCoverage: "entry-limit",
+        packCoverage: "entry-limit",
+        maintenanceLockNamePresent: presence,
+      });
+    }
+  });
+
   it("withholds header counts when the pack entry budget or final binding prevents observation", async () => {
     const { repo, home, options } = await setup();
     const pack = join(repo, ".git", "objects", "pack");
@@ -189,6 +220,66 @@ describe("git-inventory", () => {
       return observed;
     });
   }
+
+  it("withholds maintenance lock evidence when the object root changes after observation", async () => {
+    const { repo, options } = await setup();
+    const lockPath = join(repo, ".git", "objects", "maintenance.lock");
+    afterLooseScan(() => writeFile(lockPath, ""));
+    const { data } = await inventoryGitOwners({ ...options, looseObjects: true }, { mounts });
+    expect(data.repositories[0]?.changedSections).toContain("packs");
+    expect(data.repositories[0]?.packs).toBeUndefined();
+  });
+
+  it("withholds only the maintenance lock when a refreshed mount covers its path", async () => {
+    const { repo, options } = await setup();
+    const common = join(repo, ".git");
+    const lockPath = join(common, "objects", "maintenance.lock");
+    const initial = (await mounts())!;
+    const refreshed = [...initial, { ...initial[0]!, path: lockPath }];
+    const readMounts = vi.fn().mockResolvedValueOnce(initial).mockResolvedValue(refreshed);
+    await writeFile(lockPath, "");
+    afterLooseScan(() => writeFile(join(common, "FETCH_HEAD"), "fixture"));
+    const { data } = await inventoryGitOwners(
+      { ...options, looseObjects: true },
+      { mounts: readMounts },
+    );
+    expect(readMounts).toHaveBeenCalledTimes(2);
+    expect(data.repositories[0]).toMatchObject({
+      coverage: "partial",
+      packs: { packCoverage: "direct-complete", maintenanceLockNamePresent: null },
+    });
+  });
+
+  it("reports complete pack name classification with zero reads for a partial owner", async () => {
+    const { repo, options, home } = await setup();
+    const common = join(repo, ".git");
+    const pack = join(common, "objects", "pack");
+    const worktrees = join(common, "worktrees");
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", join(home, "linked"), "HEAD"]);
+    await writeFile(
+      join(pack, "tmp_pack_body"),
+      Buffer.concat([Buffer.from("5041434b0000000200000001", "hex"), Buffer.from("private body")]),
+    );
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile");
+    afterLooseScan(async () => {
+      await rename(worktrees, join(home, "retained-worktrees"));
+      await mkdir(worktrees);
+    });
+
+    const output = await executeGitInventory(
+      { ...options, packHeaders: true, looseObjects: true },
+      { mounts },
+    );
+
+    expect(output).toContain("Git inventory (degraded): 1 stores, 1 partial or withheld owners.");
+    expect(output).toContain(
+      "Temporary pack name classification (complete, 1/1 complete stores): 0 empty, 0 header only, 1 unknown contents",
+    );
+    expect(output).toContain(
+      "Temporary pack header reads attempted: 0. Only exact 12-byte files are eligible.",
+    );
+    expect(opened.mock.calls.filter(([path]) => path.startsWith(pack))).toHaveLength(0);
+  });
 
   it.each([
     "index update",
@@ -342,6 +433,51 @@ describe("git-inventory", () => {
       expect(result?.observedNamesByKind[kind]?.files).toBe(1);
     expect(data.reclaimableBytes).toBeNull();
   });
+  it("reports old temporary pack bytes globally and per owner in redacted output", async () => {
+    const { repo, options } = await setup();
+    const temporary = join(repo, ".git", "objects", "pack", "tmp_pack_private");
+    await writeFile(temporary, "temporary object payload");
+    const stats = await lstat(temporary, { bigint: true });
+    const count = {
+      files: 1,
+      logicalBytes: String(stats.size),
+      allocatedBytes: String(stats.blocks * 512n),
+    };
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+    try {
+      const redacted = { ...options, redact: true };
+      const output = await executeGitInventory({ ...redacted, json: true }, { mounts });
+      const data = JSON.parse(output).data;
+      expect(data.bytes.temporaryNames.packMetadataAge).toMatchObject({
+        over48h: count,
+        singleLinkOver48h: count,
+      });
+      expect(data.repositories[0].uniqueWithinOwner.temporaryNames.packMetadataAge).toEqual(
+        data.bytes.temporaryNames.packMetadataAge,
+      );
+      expect(data.holderStatus).toBe("not-inspected");
+      expect(data.reclaimableBytes).toBeNull();
+      const human = await executeGitInventory(redacted, { mounts });
+      expect(human).toContain(
+        `1 distinct inodes over 48 hours (${count.allocatedBytes} allocated bytes)`,
+      );
+      expect(human).toContain(
+        `Single-link temporary packs over 48 hours: 1 inodes, ${count.allocatedBytes} allocated bytes.`,
+      );
+      expect(human).toContain(
+        `${count.allocatedBytes} allocated bytes in single-link temporary packs over 48 hours`,
+      );
+      for (const text of [output, human]) {
+        expect(text).not.toContain(repo);
+        expect(text).not.toContain("tmp_pack_private");
+      }
+      expect(opened.mock.calls.some(([path]) => path === temporary)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("withholds separate object mounts and redacts explicit private roots in both output formats", async () => {
     const { repo, home, options } = await setup();
     const foreign = await realpath(
@@ -502,8 +638,14 @@ describe("git-inventory", () => {
       source: "admin-backlink",
       nativeListed: null,
     });
+    expect(detachedRow).not.toHaveProperty("detached");
+    expect(symbolicRow).not.toHaveProperty("detached");
     expect(siblingRow).not.toHaveProperty("adminInspection");
+    expect(siblingRow.detached).toBe(true);
     expect(first.summary).toMatchObject({
+      detached: 1,
+      attached: 0,
+      unknownHeadMode: 0,
       linkedRegistrations: 3,
       nativeListedRegistrations: 0,
       adminBacklinkOnly: 3,
@@ -816,7 +958,13 @@ describe("git-inventory", () => {
         reason: "conflicting-registration",
       },
     ]);
-    expect(data.summary.conflictingRegistrations).toBe(3);
+    expect(data.summary).toMatchObject({
+      conflictingRegistrations: 3,
+      detached: 0,
+      attached: 0,
+      unknownHeadMode: 0,
+    });
+    expect(rows.every((r: any) => r.detached === undefined)).toBe(true);
     expect(
       rows.every(
         (r: any) => r.presence === "withheld" && r.nativeReview === "retain" && r.prunable === null,

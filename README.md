@@ -137,7 +137,7 @@ inventory this machine's managed worktree containers before selecting repositori
 agentrinse worktrees
 agentrinse worktrees --repo /src/project --project-roots --measure
 agentrinse worktrees --root /work/current --root /work/legacy --repo /src/project --measure --json
-gwt finish-status --all --read-only | agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
+gwt finish-status --all --read-only --inventory-json | agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
 ```
 
 the default checks `~/.codex/worktrees`, `~/GIT/_Worktrees`, `$CODEX_HOME/worktrees` and
@@ -164,6 +164,10 @@ are lower bounds. Administrative bytes count only direct regular files in Git
 slots for missing checkouts, correlated by Git's backlink. Neither figure
 predicts reclaimed disk space.
 
+When the discovery deadline expires, unvisited roots are incomplete and skipped
+registration checks remain unresolved. The report keeps completed observations.
+Filesystem operations already in flight can finish after the deadline.
+
 For a private shortlist of linked checkouts older than two days, including
 `~/.codex/worktrees/<project>/<worktree>`, check the report status and roots
 before filtering its entries.
@@ -177,9 +181,19 @@ checkouts. The directory birth time must precede scan start by strictly more
 than 48 hours. Exactly 48 hours counts as `within-48h`. Missing, zero or future
 birth times are `unknown`. This review signal leaves quarantine policy unchanged.
 
-GWT input is optional. The command correlates native path records, Git registrations
-and GWT creation locks. Finished checkouts with all owners released, and cancelled checkouts with matching cancellation HEADs,
-are labelled for **native closeout review**. GWT status supplies provisional path evidence.
+To screen detached HEAD separately, filter `.data.entries[] | select(.detached == true)`
+in `worktrees --json`. Both inventories report `detached: false` for verified
+attached HEAD. Omitted HEAD mode leaves the observation unknown. Missing
+registrations have their own counts.
+
+GWT input is optional. With compact input, `summary.gwtEvidence` is `inventory-v1` and
+`projectedOwners` reports owner counts within the selected roots. `finishedEvidence`
+reports whether the recorded signoffs match the rechecked Git HEAD and enrollment lock.
+These rows stay retained. Use `git-inventory` to verify the recorded directory identities.
+
+Legacy status arrays remain supported. Finished checkouts with all owners released
+and cancelled checkouts with matching cancellation HEADs may be labelled for
+**native closeout review** based on provisional path evidence.
 Its public summary omits the recorded creation token and finished HEAD. The allocator must revalidate HEAD,
 owners, pins, holders, recovery state and shared dependencies. `directoryAgeDays`
 records whole days since mtime, which cannot prove inactivity. This command writes no state
@@ -312,11 +326,15 @@ agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --json --redact
 
 Each repository parent selects direct child owners, including hidden names. Repeat either option for additional locations. The read-only census covers direct pack files and sidecars, temporary-name aliases, direct `objects/bitmap-ref-tips_*` files, maintenance lock presence and native linked registrations. Missing checkouts can retain allocated blocks for Git administration. Compare their lock and prune flags separately. Use `--loose-objects` to also count regular loose-object names in the owner’s two-hex fanouts, using Git’s reported object format and the same entry budget. Checkout contents, object payloads, alternates and uniquely reclaimable filesystem extents are outside this measurement.
 
-Add `--pack-headers` to count empty temporary packs and files containing exactly one recognized Git pack header. The probe opens at most 4,096 single-link `tmp_pack_*` files across the selected stores, reading at most 12 bytes per file. A header’s declared object count does not prove that any objects were written. Short files, unrecognized headers and files with more bytes remain unknown. A partial summary counts only observed names. If no selected store could be inspected, its summary has null counts. The report does not estimate reclaimable space from these counts.
+The inventory checks the exact `objects/maintenance.lock` path even after the shared entry budget is exhausted. The `maintenanceLockNamePresent` field reports `true` for an observed lock, `false` for a verified absence, or `null` when the path cannot be verified. An absent lock leaves Git writer activity unknown.
+
+Add `--pack-headers` to count empty temporary packs and files containing exactly one recognized Git pack header. The probe attempts to open at most 4,096 single-link `tmp_pack_*` files of exactly 12 bytes across the selected stores. A header’s declared object count does not prove that any objects were written. Short files, unrecognized headers and files with more bytes remain unknown. Complete coverage describes classification of temporary pack names. The read attempt count is reported separately and can be zero. A partial summary counts only observed names. If no selected store could be inspected, its summary has null counts. The report does not estimate reclaimable space from these counts.
 
 The shared direct-file budget defaults to 1,000,000 entries. Use `--max-entries` up to 5,000,000 when coverage is partial. Byte counts in JSON are decimal strings. Name totals count directory entries. Global unique totals count device and inode pairs once. A changing identity is withheld. Temporary-only identities can still share extents or belong to an active writer.
 
 All registrations of selected owners are inspected regardless of location. `--worktree-root "$CONTAINER"` labels an additional managed scope. To discover unregistered directories, use `agentrinse worktrees --root "$CONTAINER"`. Where the allocator supports it, pipe `gwt finish-status --all --read-only --inventory-json` into `git-inventory --gwt-status-stdin` with the same owner options. A legacy status array supplies signoff only. Native closeout review requires matching live bindings and recorded enrollment. Holders, protected history, merge status and recovery remain the allocator's responsibility.
+
+Temporary pack metadata age counts stable observed inodes with a recognized `tmp_pack_*` name globally and per owner. JSON reports file counts and logical and allocated bytes under `temporaryNames.packMetadataAge`. Both modification and metadata change times must be older than 48 hours at scan start for `over48h`. Missing or future timestamps are unknown. Use `singleLinkOver48h` to see the older subset with one filesystem link. These counts describe observed allocation and leave holder status and reclaimable bytes unknown.
 
 For a protected profile checkout that resolves from an admin backlink, JSON may include `adminInspection` with a bounded observation of the admin slot's `HEAD`. It is explicitly unverified and observation-only, not checkout identity or Git-derived lifecycle evidence. The census does not open the protected checkout or run Git for that slot; it does not change grade, eligibility, or cleanup decisions.
 

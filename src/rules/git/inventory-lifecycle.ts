@@ -1,5 +1,5 @@
 import type { BigIntStats } from "node:fs";
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import {
   lifecycleFor,
@@ -26,7 +26,7 @@ const identity = z.object({
   owner: id,
 });
 const projected = z.object({
-  worktree: path,
+  worktree: path.refine((p) => resolve(p) === p && !p.includes("\0")),
   state: z.string(),
   checkout: z.string(),
   retirement_state: z.string(),
@@ -129,6 +129,18 @@ export function lifecycleEvidence(
   }
   return { lifecycle, ownerSignoff: row?.owner_signoff ?? "unknown" };
 }
+export function projectedOwnerCounts(input: GitLifecycleInput, path: string) {
+  const group = input.rows.get(path);
+  const row = group?.length === 1 ? group[0] : undefined;
+  if (!row) return;
+  return {
+    owners: row.owner_count,
+    completed: row.completed_count,
+    released: row.released_count,
+    cancelled: row.cancelled_count,
+  };
+}
+
 export function finishedEvidence(input: GitLifecycleInput, path: string, r?: GitWorktreeRecord) {
   if (input.mode !== "inventory-v1") return null;
   const group = input.rows.get(path),

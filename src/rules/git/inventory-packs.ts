@@ -1,3 +1,4 @@
+import type { BigIntStats } from "node:fs";
 import { join } from "node:path";
 import { observePackHeader, packHeaderCounts } from "./temporary-pack-header.js";
 import { packFileKind } from "./pack-storage.js";
@@ -34,6 +35,21 @@ function packName(name: string): GitFileKind {
   }
   return type;
 }
+async function observeMaintenanceLock(
+  objects: string,
+  expected: BigIntStats,
+  mounts: StorageMount[],
+): Promise<boolean | null> {
+  const path = join(objects, "maintenance.lock");
+  if (coveringMount(path, mounts) !== coveringMount(objects, mounts)) return null;
+  const lock = await observeStoragePath(path, mounts);
+  const current = await observeStoragePath(objects, mounts);
+  if (!current.stats || !sameObservation(expected, current.stats)) return null;
+  if (lock.status === "missing") return false;
+  const stats = lock.stats;
+  return stats?.dev === expected.dev && (stats.isFile() || stats.isDirectory()) ? true : null;
+}
+
 export async function inventoryPackStore(
   common: string,
   mounts: StorageMount[],
@@ -47,37 +63,35 @@ export async function inventoryPackStore(
     pairs = new Map<string, number>();
   const base = await observeStoragePath(objects, mounts);
   const objectMount = coveringMount(objects, mounts);
-  const scratch =
+  const objectsStats =
     base.stats?.isDirectory() && objectMount === coveringMount(common, mounts)
-      ? await mapDirectStorageEntries(
-          objects,
-          mounts,
-          budget,
-          ({ name, stats }) => ({
-            maintenanceLock: name === "maintenance.lock",
-            file: stats.isFile() ? gitFileObservation("bitmap-ref-tips-name", stats) : null,
-          }),
-          {
-            expected: base.stats,
-            select: (n) => n === "maintenance.lock" || n.startsWith("bitmap-ref-tips_"),
-          },
-        )
-      : {
-          coverage: base.status === "stat-only" ? ("mount-boundary" as const) : base.status,
-          excluded: 0,
-          entries: [],
-        };
-  let lockPresent: boolean | null =
-    scratch.coverage === "direct-complete" && scratch.excluded === 0 ? false : null;
+      ? base.stats
+      : undefined;
+  const scratch = objectsStats
+    ? await mapDirectStorageEntries(
+        objects,
+        mounts,
+        budget,
+        ({ stats }) => (stats.isFile() ? gitFileObservation("bitmap-ref-tips-name", stats) : null),
+        {
+          expected: objectsStats,
+          select: (n) => n.startsWith("bitmap-ref-tips_"),
+        },
+      )
+    : {
+        coverage: base.status === "stat-only" ? ("mount-boundary" as const) : base.status,
+        excluded: 0,
+        entries: [],
+      };
+  // The exact lock name has a separate observation even when enumeration ends.
+  const lockPresent = objectsStats
+    ? await observeMaintenanceLock(objects, objectsStats, mounts)
+    : null;
   let unexpected = 0;
-  for (const row of scratch.entries) {
-    if (row.maintenanceLock) {
-      lockPresent = true;
-      continue;
-    }
-    if (row.file) {
-      ledger.observe(row.file);
-      totals.observe(row.file);
+  for (const file of scratch.entries) {
+    if (file) {
+      ledger.observe(file);
+      totals.observe(file);
     } else unexpected++;
   }
   const withinStore =
@@ -177,7 +191,11 @@ export async function inventoryPackStore(
         }
       : {}),
     objectRootCoverage: scratch.coverage,
-    excluded: packs.excluded + scratch.excluded + unexpected,
+    excluded:
+      packs.excluded +
+      scratch.excluded +
+      unexpected +
+      Number(!!objectsStats && lockPresent === null),
     changedTemporaryNames: temporaries.filter((row) => row.changed).length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,

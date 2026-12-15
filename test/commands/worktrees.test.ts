@@ -1,4 +1,4 @@
-import {
+import fs, {
   copyFile,
   lstat,
   mkdir,
@@ -9,6 +9,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +26,11 @@ import {
   lifecycleFor,
   ownerSignoffFor,
 } from "../../src/commands/worktree-lifecycle.js";
-import { checkoutAge } from "../../src/rules/git/checkout-age.js";
+import {
+  checkoutAge,
+  linkedCheckoutEvidence,
+  linkedCheckoutSummary,
+} from "../../src/rules/git/checkout-age.js";
 import { executeGitInventory } from "../../src/commands/git-inventory.js";
 import { runFixtureGit } from "../helpers/git.js";
 
@@ -42,6 +47,13 @@ afterEach(async () => {
 });
 
 const input = (rows: unknown) => Readable.from([Buffer.from(JSON.stringify(rows))]);
+const compactGwt = (...records: unknown[]) =>
+  input({
+    schema: "gwt-finish-inventory.v1",
+    source: "gwt finish-status --all --read-only --inventory-json",
+    ledger: "present",
+    records,
+  });
 const status = (worktree: string, state = "finished") => ({
   worktree,
   state,
@@ -53,6 +65,240 @@ const status = (worktree: string, state = "finished") => ({
 });
 
 describe("worktree inventory", () => {
+  it("accepts an empty compact GWT inventory through worktrees stdin", async () => {
+    const home = await fixture();
+    const root = join(home, "managed");
+    await mkdir(root);
+    const options = { home, root: [root], repo: [], json: true, gwtStatusStdin: true };
+    const json = await executeWorktreesCommand(options, { input: compactGwt() });
+    expect(JSON.parse(json)).toMatchObject({
+      status: "ok",
+      data: {
+        entries: [],
+        roots: [{ path: root, status: "available" }],
+        summary: {
+          gwtEvidence: "inventory-v1",
+          nativeCloseoutReviewBasis: "inventory-v1-display-only",
+          nativeCloseoutReview: 0,
+        },
+      },
+    });
+  });
+
+  it("reports compact GWT evidence for a rechecked linked checkout within scope", async () => {
+    const home = await fixture();
+    const root = join(home, ".codex", "worktrees");
+    const project = join(root, "group");
+    const checkout = join(project, "task");
+    const owner = join(home, "owner");
+    const common = join(owner, ".git");
+    const lock = "gwt-finish.v2:00000000-0000-0000-0000-000000000000";
+    await runFixtureGit(["init", "-b", "main", owner]);
+    await runFixtureGit(["-C", owner, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit([
+      "-C",
+      owner,
+      "worktree",
+      "add",
+      "--lock",
+      "--reason",
+      lock,
+      "-b",
+      "task",
+      checkout,
+    ]);
+    const head = (await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout.trim();
+    const admin = (
+      await runFixtureGit(["-C", checkout, "rev-parse", "--absolute-git-dir"])
+    ).stdout.trim();
+    const directoryId = async (path: string) => {
+      const { dev, ino } = await lstat(path, { bigint: true });
+      return { path, dev: dev.toString(), ino: ino.toString() };
+    };
+    const row = {
+      worktree: checkout,
+      state: "finished",
+      checkout: "retained",
+      retirement_state: "enrolled",
+      generation: 2,
+      finish_head: head,
+      cancellation_head: null,
+      branch: "refs/heads/task",
+      lock_reason: lock,
+      pin_count: 0,
+      has_intent: false,
+      has_result: false,
+      owner_count: 2,
+      completed_count: 2,
+      released_count: 2,
+      cancelled_count: 0,
+      owner_signoff: "released",
+      identity: {
+        root,
+        repo: "fixture/private-identity",
+        checkout: await directoryId(checkout),
+        admin: await directoryId(admin),
+        common: await directoryId(common),
+        owner: await directoryId(owner),
+      },
+    };
+    const historical = join(project, "gone");
+    const outOfScope = join(home, "other", "task");
+    const options = { home, root: [root], repo: [], json: true, gwtStatusStdin: true };
+    const report = (...records: unknown[]) =>
+      executeWorktreesCommand(options, { input: compactGwt(...records) });
+    const json = await report(
+      row,
+      { ...row, worktree: historical, checkout: "removed", retirement_state: "removed" },
+      { ...row, worktree: outOfScope },
+    );
+    const { data } = JSON.parse(json);
+    expect(data.entries).toHaveLength(2);
+    expect(data.entries).toContainEqual(
+      expect.objectContaining({
+        path: checkout,
+        kind: "registered-linked",
+        detached: false,
+        lifecycle: "finished",
+        ownerSignoff: "released",
+        projectedOwners: { owners: 2, completed: 2, released: 2, cancelled: 0 },
+        finishedEvidence: { signedHead: true, enrolledLock: true },
+        disposition: "retain",
+      }),
+    );
+    expect(data.entries).toContainEqual(
+      expect.objectContaining({
+        path: historical,
+        kind: "missing",
+        disposition: "recorded-removed",
+      }),
+    );
+    expect(data.summary).toMatchObject({
+      gwtEvidence: "inventory-v1",
+      nativeCloseoutReview: 0,
+      historicalMissing: 1,
+    });
+    expect(json).not.toContain("private-identity");
+    expect(json).not.toContain(outOfScope);
+
+    const ambiguous = JSON.parse(await report(row, row)).data.entries[0];
+    expect(ambiguous).toMatchObject({
+      lifecycle: "unresolved",
+      ownerSignoff: "unknown",
+      finishedEvidence: { signedHead: false, enrolledLock: false },
+      disposition: "retain",
+    });
+    expect(ambiguous).not.toHaveProperty("projectedOwners");
+
+    const git = gitCommand.inventoryGit;
+    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+      if (args[0] === checkout && args[1].includes("--symbolic-full-name")) {
+        return `${"0".repeat(40)}\nrefs/heads/task\n`;
+      }
+      return git(...args);
+    });
+    const uncertain = JSON.parse(await report(row)).data.entries[0];
+    expect(uncertain).not.toHaveProperty("finishedEvidence");
+    expect(uncertain.disposition).toBe("retain");
+
+    for (const invalid of [
+      { ...row, worktree: checkout + "/." },
+      { ...row, owner_count: -1 },
+    ]) {
+      await expect(report(invalid)).rejects.toThrow("gwt-finish-inventory.v1");
+    }
+  });
+
+  it("leaves an external checkout unresolved when its parent lookup outlasts discovery", async () => {
+    const home = await fixture();
+    const owner = join(home, "owner");
+    const root = join(home, "managed");
+    const parent = join(home, "external");
+    const checkout = join(parent, "checkout");
+    await mkdir(root);
+    await mkdir(parent);
+    await runFixtureGit(["init", "-b", "main", owner]);
+    await runFixtureGit(["-C", owner, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", owner, "worktree", "add", "--detach", checkout]);
+
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const resolvePath = fs.realpath;
+    const lookup = vi.spyOn(fs, "realpath").mockImplementation((...args) => {
+      const pending = resolvePath(...args);
+      if (args[0] === parent) deadline.abort();
+      return pending;
+    });
+    const stat = vi.spyOn(fs, "lstat");
+    syncBuiltinESMExports();
+    try {
+      const report = await inventoryWorktrees(
+        { home, root: [root], repo: [owner] },
+        { environment: {} },
+      );
+      expect(deadline.signal.aborted).toBe(true);
+      expect(stat.mock.calls.map(([path]) => path)).not.toContain(checkout);
+      expect(report.externalRegistrations).toEqual([
+        { path: checkout, ownerRepository: owner, presence: "unresolved" },
+      ]);
+    } finally {
+      stat.mockRestore();
+      lookup.mockRestore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  it("retains partial results when the worktree discovery deadline expires", async () => {
+    const home = await fixture();
+    const repo = join(home, "repo");
+    const root = join(home, "a-managed");
+    const later = join(home, "z-managed");
+    const checked = join(root, "checked");
+    const unverified = join(root, "unverified");
+    await runFixtureGit(["init", "-b", "main", repo]);
+    await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", checked]);
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", unverified]);
+    await rename(unverified, join(home, "previous"));
+    await mkdir(later);
+
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+    const run = gitCommand.inventoryGit;
+    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+      const result = await run(...args);
+      if (args[0] === checked && args[1].includes("--symbolic-full-name")) deadline.abort();
+      return result;
+    });
+
+    const result = JSON.parse(
+      await executeWorktreesCommand({ home, root: [later, root], repo: [], json: true }),
+    );
+    expect(deadline.signal.aborted).toBe(true);
+    expect(result.status).toBe("degraded");
+    expect(result.data.roots).toEqual([
+      { path: root, status: "available" },
+      { path: later, status: "incomplete" },
+    ]);
+    expect(result.data.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: checked, kind: "registered-linked", detached: true }),
+        expect.objectContaining({
+          path: unverified,
+          kind: "unresolved",
+          unresolvedReason: "inspection-incomplete",
+          disposition: "retain",
+        }),
+      ]),
+    );
+    expect(result.data.problems).toEqual(
+      expect.arrayContaining([
+        { path: later, code: "WORKTREE_ROOT_INCOMPLETE" },
+        { path: unverified, code: "WORKTREE_INSPECTION_INCOMPLETE" },
+      ]),
+    );
+  });
+
   it.each([
     ["worktrees", "replacement"],
     ["worktrees", "symlink"],
@@ -121,7 +367,85 @@ describe("worktree inventory", () => {
         : { presence: "reciprocal" },
     );
     expect(item.checkoutAge).toBe("unknown");
+    expect(item).not.toHaveProperty("detached");
   });
+
+  it.each([
+    ["worktrees", true],
+    ["worktrees", false],
+    ["git-inventory", true],
+    ["git-inventory", false],
+  ] as const)(
+    "withholds %s HEAD mode after a same-commit switch to detached=%s",
+    async (command, detach) => {
+      const home = await fixture();
+      const repo = join(home, "repo");
+      const root = join(home, "managed");
+      const checkout = join(root, "task");
+      await runFixtureGit(["init", "-b", "main", repo]);
+      await runFixtureGit(["-C", repo, "commit", "--allow-empty", "-m", "initial"]);
+      await runFixtureGit(["-C", repo, "worktree", "add", "-b", "topic", checkout]);
+      if (!detach) await runFixtureGit(["-C", checkout, "switch", "--detach", "HEAD"]);
+      const head = (await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout;
+      const before = await lstat(checkout, { bigint: true });
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 49 * 3_600_000 });
+
+      let switched = false;
+      const switchHead = async () => {
+        if (switched) return;
+        switched = true;
+        await runFixtureGit([
+          "-C",
+          checkout,
+          "switch",
+          ...(detach ? ["--detach", "HEAD"] : ["topic"]),
+        ]);
+      };
+      if (command === "worktrees") {
+        const original = worktreeAdmin.registeredCheckoutPath;
+        vi.spyOn(worktreeAdmin, "registeredCheckoutPath").mockImplementation(async (...args) => {
+          const path = await original(...args);
+          if (path === checkout) await switchHead();
+          return path;
+        });
+      } else {
+        const original = projectFile.readProjectFile;
+        vi.spyOn(projectFile, "readProjectFile").mockImplementation(async (...args) => {
+          const contents = await original(...args);
+          if (args[0] === join(checkout, ".git")) await switchHead();
+          return contents;
+        });
+      }
+
+      const report =
+        command === "worktrees"
+          ? await inventoryWorktrees({ home, root: [root], repo: [] })
+          : JSON.parse(
+              await executeGitInventory({
+                home,
+                repo: [repo],
+                repoRoot: [],
+                worktreeRoot: [root],
+                json: true,
+              }),
+            ).data;
+      const entries =
+        command === "worktrees" ? report.entries : report.repositories[0].worktrees.entries;
+      const item = entries.find((row: { path: string }) => row.path === checkout);
+      expect(switched).toBe(true);
+      expect((await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout).toBe(head);
+      expect(await lstat(checkout, { bigint: true })).toMatchObject({
+        dev: before.dev,
+        ino: before.ino,
+        birthtimeNs: before.birthtimeNs,
+      });
+      expect(item).toMatchObject({
+        checkoutAge: before.birthtimeNs > 0n ? "over-48h" : "unknown",
+      });
+      expect(item).not.toHaveProperty("detached");
+      expect(report.summary).toMatchObject({ detached: 0, attached: 0, unknownHeadMode: 1 });
+    },
+  );
 
   it("screens strictly beyond 48 hours without interpreting invalid birth times", () => {
     const start = new Date("2026-01-01T00:00:00Z");
@@ -131,6 +455,39 @@ describe("worktree inventory", () => {
     expect(checkoutAge(cutoff, start)).toBe("within-48h");
     expect(checkoutAge(cutoff + 1n, start)).toBe("within-48h");
     for (const invalid of [0n, -1n, now + 1n]) expect(checkoutAge(invalid, start)).toBe("unknown");
+  });
+
+  it("keeps ambiguous native HEAD mode independent of age", () => {
+    const started = new Date("2026-01-04T00:00:00Z");
+    const birthtime = BigInt(Date.parse("2026-01-01T00:00:00Z")) * 1_000_000n;
+    const record = { path: "/fixture", head: "ab".repeat(20), bare: false, detached: false };
+    const unclear = [
+      record,
+      { ...record, branch: "refs/heads/topic", detached: true },
+      { ...record, head: "ab".repeat(19), detached: true },
+      { ...record, head: "0".repeat(40), detached: true },
+      { ...record, head: "ab".repeat(32), bare: true, detached: true },
+    ].map((item) => linkedCheckoutEvidence(item, birthtime, started));
+    expect(unclear).toEqual(Array.from({ length: 5 }, () => ({ checkoutAge: "over-48h" })));
+
+    const detached = linkedCheckoutEvidence(
+      { ...record, head: "ab".repeat(32), detached: true },
+      0n,
+      started,
+    );
+    const attached = linkedCheckoutEvidence(
+      { ...record, branch: "refs/heads/topic" },
+      birthtime,
+      started,
+    );
+    expect(detached).toEqual({ checkoutAge: "unknown", detached: true });
+    expect(attached).toEqual({ checkoutAge: "over-48h", detached: false });
+    expect(linkedCheckoutSummary([...unclear, detached, attached, {}])).toEqual({
+      detached: 1,
+      attached: 1,
+      unknownHeadMode: 5,
+      checkoutAge: { over48h: 6, within48h: 0, unknown: 1 },
+    });
   });
 
   it("keeps grouped checkouts visible under overlapping default and selected roots", async () => {
@@ -175,7 +532,7 @@ describe("worktree inventory", () => {
     ).data;
     for (const path of checkouts) {
       const birth = (await lstat(path, { bigint: true })).birthtimeNs;
-      const item = { path, checkoutAge: birth > 0n ? "over-48h" : "unknown" };
+      const item = { path, detached: true, checkoutAge: birth > 0n ? "over-48h" : "unknown" };
       expect(report.entries.find((row) => row.path === path)).toMatchObject({
         ...item,
         kind: "registered-linked",
@@ -310,12 +667,20 @@ describe("worktree inventory", () => {
       ),
     ).data;
     expect(data.summary.checkoutAge).toEqual(report.summary.checkoutAge);
+    for (const { summary } of [report, data]) {
+      expect(summary).toMatchObject({
+        detached: checkouts.length,
+        attached: 0,
+        unknownHeadMode: 0,
+      });
+    }
     expect(data.repositories[0].worktrees.entries).toEqual(
       expect.arrayContaining(
         checkouts.map((path, index) =>
           expect.objectContaining({
             path,
             scope: index === 4 ? "project-local" : "managed-container",
+            detached: true,
             checkoutAge: old.includes(path) ? "over-48h" : "unknown",
           }),
         ),
@@ -373,11 +738,15 @@ describe("worktree inventory", () => {
       missing: 2,
       unresolved: 1,
       historicalMissing: 1,
+      detached: 0,
+      attached: 1,
+      unknownHeadMode: 0,
       nativeCloseoutReview: 1,
       partialMeasurements: 2,
     });
     expect(report.entries.find((e) => e.path === checkout)).toMatchObject({
       kind: "registered-linked",
+      detached: false,
       ownerRepository: owner,
       locked: true,
       gwtLock: true,
@@ -390,6 +759,10 @@ describe("worktree inventory", () => {
     ]);
     expect(report.entries.find((e) => e.path === gone)?.adminDirectFileBytes).toBeGreaterThan(0);
     expect(report.entries.find((e) => e.path === historical)?.disposition).toBe("recorded-removed");
+    for (const missing of report.entries.filter((item) => item.kind === "missing")) {
+      expect(missing).not.toHaveProperty("detached");
+      expect(missing).not.toHaveProperty("checkoutAge");
+    }
     await runFixtureGit(["-C", owner, "worktree", "unlock", checkout]);
     const again = await inventoryWorktrees(
       { ...opts, measure: false },

@@ -194,6 +194,26 @@ describe("Codex database inspection", () => {
     expect(processes).toEqual({ status: "busy", pids: [42] });
   });
 
+  it("withholds database holders on incomplete lsof file sets", async () => {
+    const root = createFixtureDirectory(join(tmpdir(), "agentrinse-codex-handles-"));
+    const path = join(root, "state_5.sqlite");
+    await writeFile(path, "synthetic");
+    for (const stdout of [
+      "p42\0cprivate\0\nferr\0nprivate diagnostic\0\n",
+      "p42\0cprivate\0\nfNOFD\0nprivate diagnostic\0\n",
+      "p42\0cprivate\0\n",
+      "p42\0\nf9\0\np43\0cprivate\0\n",
+    ]) {
+      await expect(
+        inspectDatabaseOpenHandles(path, { runLsof: async () => ({ stdout, stderr: "" }) }),
+      ).resolves.toEqual({
+        status: "unknown",
+        pids: [],
+        reason: "lsof reported an incomplete file set",
+      });
+    }
+  });
+
   it("counts every direct-selected lsof file set and fails closed on malformed output", async () => {
     const root = createFixtureDirectory(join(tmpdir(), "agentrinse-codex-handles-"));
     const path = join(root, "state_5.sqlite");

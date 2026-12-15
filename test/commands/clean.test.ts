@@ -136,6 +136,7 @@ describe("clean closeout profile", () => {
     const currentArtifact = join(value.linked, "node_modules");
     const unrelated = join(value.home, "unrelated");
     await mkdir(currentArtifact);
+    await writeFile(join(value.main, ".git", "info", "exclude"), "node_modules/\n");
     await mkdir(join(unrelated, "node_modules"), { recursive: true });
     await writeFile(join(currentArtifact, "cache.bin"), "current");
     await writeFile(join(unrelated, "node_modules", "cache.bin"), "unrelated");
@@ -176,7 +177,7 @@ describe("clean closeout profile", () => {
           path: value.linked,
           state: "protected",
           planned: false,
-          changes: "dirty",
+          changes: "ignored",
           processes: "not checked",
           history: "unknown",
           lastActivity: expect.any(String),
@@ -461,6 +462,7 @@ describe("clean fleet profile", () => {
     const file = join(linked, "README.md");
     const nested = join(linked, "nested");
     await mkdir(nested);
+    await utimes(file, 0, 0); // A changed timestamp alone is not an edit.
     for (const expected of ["clean", "untracked", "unstaged", "staged"]) {
       if (expected === "untracked") await writeFile(join(nested, "new"), "work");
       if (expected === "unstaged") {

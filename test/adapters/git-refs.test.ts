@@ -75,6 +75,7 @@ describe("bounded Git ref inspection", () => {
         if (args[0] === "for-each-ref") {
           return `${args.at(-1)}\n`;
         }
+        if (args.includes("--is-shallow-repository")) return "false";
         if (args[0] === "rev-parse") {
           return `${head}\n`;
         }
@@ -86,6 +87,18 @@ describe("bounded Git ref inspection", () => {
 
     expect(matches).toEqual(["refs/heads/keep", "refs/tags/v1"]);
     expect(commands.every((args) => !args.includes("--contains"))).toBe(true);
+  });
+
+  it("does not dismiss a branch pin when shallow history hides ancestry", async () => {
+    const ref = "refs/heads/keep";
+    const head = "c".repeat(40);
+    await expect(
+      matchingGitRefPins(
+        async ([cmd]) => (cmd === "for-each-ref" ? ref : cmd === "rev-list" ? head : "true"),
+        head,
+        [ref],
+      ),
+    ).rejects.toThrow("shallow Git history");
   });
 
   it("treats a missing exact ref as a non-match", async () => {

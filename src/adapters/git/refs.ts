@@ -32,7 +32,7 @@ async function gitRefContainsHead(
     requireCompleteHistory &&
     (await runGit(["rev-parse", "--is-shallow-repository"])).trim() !== "false"
   ) {
-    throw new Error("shallow Git history cannot rule out an artifact ref pin");
+    throw new Error("shallow Git history cannot rule out a ref pin");
   }
   return contains;
 }
@@ -82,11 +82,10 @@ export async function matchingGitRefPins(
   runGit: RepositoryGitRunner,
   head: string,
   gitRefs: readonly string[],
-  options: { requireCompleteHistory?: boolean } = {},
 ): Promise<string[]> {
   const matches: string[] = [];
   for (const gitRef of gitRefs) {
-    if (await gitRefContainsHead(runGit, head, gitRef, options.requireCompleteHistory)) {
+    if (await gitRefContainsHead(runGit, head, gitRef, true)) {
       matches.push(gitRef);
     }
   }

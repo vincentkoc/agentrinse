@@ -71,10 +71,12 @@ native(
       selected: 1,
       graded: 1,
       unknown: 0,
+      summary: { attached: 1, detached: 0, unknownHeadMode: 0 },
       rows: [
         {
           state: "protected",
           path: target,
+          detached: false,
           evidence: { changes: "dirty", processes: "not checked" },
         },
       ],
@@ -133,6 +135,38 @@ native(
       state: "unknown",
       reasons: ["registration-changed"],
     });
+    expect(changed.data.rows[0]).not.toHaveProperty("detached");
+    expect(changed.data.rows[0]).not.toHaveProperty("checkoutAge");
+  },
+);
+
+native(
+  "reports a recent detached checkout with a reverified roster despite an incomplete grade",
+  async () => {
+    const { target, git, options } = await fixture();
+    await git(["-C", target, "switch", "--detach", "HEAD"]);
+    const birthtime = (await lstat(target, { bigint: true })).birthtimeNs;
+    const out = JSON.parse(
+      await executeWorktreeGrades({ ...options, redact: true }, async (path, args, ...rest) => {
+        if (args.includes("status"))
+          throw Object.assign(new Error("fixture command exceeded deadline"), { killed: true });
+        return inventoryGit(path, args, ...rest);
+      }),
+    );
+    expect(out.data).toMatchObject({
+      graded: 0,
+      unknown: 1,
+      summary: { detached: 1, attached: 0, unknownHeadMode: 0, checkoutAge: { over48h: 0 } },
+      rows: [
+        {
+          index: 0,
+          detached: true,
+          checkoutAge: birthtime > 0n ? "within-48h" : "unknown",
+          state: "unknown",
+        },
+      ],
+    });
+    expect(out.data.rows[0]).not.toHaveProperty("path");
   },
 );
 
@@ -212,6 +246,7 @@ native(
       await executeWorktreeGrades({ ...options, repo: [shallow], worktree: [child] }),
     );
     expect(out.data).toMatchObject({ graded: 0, unknown: 1, rows: [{ state: "unknown" }] });
+    expect(out.data.rows[0].evidence.history).toBe("shallow");
     expect(out.data.rows[0].reasons).toContain("remote-history-incomplete");
     expect(out.data.rows[0].reasons).not.toContain("unpushed-commit");
   },
@@ -258,5 +293,7 @@ native(
       state: "unknown",
       reasons: ["final-roster-unverified"],
     });
+    expect(result.data.rows[0]).not.toHaveProperty("detached");
+    expect(result.data.rows[0]).not.toHaveProperty("checkoutAge");
   },
 );

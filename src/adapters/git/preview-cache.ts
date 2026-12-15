@@ -201,7 +201,7 @@ export async function previewCache(
           ].map(stamp),
         );
         if (!stamps[1]) return;
-        return sha256Json([path, facts.head, facts.branch, facts.headTree, index, common, stamps]);
+        return sha256Json([path, facts.head, facts.branch, index, common, stamps]);
       },
       get(path: string, key: string) {
         const value = history.unchanged?.(path) ? previous?.changes?.[key] : undefined;

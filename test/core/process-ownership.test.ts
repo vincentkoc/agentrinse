@@ -38,6 +38,13 @@ it("reports nested holders without inferring idle from the fleet snapshot", asyn
   });
   expect(matches?.get(root)).toEqual([{ pid: 101, source: "fd", path }]);
   expect(matches?.has(other)).toBe(false);
+  const partial = await openWorktreeDirectories([root, other], {
+    uid: 501,
+    runLsof: async () => {
+      throw { code: 1, stdout: `p101\0\nf3\0n${path}\0\n`, stderr: "" };
+    },
+  });
+  expect(partial).toBeUndefined();
 });
 
 describe("findProcessesUsingPath", () => {
@@ -147,9 +154,18 @@ describe("findProcessesUsingPath", () => {
     expect(result.status).toBe("unknown");
   });
 
-  it("treats macOS lsof exit status 1 with no output as idle", async () => {
+  it.each([
+    ["directory", findProcessesUsingPath],
+    ["file", findProcessesUsingFile],
+  ])("treats empty macOS lsof output as idle for a %s", async (_, inspect) => {
     await expect(
-      findProcessesUsingPath("/tmp/fixture", {
+      inspect("/fixture/target", {
+        platform: "darwin",
+        runLsof: async () => ({ stdout: "", stderr: "" }),
+      }),
+    ).resolves.toEqual({ status: "idle", matches: [] });
+    await expect(
+      inspect("/fixture/target", {
         platform: "darwin",
         runLsof: async () => {
           throw { code: 1, stdout: "", stderr: "" };
@@ -157,6 +173,34 @@ describe("findProcessesUsingPath", () => {
       }),
     ).resolves.toEqual({ status: "idle", matches: [] });
   });
+
+  it.each([
+    ["directory", findProcessesUsingPath, "/fixture/project"],
+    ["file", findProcessesUsingFile, "/fixture/project/state.sqlite"],
+  ])(
+    "keeps only concrete holders from nonzero lsof output for a %s",
+    async (_, inspect, target) => {
+      const selected = "/fixture/project/state.sqlite";
+      const inspectOutput = (stdout: string) =>
+        inspect(target, {
+          platform: "darwin",
+          runLsof: async () => {
+            throw { code: 1, stdout, stderr: "" };
+          },
+        });
+      await expect(
+        inspectOutput(`p42\0cfixture\0\nf9\0n${selected}\0\nf8\0n/fixture/elsewhere\0\nf7\0\n`),
+      ).resolves.toEqual({ status: "busy", matches: [{ pid: 42, source: "fd", path: selected }] });
+      await expect(
+        inspectOutput("p42\0cfixture\0\nf9\0n/fixture/elsewhere\0\nf8\0\n"),
+      ).resolves.toEqual({
+        status: "unknown",
+        matches: [],
+        reason: "lsof exited with status 1 without a verified holder",
+        scope: "path",
+      });
+    },
+  );
 
   it("fails closed when macOS lsof reports an incomplete scan", async () => {
     await expect(
@@ -223,6 +267,53 @@ describe("findProcessesUsingPath", () => {
     ).resolves.toEqual({
       status: "busy",
       matches: [{ pid: 42, source: "fd", path: "/fixture/hardlink-alias.sqlite" }],
+    });
+  });
+
+  it.each([
+    ["descriptor error", "p42\0cprivate\0\nferr\0nprivate diagnostic\0\n"],
+    ["inaccessible descriptors", "p42\0cprivate\0\nfNOFD\0nprivate diagnostic\0\n"],
+    ["process alone", "p42\0cprivate\0\n"],
+    ["leading process without files", "p42\0cprivate\0\np43\0\nf4\0\n"],
+    ["trailing process without files", "p42\0\nf4\0\np43\0cprivate\0\n"],
+    ["error after a valid file", "p42\0\nf4\0n/fixture/private\0\nferr\0nprivate diagnostic\0\n"],
+  ])("reports unknown for %s without leaking lsof details", async (_, stdout) => {
+    for (const inspect of [findProcessesUsingPath, findProcessesUsingFile]) {
+      for (const code of [0, 1]) {
+        await expect(
+          inspect("/fixture/private", {
+            platform: "darwin",
+            runLsof: async () => {
+              if (code === 1) throw { code, stdout, stderr: "" };
+              return { stdout, stderr: "" };
+            },
+          }),
+        ).resolves.toEqual({
+          status: "unknown",
+          matches: [],
+          scope: "path",
+          reason: "lsof reported an incomplete file set",
+        });
+      }
+    }
+  });
+
+  it("preserves Darwin fileports, unnamed descriptors and literal diagnostic-like paths", async () => {
+    const target = "/fixture";
+    const literal = target + "/err\nNOFD (deleted)";
+    const stdout = "p42\0cprivate\0\nffp.\0n" + literal + "\0\nftxt\0\np43\0\nf9\0\n";
+    await expect(
+      findProcessesUsingPath(target, {
+        platform: "darwin",
+        runLsof: async () => ({ stdout, stderr: "" }),
+      }),
+    ).resolves.toEqual({
+      status: "busy",
+      matches: [
+        { pid: 42, source: "fd", path: literal },
+        { pid: 42, source: "fd", path: target },
+        { pid: 43, source: "fd", path: target },
+      ],
     });
   });
 

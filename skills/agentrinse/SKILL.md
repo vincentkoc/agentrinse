@@ -13,11 +13,13 @@ Run `agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --redact --json`.
 
 For many unpacked objects, add `--loose-objects`. It counts regular names against Git’s object format without opening object contents. For partial results, compare `fanoutsComplete` with `fanoutsObserved` to see how many directories stayed stable during their scan.
 
-Use `--pack-headers` when temporary pack names dominate disk usage. Read the empty and header-only counts alongside unknown, withheld and budget-skipped counts. A short, partial or damaged file can contain the only surviving copy of object data. A recognized header proves only what occupies those first 12 bytes. Leave content validation and retained-copy proof to Git's owning repository.
+Use `--pack-headers` when temporary pack names dominate disk usage. Read the empty and header-only counts alongside unknown, withheld and budget-skipped counts. Complete name classification can report zero read attempts because only exact 12-byte files are eligible. A short, partial or damaged file can contain the only surviving copy of object data. A recognized header proves only what occupies those first 12 bytes. Leave content validation and retained-copy proof to Git's owning repository.
 
 Check the envelope status, per-owner coverage and entry budget first. A repository can retain verified counts while listing changed sections in `changedSections`. Retry those sections when the repository is quiet. Compare temporary filenames with unique inodes, mixed links and unobserved links. Allocated file blocks can share physical extents. A temporary name, lock, orphan-looking sidecar or Git-prunable registration supplies inventory evidence. Reclaimable bytes remain unknown.
 
 When the checkout allocator supports it, stream its read-only inventory projection directly into the CLI using `gwt finish-status --all --read-only --inventory-json | agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --gwt-status-stdin`. Add `--worktree-root "$MANAGED_CONTAINER"` for a custom container. Legacy finish-status arrays establish reported signoff only. The native allocator must check current holders, protected history, recovery and retirement before a closeout.
+
+Use `temporaryNames.packMetadataAge` to rank selected owners by observed allocation of older temporary packs. `over48h` requires both modification and metadata change times to be older than 48 hours at scan start. Compare `singleLinkOver48h` with the existing alias and coverage evidence. An older single-link temporary pack still needs owner and holder proof.
 
 ## Review linked worktrees older than two days
 
@@ -25,9 +27,13 @@ Run `agentrinse worktrees --json` privately. Check the envelope status, roots an
 
 `checkoutAge` uses the linked checkout directory's birth time at scan start. Exactly 48 hours is `within-48h`. Keep `unknown` and absent fields separate, including older builds without this field. `directoryAgeDays` floors mtime age and cannot establish creation age. `git-inventory` also reports `checkoutAge` on reciprocal registrations of selected owners, including external paths. Age screening is independent of detached or missing registrations, ownership, activity and quarantine policy. Never retire by age alone.
 
+Screen detached HEAD separately with `.data.entries[] | select(.detached == true)`, including recent checkouts. Both inventories report `summary.detached`, `summary.attached` and `summary.unknownHeadMode` for linked checkout observations. An omitted `detached` leaves HEAD mode unknown. Missing registrations have separate counts. `adminInspection.detached` describes an unverified admin slot.
+
 ## Grade selected linked checkouts
 
 When a full Git audit times out, run `agentrinse worktree-grades --repo "$OWNER" --worktree "$CHECKOUT" --redact --json` on macOS or Linux. Use the canonical absolute owner and checkout paths. Repeat `--worktree` for up to 64 selections. Supply the same `--config` and provider home as the original audit. The report includes the full native registration count and one row per input in order. Check `graded`, `unknown` and each row's protection reasons. Retry smaller batches if the configured deadline expires. A grade is read-only evidence. It cannot authorize retirement or serve as input to a cleanup plan.
+
+The same age and HEAD-mode fields appear on reverified `.data.rows[]` selections, including rows whose grade stays unknown. Identify redacted rows by zero-based `index`. Check `.data.summary` for observed age and HEAD mode across those selections.
 
 Use `config policy` for the installed policy catalog. For a 72-hour worktree preview, render a separate profile with `config render --set '/worktrees/minAgeMinutes=4320'` and pass the same file with `--config` to the preview and any separately authorized plan or apply. Use `storage.reviewAgeMinutes` for read-only cache screening.
 
@@ -40,6 +46,10 @@ A global native GC reevaluates PRs during the run. Freeze exact PR numbers and u
 For OpenClaw lane caches, run `agentrinse storage --family openclaw --measure --json --redact`. It covers Crabbox sync staging and both generations of PR dependency storage. Use the reported review age for the selected rule (48 hours by default). A live lane can hold an old donor. Use Crabbox's staging receipts and OpenClaw's native PR lifetime checks to verify current use before any separately authorized cleanup. Keep recent, held and unresolved entries.
 
 For a project's experimental Vitest transform location, run `agentrinse storage --project "$PROJECT" --rule project.unverified-transform --measure --json --redact`. The opt-in scan counts only immediate regular hash-named files. Check the entry budget and coverage. Use the installed producer and live consumer checks to qualify any cleanup separately.
+
+For temporary OpenClaw PR wrapper copies, supply a reviewed physical root with `agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --max-entries 50000 --json --redact`. Read `prAnchors.layouts` and `directoryMtimeReview` for legacy and v3 counts. Keep retained locations separate. Under pressure, start with counts only. For private roots, add `--measure` for a lower bound on exported source file bytes when resources permit. Even `--max-entries 1000000` can be partial. Treat `parent-churn` as a stale listing. Check `coverage`, `excluded` and `measurement.reason`. Keep wrappers and donors pending native creation, lifetime and holder checks even when a wrapper is absent from the ledger.
+
+On macOS, count shared temporary wrappers separately with `agentrinse storage --pr-anchor-root /private/tmp --max-entries 50000 --json --redact`. Use the literal physical path as an ordinary user without other path selectors, rules or `--measure`. This counts only your direct mode 0700 matches. Treat missing counts as unknown.
 
 - Use `worktrees --root "$CONTAINER"` for physical checkouts without a known owner registration. Read `unresolvedReason` to distinguish an observed empty group from one containing files or an incomplete inspection. Use `storage-rules` and `storage` for developer caches, staging areas and volume evidence.
 - For a bounded provider audit, use `audit --no-state --quick --providers codex,claude --phase-timeout 5s --json --redact`. Quick scans skip size measurement.

@@ -4,7 +4,7 @@ Run `agentrinse storage-rules` to find the stable ID and inspection method for a
 
 A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
 
-The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. Higher budgets can take longer; use `--rule` to focus on one location.
+The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. Both charge the same budget, and results remain in catalog order. Higher budgets can take longer. Use `--rule` to focus on one location.
 
 | Owner                         | Source and scope                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -27,6 +27,8 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 | Vendored source and an experimental transform cache under a project | `agentrinse storage --project /work/project`                          |
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
+
+Use `agentrinse storage --rule go.module-downloads --measure` to measure the default Go module proxy cache at `~/go/pkg/mod/cache/download`. The explicit rule counts eligible download-cache files by metadata and keeps extracted module trees outside the measurement. Use Go's effective configuration to identify an overridden module cache. The measured totals do not establish ownership or reclaim.
 
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
@@ -81,6 +83,33 @@ Run `agentrinse storage --family openclaw --measure --json --redact` to inspect 
 The PR dependency report covers direct legacy entries and the installations, installation stages and retirement stages under `v3`. Unknown directories receive a shallow observation. The lifetime database, leases and metadata lock stay closed. Size measurement is optional and bounded by `--max-entries`; excluded links, protected directories, mounts and budget limits can make totals incomplete.
 
 `directoryMtimeReview: older-than-48-hours` means the directory's own modification time is over two days old. A running lane can reuse a donor through a symlink without changing that time. For Crabbox, compare the separate receipt-backed `lastUseReview` when present. Before pruning, use the producing tool to verify lane references, leases, locks and live holders. Preserve unresolved entries. The inventory creates no cleanup actions.
+
+### Temporary OpenClaw PR wrappers
+
+Supply a reviewed, physical temporary directory to inventory materialized copies of the PR wrapper. Repeat the option for other directories. You can explicitly select a dedicated temporary directory used by the wrapper. AgentRinse never selects one from `TMPDIR`, a profile or a family alone. Symlink components and macOS Data-volume aliases block inspection. Roots that overlap retained, image or file-group locations are rejected, including areas declared by `--at`, `--retained-root` or `--project`.
+
+```sh
+agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --max-entries 50000 --json --redact
+agentrinse storage --pr-anchor-root "$REVIEWED_TEMP" --measure --max-entries 1000000 --json --redact
+```
+
+On macOS, run `agentrinse storage --pr-anchor-root /private/tmp --max-entries 50000 --json --redact` separately for the shared temporary directory. This counts direct matches for the current non-root user and never lists their contents. Use the literal path alone. Aliases such as `/tmp`, other path or rule selectors and `--measure` are rejected. The directory must be local, root-owned and mode 01777. Symlinks in the path, nested mounts and changes to the listing or counted identities withhold the counts. The report omits mount paths.
+
+`data.prAnchors.layouts` counts immediate, user-owned directories that match three historical templates. They must have mode 0700 with no special bits. The suffix represents six random alphanumeric characters.
+
+| Field       | Template                             |
+| ----------- | ------------------------------------ |
+| `legacy`    | `openclaw-pr-anchor.XXXXXX`          |
+| `legacyPid` | `openclaw-pr-anchor.<pid>.XXXXXX`    |
+| `v3`        | `openclaw-pr-anchor-v3.<pid>.XXXXXX` |
+
+The report groups directory mtimes by the strict 48-hour cutoff and omits paths, PIDs and filenames. `coverage` describes parent enumeration. `excluded` counts withheld observations. A change during enumeration yields `changed` and withholds the counts. For private roots, `parent-churn` means the same parent changed after enumeration. The listing may be stale. Counts retain only observations that passed revalidation. Replacing the parent or changing a measured directory invalidates the totals. Missing ledger entries, old mtimes and PID-shaped names cannot establish that a lane has finished. Keep the wrappers and their dependency targets until the owner verifies creation, lifetime holds and current users.
+
+For a large parent, start with counts only and `--max-entries 50000`. The default is 20,000. Under disk or memory pressure, keep the smaller limit. Reserve the 1,000,000 maximum for a separate measurement when resources permit. Even that cap can cover only part of the tree.
+
+On macOS, private-root scans compare mount paths across Data-volume and case aliases. A mount at a matching wrapper withholds the counts. With `--measure`, a nested mount under any selected private root withholds the scan results.
+
+With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
 
 ## Add a storage location
 

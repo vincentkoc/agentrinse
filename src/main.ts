@@ -128,6 +128,12 @@ export function buildProgram(): Command {
       [],
     )
     .option(
+      "--pr-anchor-root <path>",
+      "count OpenClaw PR wrapper anchors; repeat private roots or use macOS /private/tmp alone for counts only",
+      collectOption,
+      [],
+    )
+    .option(
       "--crabbox-root <path>",
       "use an explicit source staging container; repeatable",
       collectOption,
@@ -213,7 +219,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--pack-headers",
-      "inspect bounded header-only temporary packs without reading object bodies",
+      "classify empty temporary packs and inspect eligible 12-byte files only",
       false,
     )
     .option("--gwt-status-stdin", "read native lifecycle evidence from stdin", false)
@@ -284,7 +290,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--gwt-status-stdin",
-      "read JSON from gwt finish-status --all --read-only on stdin",
+      "read compact or legacy gwt finish-status --all --read-only JSON on stdin",
       false,
     )
     .option(

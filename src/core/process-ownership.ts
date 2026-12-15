@@ -62,6 +62,7 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
   let descriptor: string | undefined;
   let path: string | undefined;
 
+  const incomplete = "lsof reported an incomplete file set";
   const finishFile = (): void => {
     if (pid !== undefined && descriptor !== undefined) {
       records.push({
@@ -74,6 +75,12 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
     path = undefined;
   };
 
+  // A process header without a file set cannot establish that the target is idle.
+  const finishProcess = (): void => {
+    if (pid !== undefined && descriptor === undefined) throw new Error(incomplete);
+    finishFile();
+  };
+
   for (const rawField of fields) {
     const field = rawField.startsWith("\n") ? rawField.slice(1) : rawField;
     if (field === "") {
@@ -82,7 +89,7 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
     const tag = field[0];
     const value = field.slice(1);
     if (tag === "p") {
-      finishFile();
+      finishProcess();
       if (!/^[1-9]\d*$/u.test(value)) {
         throw new Error("malformed lsof output: invalid process id");
       }
@@ -92,6 +99,8 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
       if (pid === undefined || value === "") {
         throw new Error("malformed lsof output: invalid file descriptor");
       }
+      // For these diagnostic FDs the NAME field contains an error, possibly with a private path.
+      if (value === "err" || value === "NOFD") throw new Error(incomplete);
       descriptor = value;
     } else if (tag === "n") {
       if (pid === undefined || descriptor === undefined || value === "") {
@@ -102,7 +111,7 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
       throw new Error(`malformed lsof output: unexpected ${JSON.stringify(tag)} field`);
     }
   }
-  finishFile();
+  finishProcess();
   return records;
 }
 
@@ -241,13 +250,21 @@ async function collectLsofInspection(
       selection === "user"
         ? ["-nP", "-F0pfn", "-a", "-d", "^txt,^mem", "-u", String(uid)]
         : ["-nP", "-F0pcfn", selection === "file" ? "--" : "+D", target];
-    const result =
+    const result = await (
       options.runLsof === undefined
-        ? await runBoundedCommand("lsof", args, {
+        ? runBoundedCommand("lsof", args, {
             maxOutputBytes: options.maxOutputBytes ?? DEFAULT_PROCESS_OWNERSHIP_MAX_OUTPUT_BYTES,
             timeoutMs: options.timeoutMs ?? DEFAULT_PROCESS_OWNERSHIP_TIMEOUT_MS,
           })
-        : await options.runLsof(target, args);
+        : options.runLsof(target, args)
+    ).catch((error: { code?: string | number; stdout?: string; stderr?: string }) => {
+      if (Number(error.code) === 1 && (error.stderr ?? "") === "") {
+        return { stdout: error.stdout ?? "", stderr: "", nonzero: true };
+      }
+      throw error;
+    });
+    if (selection === "user" && "nonzero" in result)
+      return { status: "unknown", reason: "Incomplete user process listing", scope: "host" };
     if (result.stderr !== "") {
       return {
         status: "unknown",
@@ -262,23 +279,29 @@ async function collectLsofInspection(
     // A user-wide listing includes descriptors without names. Omit only their
     // empty name fields. Target-selected removal probes remain strict.
     const output = selection === "user" ? result.stdout.replaceAll("\0n\0", "\0") : result.stdout;
-    return { status: "complete", records: parseLsofFileRecords(output) };
-  } catch (error) {
-    const commandError = error as {
-      code?: string | number;
-      stdout?: string;
-      stderr?: string;
-    };
-    if (
-      Number(commandError.code) === 1 &&
-      (commandError.stdout ?? "") === "" &&
-      (commandError.stderr ?? "") === ""
-    ) {
-      return { status: "complete", records: [] };
+    const records = parseLsofFileRecords(output);
+    if ("nonzero" in result && result.stdout !== "") {
+      // macOS lsof +D can exit 1 even when it emits a verified holder. With
+      // populated output, a nonzero exit establishes only concrete matches.
+      const holders = records.filter(
+        ({ path }) =>
+          path !== undefined &&
+          isAbsolute(path) &&
+          (selection === "file" ? path === target : isPathInside(target, path)),
+      );
+      return holders.length
+        ? { status: "complete", records: holders }
+        : {
+            status: "unknown",
+            reason: "lsof exited with status 1 without a verified holder",
+            scope: "path",
+          };
     }
+    return { status: "complete", records };
+  } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    const code =
-      typeof commandError.code === "string" ? commandError.code.toUpperCase() : commandError.code;
+    const { code: errorCode } = error as { code?: string | number };
+    const code = typeof errorCode === "string" ? errorCode.toUpperCase() : errorCode;
     return {
       status: "unknown",
       reason,

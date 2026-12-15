@@ -192,8 +192,11 @@ export async function codexWorkspaces(root: string, signal?: AbortSignal) {
          FROM threads WHERE archived=0
        UNION SELECT 'invalid' FROM projects p WHERE NOT EXISTS
          (SELECT 1 FROM project_roots r WHERE r.project_id=p.id)
-       UNION SELECT 'invalid' FROM threads t WHERE project_id IS NOT NULL AND NOT EXISTS
-         (SELECT 1 FROM projects p WHERE p.id=t.project_id);`,
+       UNION SELECT 'invalid' FROM threads t
+         WHERE typeof(archived) <> 'integer' OR archived NOT IN (0,1)
+            OR typeof(is_pinned) <> 'integer' OR is_pinned NOT IN (0,1)
+            OR (project_id IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM projects p WHERE p.id=t.project_id));`,
       signal ? { signal } : {},
     );
     const after = await optionalFile(path);

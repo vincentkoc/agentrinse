@@ -384,6 +384,13 @@ AgentRinse should hand broad system cleanup to Mole and leave provider-managed
 session lifecycle to providers. The tool wins by joining context, not by owning
 every deletion surface.
 
+On macOS, an explicit `storage --pr-anchor-root /private/tmp` request may count
+direct, caller-owned mode 0700 OpenClaw wrapper directories under the verified
+root-owned mode 01777 parent. Keep this observation separate from other storage
+paths. Never descend into these wrappers, disclose names or infer reclaim.
+
+Check mount boundaries for private wrapper inventories using macOS Data-volume and case aliases before probing paths and again before reporting results.
+
 ## Terminology
 
 ### Resource
@@ -1750,8 +1757,12 @@ Default eligibility:
 - no provider root
 - no user pin
 - no unpushed or unreachable commit
-- older than 14 days
+- at least 14 days since both the newest measured entry and the last HEAD reflog entry
 - repository common directory is available and healthy
+
+A stored thread path alone is a hint. Active sessions, pinned workspaces
+and unresolved provider ownership still prevent removal. Cached preview
+details never establish eligibility or authorize a mutation.
 
 Action sequence:
 

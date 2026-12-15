@@ -24,13 +24,11 @@ export async function resolvePhysicalPath(candidate: string): Promise<string> {
       const existing = await realpath(cursor);
       return resolve(existing, ...missing.reverse());
     } catch (error) {
-      if (
-        !(
-          error instanceof Error &&
-          "code" in error &&
-          (error as NodeJS.ErrnoException).code === "ENOENT"
-        )
-      ) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        (error as NodeJS.ErrnoException).code === "ENOENT"
+      )) {
         throw error;
       }
       const parent = dirname(cursor);

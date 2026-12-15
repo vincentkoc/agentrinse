@@ -41,19 +41,22 @@ export function worktreeEvidence(facts: Record<string, unknown>) {
       matches: [],
       storedThread: hint,
     };
+  const history =
+    facts.reachableFromAnyRemote === true
+      ? facts.directoryMtimeMs !== undefined || facts.remoteReachable
+        ? "pushed"
+        : "other-remote"
+      : facts.unpushed
+        ? "local-only"
+        : facts.remoteHistoryComplete === false
+          ? "shallow"
+          : "unknown";
   if (typeof facts.directoryMtimeMs === "number") {
     return {
       directoryChangedAt: new Date(facts.directoryMtimeMs).toISOString(),
       lastActivity: null,
       changes: facts.ignored ? "ignored" : "not checked",
-      history:
-        facts.reachableFromAnyRemote === true
-          ? "pushed"
-          : facts.unpushed
-            ? "local-only"
-            : facts.remoteHistoryComplete === false
-              ? "shallow"
-              : "unknown",
+      history,
       storedThread: hint,
       processes: facts.processOwnership ?? "not checked",
       matches: facts.processMatches ?? [],
@@ -68,19 +71,14 @@ export function worktreeEvidence(facts: Record<string, unknown>) {
     changes:
       facts.statusComplete !== true
         ? "unknown"
-        : facts.dirty
+        : facts.staged || facts.modified || facts.untracked || facts.conflicted
           ? "dirty"
-          : facts.statusSuppressedEntries
-            ? "hidden"
-            : "clean",
-    history:
-      facts.remoteReachable === true
-        ? "pushed"
-        : facts.reachableFromAnyRemote === true
-          ? "other-remote"
-          : facts.unpushed
-            ? "local-only"
-            : "unknown",
+          : facts.ignored
+            ? "ignored"
+            : facts.statusSuppressedEntries
+              ? "hidden"
+              : "clean",
+    history,
     processes:
       facts.processOwnershipDeferred && facts.processOwnership === "idle"
         ? "not checked"

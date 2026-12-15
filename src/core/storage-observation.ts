@@ -169,3 +169,56 @@ export function fileTotals(stats: BigIntStats[]): FileTotals {
     allocatedBytes: stats.reduce((n, s) => n + s.blocks * 512n, 0n).toString(),
   };
 }
+
+// Keep neither filenames nor full stat objects for potentially a million files.
+export function storageFileSample({ stats }: DirectEntry) {
+  if (!stats.isFile()) return;
+  const { dev, ino, size, blocks, ctimeNs, mtimeNs } = stats;
+  return { dev, ino, size, blocks, ctimeNs, mtimeNs };
+}
+
+export function inodeTotals() {
+  const devices = new Map<bigint, Map<bigint, ReturnType<typeof storageFileSample>>>();
+  return {
+    add(entries: ReturnType<typeof storageFileSample>[]) {
+      let excluded = 0;
+      for (const file of entries) {
+        if (!file) continue;
+        if (file.ino <= 0n) {
+          excluded++;
+          continue;
+        }
+        const files =
+          devices.get(file.dev) ?? new Map<bigint, ReturnType<typeof storageFileSample>>();
+        if (!devices.has(file.dev)) devices.set(file.dev, files);
+        const prior = files.get(file.ino);
+        if (!files.has(file.ino)) files.set(file.ino, file);
+        else if (
+          prior &&
+          (prior.size !== file.size ||
+            prior.blocks !== file.blocks ||
+            prior.ctimeNs !== file.ctimeNs ||
+            prior.mtimeNs !== file.mtimeNs)
+        ) {
+          // A later alias must not reinstate a conflicting observation.
+          files.set(file.ino, undefined);
+          excluded++;
+        }
+      }
+      return excluded;
+    },
+    totals(): FileTotals {
+      let count = 0,
+        logical = 0n,
+        allocated = 0n;
+      for (const files of devices.values())
+        for (const file of files.values()) {
+          if (!file) continue;
+          count++;
+          logical += file.size;
+          allocated += file.blocks * 512n;
+        }
+      return { files: count, logicalBytes: String(logical), allocatedBytes: String(allocated) };
+    },
+  };
+}

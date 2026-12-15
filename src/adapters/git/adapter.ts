@@ -250,12 +250,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       signal?.throwIfAborted();
       // One ancestry walk for the report. Only the full per-checkout proof
       // against the configured upstream can authorize a quarantine.
-      const tips = [
-        ...new Set(
-          records.flatMap(({ head }) => (head && /^[a-f0-9]{40}$/u.test(head) ? [head] : [])),
-        ),
-      ];
-      const [matches, remoteHeads, shallow, trees] = await Promise.all([
+      const [matches, remoteHeads, shallow] = await Promise.all([
         openWorktreeDirectories(
           records.map((record) => record.path),
           this.options.processOwnershipTimeoutMs === undefined
@@ -268,29 +263,9 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
         git("rev-parse", "--is-shallow-repository")
           .then((out) => out.trim() !== "false")
           .catch(() => true),
-        tips.length
-          ? git(
-              "log",
-              "--no-walk=unsorted",
-              "--no-show-signature",
-              "--no-notes",
-              "--format=%H %T",
-              ...tips,
-              "--",
-            )
-              .then(
-                (output) =>
-                  new Map(
-                    lines(output)
-                      .filter((line) => /^[0-9a-f]{40} [0-9a-f]{40}$/u.test(line))
-                      .map((line) => [line.slice(0, 40), line.slice(41)]),
-                  ),
-              )
-              .catch(() => undefined)
-          : undefined,
       ]);
       signal?.throwIfAborted();
-      return { matches, remoteHeads, shallow, trees };
+      return { matches, remoteHeads, shallow };
     };
     const shared =
       fleet && records.some((record) => record.head) ? await fleetEvidence() : undefined;
@@ -372,7 +347,6 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
             facts: {
               ...registration,
               head: record.head,
-              headTree: shared?.trees?.get(record.head),
               branch: record.branch?.replace(/^refs\/heads\//u, ""),
               ageMinutes,
               directoryMtimeMs: Number(stats.mtimeMs),
@@ -471,9 +445,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
             const git = (args: string[]) => runGit(["-C", worktreePath, ...args]);
             let matchingPins: string[] = [];
             try {
-              matchingPins = await matchingGitRefPins(git, head, pins, {
-                requireCompleteHistory: selected !== undefined,
-              });
+              matchingPins = await matchingGitRefPins(git, head, pins);
             } catch (error) {
               signal?.throwIfAborted();
               gitRefInspectionComplete = false;
