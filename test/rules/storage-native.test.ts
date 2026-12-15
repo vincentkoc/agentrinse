@@ -29,6 +29,44 @@ const deps = { platform: "linux" as const, readMounts: async () => local };
 async function fixture() {
   return realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-storage-native-")));
 }
+it("measures default Go proxy artifacts only with an explicit rule", async () => {
+  const home = await fixture();
+  const modules = join(home, "go/pkg/mod");
+  const downloads = join(modules, "cache/download");
+  const versionDir = join(downloads, "example.org/example", "@v");
+  const extracted = join(modules, "example.org/example@v1.0.0");
+  await mkdir(versionDir, { recursive: true });
+  await mkdir(extracted, { recursive: true });
+  await writeFile(join(versionDir, "v1.0.0.zip"), "zip");
+  await writeFile(join(versionDir, "v1.0.0.ziphash"), "hash");
+  await writeFile(join(extracted, "example.go"), "package example");
+
+  const defaultAudit = await inventoryStorage({ home, measure: true }, deps);
+  expect(defaultAudit.data.areas).not.toContainEqual(
+    expect.objectContaining({ rule: "go.module-downloads" }),
+  );
+  const selected = await inventoryStorage(
+    { home, rule: ["go.module-downloads"], measure: true },
+    deps,
+  );
+  expect(selected.data.areas).toMatchObject([
+    {
+      rule: "go.module-downloads",
+      path: downloads,
+      measurement: { extent: "complete", fileBytes: { files: 2, logicalBytes: "7" } },
+    },
+  ]);
+  expect(selected.data.reclaimableBytes).toBeNull();
+
+  const capped = await inventoryStorage(
+    { home, rule: ["go.module-downloads"], measure: true, maxEntries: "2" },
+    deps,
+  );
+  expect(capped.status).toBe("degraded");
+  expect(capped.data.entriesInspected).toBe(2);
+  expect(capped.data.areas[0]?.measurement?.reason).toBe("entry-limit");
+});
+
 async function gitOwner(path: string) {
   const common = join(path, ".git"),
     pack = join(common, "objects", "pack");
