@@ -8,13 +8,15 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
-- macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
+- `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
 
 - `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
 
 - `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
+
+- macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
 
 ### Fixed
 
@@ -25,6 +27,7 @@ The project follows semantic versioning after its first supported release.
 - `worktrees`, `git-inventory` and `worktree-grades` report detached and attached HEADs for reverified linked checkouts, separately from checkout age and missing registrations.
 - Checkout age stays unknown when a linked checkout changes identity or becomes inaccessible during registration verification.
 - Worktree inventory preserves grouped and direct checkouts when a selected root is nested inside another root.
+- `worktrees` accepts compact GWT inventory JSON and displays the recorded owner counts and matching HEAD and lock evidence within selected roots.
 - `worktrees` retains completed observations and skips additional root and registration probes after the discovery deadline.
 - Codex and Claude workspace metadata reads are bounded and cooperate with audit cancellation. Unproven metadata keeps cleanup protected.
 - Ownership and database handle checks now report unknown when `lsof` returns an `err` or `NOFD` descriptor or a process without file records. The report omits diagnostic names and unverified holders. Matching holders remain visible when `lsof` exits 1 with valid file records and no diagnostics.

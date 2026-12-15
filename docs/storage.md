@@ -28,6 +28,18 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
 
+Use `agentrinse storage --rule go.module-downloads --measure` to measure the default Go module proxy cache at `~/go/pkg/mod/cache/download`. The explicit rule counts eligible download-cache files by metadata and keeps extracted module trees outside the measurement. Use Go's effective configuration to identify an overridden module cache. The measured totals do not establish ownership or reclaim.
+
+Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
+
+To measure flat hash-named files in a project's experimental Vitest transform location:
+
+```sh
+agentrinse storage --project /work/project --rule project.unverified-transform --measure --max-entries 600000 --json --redact
+```
+
+This counts immediate regular files with 40 lower-case hexadecimal characters in their names once per inode. It leaves metadata, results, nested directories, and symlinks unmeasured. Check coverage and the entry budget before interpreting the totals. A name and byte count establish neither producer ownership nor physical reclaim. Ordinary `--project` observations and explicit `--at` paths remain root-metadata only.
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
@@ -45,16 +57,6 @@ the separate download cache. `--system` alone or with `--measure` checks only
 the Caskroom roots. A named Caskroom measurement counts eligible files in the
 tree within the shared budget and reports allocated bytes. Physical reclaim
 remains unknown.
-
-Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
-
-To measure flat hash-named files in a project's experimental Vitest transform location:
-
-```sh
-agentrinse storage --project /work/project --rule project.unverified-transform --measure --max-entries 600000 --json --redact
-```
-
-This counts immediate regular files with 40 lower-case hexadecimal characters in their names once per inode. It leaves metadata, results, nested directories, and symlinks unmeasured. Check coverage and the entry budget before interpreting the totals. A name and byte count establish neither producer ownership nor physical reclaim. Ordinary `--project` observations and explicit `--at` paths remain root-metadata only.
 
 ## Mounted filesystems
 
