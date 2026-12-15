@@ -20,7 +20,7 @@ import {
   reviewAgeMs,
   lastUseReview,
 } from "../../src/rules/openclaw/lane-caches.js";
-import { collectPrDependencies } from "../../src/rules/openclaw/pr-dependencies.js";
+import { discoverPrDependencies } from "../../src/rules/openclaw/pr-dependencies.js";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 
 const local = parseStorageMounts("linux", "1 0 8:1 / / rw - ext4 /dev/example rw");
@@ -34,11 +34,18 @@ it("withholds changing namespace evidence and reports a malformed v3 without ent
   const v3 = join(root, "v3");
   await mkdir(root, { recursive: true });
   await writeFile(v3, "unexpected");
-  const malformed = await collectPrDependencies(home, local, { remaining: 10 }, Date.now(), false);
+  const discoverMalformed = await discoverPrDependencies(
+    home,
+    local,
+    { remaining: 10 },
+    Date.now(),
+    false,
+  );
+  const malformed = await discoverMalformed();
   expect(malformed.namespaces[1]).toMatchObject({ coverage: "unexpected-kind", entries: [] });
   const donor = join(root, "a".repeat(64));
   await mkdir(donor);
-  const changed = await collectPrDependencies(
+  const discoverChanged = await discoverPrDependencies(
     home,
     local,
     { remaining: 10 },
@@ -49,9 +56,36 @@ it("withholds changing namespace evidence and reports a malformed v3 without ent
       return { extent: "complete" };
     },
   );
+  const changed = await discoverChanged();
   expect(changed.namespaces).toEqual([
     { path: root, coverage: "changed", entries: [], otherEntries: 0, excluded: 0 },
   ]);
+});
+
+it("lists v3 PR dependencies before measuring a legacy tree with the shared budget", async () => {
+  const home = await fixture();
+  const root = join(home, ".cache/openclaw/pr-dependencies");
+  const legacy = join(root, "a".repeat(64));
+  const current = join(root, "v3", "b".repeat(64));
+  await mkdir(legacy, { recursive: true });
+  await mkdir(current, { recursive: true });
+  for (const name of ["one", "two", "three"]) await writeFile(join(legacy, name), "fixture");
+
+  const { data, status } = await inventoryStorage(
+    { home, rule: ["openclaw.pr-dependencies"], measure: true, maxEntries: "5" },
+    deps,
+  );
+  expect(status).toBe("degraded");
+  expect(data.entriesInspected).toBe(5);
+  const [legacyNamespace, versionedNamespace] = data.prDependencies!.namespaces;
+  expect(legacyNamespace?.entries[0]).toMatchObject({
+    path: legacy,
+    measurement: { extent: "lower-bound", reason: "entry-limit" },
+  });
+  expect(versionedNamespace).toMatchObject({
+    coverage: "direct-complete",
+    entries: [{ path: current, measurement: { extent: "unknown", reason: "entry-limit" } }],
+  });
 });
 
 it("finds old Crabbox and PR staging and preserves an old donor used by a live lane", async () => {

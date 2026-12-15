@@ -223,6 +223,45 @@ it("counts immediate Codex database metadata once per inode and leaves sessions 
   expect(limited.data.areas[0]?.coverage).toBe("entry-limit");
 });
 
+it("inventories only immediate hash-named regular Rustup downloads", async () => {
+  const { home, deps } = await fixture();
+  const downloads = join(home, ".rustup/downloads");
+  const toolchains = join(home, ".rustup/toolchains");
+  const archive = "a".repeat(64);
+  const nested = join(downloads, "b".repeat(64));
+  await mkdir(nested, { recursive: true });
+  await mkdir(toolchains);
+  await writeFile(join(downloads, archive), "abc");
+  await link(join(downloads, archive), join(downloads, "1".repeat(64)));
+  await symlink(join(downloads, archive), join(downloads, "c".repeat(64)));
+  for (const name of [
+    archive + ".partial",
+    archive + ".lock",
+    "D".repeat(64),
+    "e".repeat(63),
+    "f".repeat(63) + "\n",
+  ]) {
+    await writeFile(join(downloads, name), "unmeasured");
+  }
+  await writeFile(join(nested, archive), "unmeasured");
+  await writeFile(join(toolchains, archive), "unmeasured");
+
+  const result = await inventoryStorage({ home, rule: ["rustup.downloads"], measure: true }, deps);
+  expect(result.data.areas).toHaveLength(1);
+  expect(result.data.areas[0]).toMatchObject({
+    rule: "rustup.downloads",
+    scope: "file-group",
+    path: downloads,
+    coverage: "direct-complete",
+    directExtent: "lower-bound",
+    excluded: 1,
+    fileBytes: { files: 1, logicalBytes: "3" },
+  });
+  expect(result.data.areas[0]).not.toHaveProperty("measurement");
+  expect(result.data.reclaimableBytes).toBeNull();
+  expect(JSON.stringify(result)).not.toContain(archive);
+});
+
 it("applies profile rules, skips off-platform locations without broadening, and honors explicit selection", async () => {
   const { home, deps } = await fixture();
   const config = join(home, "profile.json");
