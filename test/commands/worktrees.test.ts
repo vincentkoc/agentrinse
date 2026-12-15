@@ -47,6 +47,13 @@ afterEach(async () => {
 });
 
 const input = (rows: unknown) => Readable.from([Buffer.from(JSON.stringify(rows))]);
+const compactGwt = (...records: unknown[]) =>
+  input({
+    schema: "gwt-finish-inventory.v1",
+    source: "gwt finish-status --all --read-only --inventory-json",
+    ledger: "present",
+    records,
+  });
 const status = (worktree: string, state = "finished") => ({
   worktree,
   state,
@@ -58,6 +65,150 @@ const status = (worktree: string, state = "finished") => ({
 });
 
 describe("worktree inventory", () => {
+  it("accepts an empty compact GWT inventory through worktrees stdin", async () => {
+    const home = await fixture();
+    const root = join(home, "managed");
+    await mkdir(root);
+    const options = { home, root: [root], repo: [], json: true, gwtStatusStdin: true };
+    const json = await executeWorktreesCommand(options, { input: compactGwt() });
+    expect(JSON.parse(json)).toMatchObject({
+      status: "ok",
+      data: {
+        entries: [],
+        roots: [{ path: root, status: "available" }],
+        summary: {
+          gwtEvidence: "inventory-v1",
+          nativeCloseoutReviewBasis: "inventory-v1-display-only",
+          nativeCloseoutReview: 0,
+        },
+      },
+    });
+  });
+
+  it("reports compact GWT evidence for a rechecked linked checkout within scope", async () => {
+    const home = await fixture();
+    const root = join(home, ".codex", "worktrees");
+    const project = join(root, "group");
+    const checkout = join(project, "task");
+    const owner = join(home, "owner");
+    const common = join(owner, ".git");
+    const lock = "gwt-finish.v2:00000000-0000-0000-0000-000000000000";
+    await runFixtureGit(["init", "-b", "main", owner]);
+    await runFixtureGit(["-C", owner, "commit", "--allow-empty", "-m", "initial"]);
+    await runFixtureGit([
+      "-C",
+      owner,
+      "worktree",
+      "add",
+      "--lock",
+      "--reason",
+      lock,
+      "-b",
+      "task",
+      checkout,
+    ]);
+    const head = (await runFixtureGit(["-C", checkout, "rev-parse", "HEAD"])).stdout.trim();
+    const admin = (
+      await runFixtureGit(["-C", checkout, "rev-parse", "--absolute-git-dir"])
+    ).stdout.trim();
+    const directoryId = async (path: string) => {
+      const { dev, ino } = await lstat(path, { bigint: true });
+      return { path, dev: dev.toString(), ino: ino.toString() };
+    };
+    const row = {
+      worktree: checkout,
+      state: "finished",
+      checkout: "retained",
+      retirement_state: "enrolled",
+      generation: 2,
+      finish_head: head,
+      cancellation_head: null,
+      branch: "refs/heads/task",
+      lock_reason: lock,
+      pin_count: 0,
+      has_intent: false,
+      has_result: false,
+      owner_count: 2,
+      completed_count: 2,
+      released_count: 2,
+      cancelled_count: 0,
+      owner_signoff: "released",
+      identity: {
+        root,
+        repo: "fixture/private-identity",
+        checkout: await directoryId(checkout),
+        admin: await directoryId(admin),
+        common: await directoryId(common),
+        owner: await directoryId(owner),
+      },
+    };
+    const historical = join(project, "gone");
+    const outOfScope = join(home, "other", "task");
+    const options = { home, root: [root], repo: [], json: true, gwtStatusStdin: true };
+    const report = (...records: unknown[]) =>
+      executeWorktreesCommand(options, { input: compactGwt(...records) });
+    const json = await report(
+      row,
+      { ...row, worktree: historical, checkout: "removed", retirement_state: "removed" },
+      { ...row, worktree: outOfScope },
+    );
+    const { data } = JSON.parse(json);
+    expect(data.entries).toHaveLength(2);
+    expect(data.entries).toContainEqual(
+      expect.objectContaining({
+        path: checkout,
+        kind: "registered-linked",
+        detached: false,
+        lifecycle: "finished",
+        ownerSignoff: "released",
+        projectedOwners: { owners: 2, completed: 2, released: 2, cancelled: 0 },
+        finishedEvidence: { signedHead: true, enrolledLock: true },
+        disposition: "retain",
+      }),
+    );
+    expect(data.entries).toContainEqual(
+      expect.objectContaining({
+        path: historical,
+        kind: "missing",
+        disposition: "recorded-removed",
+      }),
+    );
+    expect(data.summary).toMatchObject({
+      gwtEvidence: "inventory-v1",
+      nativeCloseoutReview: 0,
+      historicalMissing: 1,
+    });
+    expect(json).not.toContain("private-identity");
+    expect(json).not.toContain(outOfScope);
+
+    const ambiguous = JSON.parse(await report(row, row)).data.entries[0];
+    expect(ambiguous).toMatchObject({
+      lifecycle: "unresolved",
+      ownerSignoff: "unknown",
+      finishedEvidence: { signedHead: false, enrolledLock: false },
+      disposition: "retain",
+    });
+    expect(ambiguous).not.toHaveProperty("projectedOwners");
+
+    const git = gitCommand.inventoryGit;
+    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+      if (args[0] === checkout && args[1].includes("--symbolic-full-name")) {
+        return `${"0".repeat(40)}\nrefs/heads/task\n`;
+      }
+      return git(...args);
+    });
+    const uncertain = JSON.parse(await report(row)).data.entries[0];
+    expect(uncertain).not.toHaveProperty("finishedEvidence");
+    expect(uncertain.disposition).toBe("retain");
+
+    for (const invalid of [
+      { ...row, worktree: checkout + "/." },
+      { ...row, owner_count: -1 },
+    ]) {
+      await expect(report(invalid)).rejects.toThrow("gwt-finish-inventory.v1");
+    }
+  });
+
   it("leaves an external checkout unresolved when its parent lookup outlasts discovery", async () => {
     const home = await fixture();
     const owner = join(home, "owner");
