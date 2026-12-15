@@ -1,9 +1,9 @@
 import type { BigIntStats } from "node:fs";
 
+type TemporaryKind = "temporary-pack-name" | "temporary-index-name" | "other-temporary-name";
+
 export type GitFileKind =
-  | "temporary-pack-name"
-  | "temporary-index-name"
-  | "other-temporary-name"
+  | TemporaryKind
   | "pack"
   | "index"
   | "reverse-index"
@@ -19,7 +19,7 @@ export type GitFileKind =
   | "admin-other"
   | "admin-unverified";
 
-export function temporaryName(kind: GitFileKind) {
+export function temporaryName(kind: string): kind is TemporaryKind {
   return (
     kind === "temporary-pack-name" ||
     kind === "temporary-index-name" ||

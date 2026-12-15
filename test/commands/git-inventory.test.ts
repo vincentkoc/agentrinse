@@ -241,7 +241,7 @@ describe("git-inventory", () => {
         return samples;
       });
       const changed = await inventoryGitOwners(
-        { ...options, apfsPrivatePackBytes: true },
+        { ...options, apfsPrivatePackBytes: true, packHeaders: true },
         { mounts: apfs },
       );
       expect((await lstat(directory, { bigint: true })).mtimeNs).toBe(dir.mtimeNs);
@@ -254,6 +254,10 @@ describe("git-inventory", () => {
         observedPrivateBytes: "0",
       });
       expect(changed.data.bytes.byKind["temporary-pack-name"]?.files).toBe(1);
+      expect(changed.data.summary.packHeaders).toMatchObject({
+        coverage: "partial",
+        observed: { unknown: 1, withheld: 1 },
+      });
     },
   );
 

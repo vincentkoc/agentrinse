@@ -2,6 +2,7 @@ import type { BigIntStats } from "node:fs";
 import { join } from "node:path";
 import { observePackHeader, packHeaderCounts } from "./temporary-pack-header.js";
 import { observeApfsPrivatePacks, summarizeApfsPrivatePacks } from "./temporary-pack-apfs.js";
+import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
 import { packFileKind } from "./pack-storage.js";
 import {
   GitNameTotals,
@@ -122,15 +123,16 @@ export async function inventoryPackStore(
         };
       })
     : { coverage: "mount-boundary" as const, observed: false, excluded: 0, entries: [] };
-  // A writer can grow an existing temporary pack without changing its parent directory.
-  const temporaries = packs.entries.filter((row) => row.temporaryPath && row.file);
-  // Recheck every temporary pathname after the bounded APFS pass. An in-place
-  // pack write can change a sampled file without changing the pack directory.
+  const temporaries = packs.entries.flatMap((row) =>
+    row.temporaryPath && row.file ? [{ path: row.temporaryPath, file: row.file, row }] : [],
+  );
+  // Recheck the same samples after native APFS and header observations so an
+  // in-place pack write with an unchanged parent withholds both results.
   const apfsSamples =
     apfsDirectory && apfsPrivateBudget && packs.observed
       ? await observeApfsPrivatePacks(
-          temporaries.flatMap((row) =>
-            row.packCandidate ? [{ path: row.temporaryPath!, stats: row.packCandidate }] : [],
+          temporaries.flatMap(({ path, row }) =>
+            row.packCandidate ? [{ path, stats: row.packCandidate }] : [],
           ),
           apfsDirectory,
           apfsPrivateBudget,
@@ -138,45 +140,26 @@ export async function inventoryPackStore(
       : undefined;
   const headers = headerBudget ? packHeaderCounts() : undefined;
   // Reserve the shared header-read budget in a reproducible order within each store.
-  if (headerBudget) temporaries.sort((a, b) => (a.temporaryPath! < b.temporaryPath! ? -1 : 1));
-  for (let start = 0; start < temporaries.length; start += 32) {
-    await Promise.all(
-      temporaries.slice(start, start + 32).map(async (row) => {
-        const header =
-          headerBudget && row.packCandidate && initialPack?.stats
-            ? await observePackHeader(
-                row.temporaryPath!,
-                row.packCandidate,
-                initialPack.stats,
-                headerBudget,
-              )
-            : undefined;
-        try {
-          const now = (await observeStoragePath(row.temporaryPath!, mounts)).stats;
-          if (!now) {
-            row.changed = true;
-            return;
-          }
-          const observed = gitFileObservation(row.file!.kind, now);
-          row.changed =
-            !now.isFile() ||
-            observed.key !== row.file!.key ||
-            observed.stamp !== row.file!.stamp ||
-            observed.logical !== row.file!.logical ||
-            observed.allocated !== row.file!.allocated ||
-            observed.links !== row.file!.links;
-        } catch {
-          row.changed = true;
-        } finally {
-          if (headers && header) headers[row.changed ? "withheld" : header]++;
-        }
-      }),
-    );
+  if (headerBudget) temporaries.sort((a, b) => (a.path < b.path ? -1 : 1));
+  const rechecked = await recheckTemporaryPackFiles(
+    temporaries,
+    mounts,
+    headerBudget
+      ? async ({ path, row }) =>
+          row.packCandidate && initialPack?.stats
+            ? observePackHeader(path, row.packCandidate, initialPack.stats, headerBudget)
+            : undefined
+      : undefined,
+  );
+  for (const { sample, changed, header } of rechecked) {
+    sample.row.changed = changed;
+    if (headers && header) headers[changed ? "withheld" : header]++;
   }
+  const changedTemporaries = rechecked.filter((result) => result.changed);
   const privateObservation = apfsSamples
     ? summarizeApfsPrivatePacks(
         apfsSamples,
-        new Set(temporaries.flatMap((row) => (row.changed ? [row.temporaryPath!] : []))),
+        new Set(changedTemporaries.map(({ sample }) => sample.path)),
       )
     : undefined;
   const finalPack = withinStore ? await observeStoragePath(pack, mounts) : undefined;
@@ -237,7 +220,7 @@ export async function inventoryPackStore(
       scratch.excluded +
       unexpected +
       Number(!!objectsStats && lockPresent === null),
-    changedTemporaryNames: temporaries.filter((row) => row.changed).length,
+    changedTemporaryNames: changedTemporaries.length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,
     pairs: {
