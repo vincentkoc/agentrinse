@@ -295,7 +295,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--gwt-status-stdin",
-      "read JSON from gwt finish-status --all --read-only on stdin",
+      "read compact or legacy gwt finish-status --all --read-only JSON on stdin",
       false,
     )
     .option(
