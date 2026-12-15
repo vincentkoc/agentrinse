@@ -27,6 +27,15 @@ export const buildAndBrowserCaches: readonly Location[] = [
     reason: "Downloaded modules may supply offline builds",
   },
   {
+    id: "go.module-downloads",
+    owner: "Go",
+    relative: "go/pkg/mod/cache/download",
+    scope: "direct",
+    optIn: true,
+    measureTree: true,
+    reason: "Module proxy artifacts and checksums may support offline builds",
+  },
+  {
     id: "homebrew.downloads",
     owner: "Homebrew",
     relative: "Library/Caches/Homebrew/downloads",
