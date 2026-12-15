@@ -12,6 +12,8 @@ The project follows semantic versioning after its first supported release.
 
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
 
+- `storage` reports metadata for immediate hash-named Rustup downloads under the default download directory.
+
 - `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
 
 - `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
@@ -21,6 +23,7 @@ The project follows semantic versioning after its first supported release.
 - `storage --family openclaw --measure` discovers Crabbox staging and both PR dependency namespaces before spending the shared entry budget on their recursive measurements.
 - `git-inventory` checks the exact maintenance lock path even after the shared entry budget is exhausted.
 - `storage --measure` inventories direct catalog locations before recursively measuring cache trees within the same entry budget.
+- `storage --family git` withholds changed temporary pack files and their observed hardlink aliases from per-owner and unique byte totals.
 - `git-inventory --pack-headers` reports temporary pack name coverage and header read attempts separately in text output.
 - Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
 - `worktrees`, `git-inventory` and `worktree-grades` report detached and attached HEADs for reverified linked checkouts, separately from checkout age and missing registrations.

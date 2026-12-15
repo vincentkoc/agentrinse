@@ -32,6 +32,8 @@ Use `agentrinse storage --rule go.module-downloads --measure` to measure the def
 
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
+`agentrinse storage --rule rustup.downloads --json --redact` counts immediate regular files in the default `~/.rustup/downloads` whose names contain exactly 64 lowercase hexadecimal characters. It counts each inode once and skips partial downloads, lock files, directories, and symlinks. The report uses file metadata without opening downloads. Filename matches alone cannot verify contents, current use, or reclaimable space. An overridden `RUSTUP_HOME` is outside this rule. See the [Rustup download implementation](https://github.com/rust-lang/rustup/blob/1.29.1/src/dist/download.rs).
+
 To measure flat hash-named files in a project's experimental Vitest transform location:
 
 ```sh
@@ -58,7 +60,7 @@ APFS reports snapshot counts, purgeability and container capacity. Btrfs reports
 
 Pass one or more durable repository roots explicitly. For example, `agentrinse storage --family git --repo /work/projects/one --repo /work/projects/two --json`. Bare common directories also work. A linked checkout reports that it needs its durable owner. The inventory reads metadata for direct regular files in the owner's `objects/pack` directory. It does not read objects, follow alternates, or run Git maintenance.
 
-The report separates ordinary packs, indexes, sidecars, `tmp_pack_*` names, `tmp_idx_*` names and other names starting with `tmp`. Names alone do not establish that an operation ended or a file is disposable. Per-repository figures count observed names. Global figures count each device/inode once, including hardlinked files across owners. Conflicting names with stable metadata use an ambiguous group. Files whose metadata or allocation changed between sightings are omitted from the global stable byte totals. Allocated bytes can include shared extents. [Git repository layout](https://git-scm.com/docs/gitrepository-layout)
+The report separates ordinary packs, indexes, sidecars, `tmp_pack_*` names, `tmp_idx_*` names and other names starting with `tmp`. Names alone do not establish that an operation ended or a file is disposable. Per-repository figures count observed names. Global figures count each device/inode once, including hardlinked files across owners. Conflicting names with stable metadata use an ambiguous group. The inventory rechecks temporary names after listing. When a file changes, the unique totals omit its inode and the per-repository totals omit each observed alias. If Git replaces a pack directory during that check, its listed names are withheld, while stable ordinary aliases independently observed in other owners still count. Check `changedFilesOmitted` for the number of omitted inodes and `changedNamesOmitted` for the affected names in each repository. Allocated bytes can include shared extents. [Git repository layout](https://git-scm.com/docs/gitrepository-layout)
 
 Use `agentrinse worktrees --repo /work/projects/one --project-roots` to correlate registrations with the owner's `.worktrees` and `.claude/worktrees` containers. Add `--root` for each additional container, such as a managed worktree root or a temporary test directory. A missing registration, standalone checkout or stale-looking directory still requires its owner's decision.
 

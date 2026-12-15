@@ -1,9 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, realpath, rename, symlink, unlink, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  link,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as storageObservation from "../../src/core/storage-observation.js";
 import { directStorageEntries } from "../../src/core/storage-observation.js";
+import { formatStorageReport } from "../../src/commands/storage-output.js";
 import { measureCacheTree } from "../../src/core/storage-measurement.js";
 import { collectPackStorage } from "../../src/rules/git/pack-storage.js";
 import { currentStagingIdentity } from "../../src/rules/openclaw/crabbox-identity.js";
@@ -66,6 +78,140 @@ async function gitOwner(path: string) {
   await writeFile(join(common, "HEAD"), "ref: refs/heads/main\n");
   return pack;
 }
+
+it("omits a singleton temporary Git pack that grows after listing", async () => {
+  const home = await fixture();
+  const repo = join(home, "repo");
+  const pack = await gitOwner(repo);
+  const growing = join(pack, "tmp_pack_growing");
+  await writeFile(growing, "before");
+  await writeFile(join(pack, "tmp_idx_stable"), "ok");
+  const list = directStorageEntries;
+  const spy = vi
+    .spyOn(storageObservation, "directStorageEntries")
+    .mockImplementation(async (...args) => {
+      const rows = await list(...args);
+      if (args[0] === pack) await appendFile(growing, "more");
+      return rows;
+    });
+  try {
+    const { status, data } = await inventoryStorage(
+      { home, family: ["git"], repo: [repo], maxEntries: "2" },
+      deps,
+    );
+    expect(status).toBe("degraded");
+    expect(data.entriesInspected).toBe(2);
+    const stable = { "temporary-index-name": { files: 1, logicalBytes: "2" } };
+    expect(data.gitPacks).toMatchObject({
+      byKind: stable,
+      uniqueDirectFiles: { files: 1, logicalBytes: "2" },
+      changedFilesOmitted: 1,
+      reclaimableBytes: null,
+    });
+    expect(data.gitPacks.byKind).not.toHaveProperty("temporary-pack-name");
+    expect(data.gitPacks.repositories[0]).toMatchObject({
+      coverage: "changed",
+      changedNamesOmitted: 1,
+    });
+    expect(data.gitPacks.repositories[0]?.observedByKind).toEqual({
+      "temporary-index-name": data.gitPacks.byKind["temporary-index-name"],
+    });
+    expect(formatStorageReport(data, status)).toContain("1 changed names omitted");
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it.each(["between listings", "after both listings", "after both listings with temporary first"])(
+  "omits pack aliases in every Git owner when the inode grows %s",
+  async (when) => {
+    const home = await fixture();
+    const a = join(home, "repo-a"),
+      b = join(home, "repo-b");
+    const packA = await gitOwner(a),
+      packB = await gitOwner(b);
+    const temporaryFirst = when === "after both listings with temporary first";
+    const growing = join(temporaryFirst ? packA : packB, "tmp_pack_alias");
+    const ordinary = join(temporaryFirst ? packB : packA, `pack-${"a".repeat(40)}.pack`);
+    await writeFile(growing, "before");
+    await link(growing, ordinary);
+    await writeFile(join(packB, "tmp_idx_stable"), "ok");
+    const list = directStorageEntries;
+    const growAt = when === "between listings" ? packA : packB;
+    const spy = vi
+      .spyOn(storageObservation, "directStorageEntries")
+      .mockImplementation(async (...args) => {
+        const rows = await list(...args);
+        if (args[0] === growAt) await appendFile(growing, "more");
+        return rows;
+      });
+    try {
+      const { status, data } = await inventoryStorage(
+        { home, family: ["git"], repo: [a, b] },
+        deps,
+      );
+      const report = data.gitPacks;
+      expect(status).toBe("degraded");
+      expect(report).toMatchObject({
+        changedFilesOmitted: 1,
+        repeatedFiles: 1,
+        uniqueDirectFiles: { files: 1, logicalBytes: "2" },
+        reclaimableBytes: null,
+      });
+      expect(report.repositories.map((r) => [r.coverage, r.changedNamesOmitted])).toEqual([
+        ["changed", 1],
+        ["changed", 1],
+      ]);
+      expect(report.repositories.map((r) => Object.keys(r.observedByKind ?? {}))).toEqual([
+        [],
+        ["temporary-index-name"],
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);
+
+it("omits names from a replaced pack directory and retains an independently listed alias", async () => {
+  const home = await fixture();
+  const repo = join(home, "repo-a");
+  const stableRepo = join(home, "repo-b");
+  const pack = await gitOwner(repo);
+  const stablePack = await gitOwner(stableRepo);
+  await writeFile(join(pack, "tmp_pack_original"), "bytes");
+  await writeFile(join(pack, `pack-${"a".repeat(40)}.pack`), "ordinary");
+  const shared = join(pack, "opaque");
+  await writeFile(shared, "retained");
+  await link(shared, join(stablePack, `pack-${"b".repeat(40)}.pack`));
+  const moved = join(home, "moved");
+  const report = await collectPackStorage(
+    [repo, stableRepo],
+    local,
+    { remaining: 4 },
+    async (...args) => {
+      const rows = await directStorageEntries(...args);
+      if (args[0] === pack) {
+        await rename(pack, moved);
+        await symlink(moved, pack);
+      }
+      return rows;
+    },
+  );
+  expect(report).toMatchObject({
+    changedFilesOmitted: 2,
+    uniqueDirectFiles: { files: 1, logicalBytes: "8" },
+    reclaimableBytes: null,
+  });
+  expect(Object.keys(report.byKind)).toEqual(["pack"]);
+  expect(report.repositories[0]).toMatchObject({ coverage: "changed", changedNamesOmitted: 3 });
+  expect(report.repositories[0]?.observedByKind).toEqual({});
+  expect(report.repositories[1]).toMatchObject({
+    coverage: "direct-complete",
+    observedByKind: { pack: { files: 1, logicalBytes: "8" } },
+  });
+  expect(report.repositories[1]).not.toHaveProperty("changedNamesOmitted");
+});
+
 it("accounts pack names per durable owner and deduplicates global files and common directories", async () => {
   const home = await fixture(),
     a = join(home, "first repo"),
