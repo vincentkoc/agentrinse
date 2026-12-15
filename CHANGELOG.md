@@ -20,6 +20,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- `storage --family openclaw --measure` discovers Crabbox staging and both PR dependency namespaces before spending the shared entry budget on their recursive measurements.
 - `git-inventory` checks the exact maintenance lock path even after the shared entry budget is exhausted.
 - `storage --measure` inventories direct catalog locations before recursively measuring cache trees within the same entry budget.
 - `storage --family git` withholds changed temporary pack files and their observed hardlink aliases from per-owner and unique byte totals.

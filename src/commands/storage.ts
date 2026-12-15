@@ -16,14 +16,14 @@ import {
 } from "../rules/storage/supplied-locations.js";
 import { formatStorageReport } from "./storage-output.js";
 import { collectPackStorage } from "../rules/git/pack-storage.js";
-import { collectCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
+import { discoverCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
 import {
   collectPrAnchors,
   darwinAnchorPathKey,
   darwinPublicTemp,
   isDarwinAnchorAlias,
 } from "../rules/openclaw/pr-anchors.js";
-import { collectPrDependencies } from "../rules/openclaw/pr-dependencies.js";
+import { discoverPrDependencies } from "../rules/openclaw/pr-dependencies.js";
 import { crabboxStagingRule, prDependenciesRule } from "../rules/openclaw/lane-caches.js";
 import { loadConfigForHome } from "../config/load.js";
 import { storageFamilies } from "../config/rule-options.js";
@@ -169,7 +169,7 @@ export async function inventoryStorage(
   }
   const mounts = await refresh();
   const gitPacks = await collectPackStorage(repos, mounts, budget);
-  const crabbox = [];
+  const crabboxObservations = [];
   const receiptBudget = { remaining: 256 };
   const now = Date.now();
   const crabboxSelected = selected("crabbox") || selected("openclaw");
@@ -184,8 +184,8 @@ export async function inventoryStorage(
     : defaultCrabbox
       ? [join(home, ".cache/openclaw/crabbox-sync")]
       : []) {
-    crabbox.push(
-      await collectCrabboxStorage(
+    crabboxObservations.push(
+      await discoverCrabboxStorage(
         root,
         mounts,
         budget,
@@ -202,9 +202,9 @@ export async function inventoryStorage(
     (paths) => paths.length,
   );
   const prRule = rules.has(prDependenciesRule.id);
-  const prDependencies =
+  const prDependencyObservation =
     selected("openclaw") && (prRule || (!explicitLocations && (openClawFamily || defaultScan)))
-      ? await collectPrDependencies(
+      ? await discoverPrDependencies(
           home,
           mounts,
           budget,
@@ -214,6 +214,10 @@ export async function inventoryStorage(
           reviewAges[prDependenciesRule.id],
         )
       : undefined;
+  // Finish both lane listings before spending the shared budget on their trees.
+  const crabbox = [];
+  for (const observe of crabboxObservations) crabbox.push(await observe());
+  const prDependencies = await prDependencyObservation?.();
   const prAnchors =
     anchorRoots.length && selected("openclaw")
       ? await collectPrAnchors(
