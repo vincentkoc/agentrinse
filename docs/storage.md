@@ -28,6 +28,8 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
 
+Use `agentrinse storage --rule go.module-downloads --measure` to measure the default Go module proxy cache at `~/go/pkg/mod/cache/download`. The explicit rule counts eligible download-cache files by metadata and keeps extracted module trees outside the measurement. Use Go's effective configuration to identify an overridden module cache. The measured totals do not establish ownership or reclaim.
+
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
 `agentrinse storage --rule rustup.downloads --json --redact` counts immediate regular files in the default `~/.rustup/downloads` whose names contain exactly 64 lowercase hexadecimal characters. It counts each inode once and skips partial downloads, lock files, directories, and symlinks. The report uses file metadata without opening downloads. Filename matches alone cannot verify contents, current use, or reclaimable space. An overridden `RUSTUP_HOME` is outside this rule. See the [Rustup download implementation](https://github.com/rust-lang/rustup/blob/1.29.1/src/dist/download.rs).
