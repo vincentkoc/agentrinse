@@ -29,11 +29,11 @@ import { redactAuditValue } from "../core/redaction.js";
 import { isPathInside } from "../core/safety.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 import {
-  lifecycleFor,
-  ownerSignoffFor,
-  readGwtStatus,
-  type Lifecycle,
-} from "./worktree-lifecycle.js";
+  finishedEvidence,
+  gitLifecycleInput,
+  lifecycleEvidence,
+  projectedOwnerCounts,
+} from "../rules/git/inventory-lifecycle.js";
 
 const DISCOVERY_LIMIT = 50_000;
 const TIME_BUDGET_MS = 180_000;
@@ -41,26 +41,27 @@ const TIME_BUDGET_MS = 180_000;
 type Root = { path: string; status: "available" | "absent" | "incomplete" };
 type Kind = "registered-linked" | "standalone" | "unresolved" | "missing";
 type Size = { status: "complete" | "lower-bound" | "unavailable"; logicalBytes: number | null };
-type Entry = LinkedCheckoutEvidence & {
-  path: string;
-  kind: Kind;
-  unresolvedReason?:
-    | "empty-group"
-    | "group-with-nondirectory-entries"
-    | "no-git-marker"
-    | "unverified-checkout"
-    | "inspection-incomplete";
-  ownerRepository?: string;
-  directoryAgeDays?: number;
-  locked?: boolean;
-  gwtLock?: boolean;
-  prunable?: boolean;
-  lifecycle: Lifecycle;
-  ownerSignoff: ReturnType<typeof ownerSignoffFor>;
-  disposition: "review-native-closeout" | "recorded-removed" | "retain";
-  size?: Size;
-  adminDirectFileBytes?: number | null;
-};
+type Entry = LinkedCheckoutEvidence &
+  ReturnType<typeof lifecycleEvidence> & {
+    path: string;
+    kind: Kind;
+    unresolvedReason?:
+      | "empty-group"
+      | "group-with-nondirectory-entries"
+      | "no-git-marker"
+      | "unverified-checkout"
+      | "inspection-incomplete";
+    ownerRepository?: string;
+    directoryAgeDays?: number;
+    locked?: boolean;
+    gwtLock?: boolean;
+    prunable?: boolean;
+    projectedOwners?: ReturnType<typeof projectedOwnerCounts>;
+    finishedEvidence?: NonNullable<ReturnType<typeof finishedEvidence>>;
+    disposition: "review-native-closeout" | "recorded-removed" | "retain";
+    size?: Size;
+    adminDirectFileBytes?: number | null;
+  };
 type Options = {
   home: string;
   root: string[];
@@ -136,9 +137,9 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     throw new Error("--max-entries must be between 1 and 1000000");
   if (options.maxEntries !== undefined && !/^\d+$/u.test(options.maxEntries))
     throw new Error("--max-entries must be a positive integer");
-  const statuses: Awaited<ReturnType<typeof readGwtStatus>> = options.gwtStatusStdin
-    ? await readGwtStatus(dependencies.input ?? process.stdin)
-    : new Map();
+  const statuses = await gitLifecycleInput(
+    options.gwtStatusStdin ? (dependencies.input ?? process.stdin) : undefined,
+  );
   const deadline = AbortSignal.timeout(TIME_BUDGET_MS);
   const roots: Root[] = [];
   const prProjects = new Map<string, PrProject>();
@@ -155,10 +156,11 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     const value: Entry = {
       path,
       kind,
-      lifecycle: lifecycleFor(statuses.get(path)),
-      ownerSignoff: ownerSignoffFor(statuses.get(path)),
+      ...lifecycleEvidence(statuses, path),
       disposition: "retain",
     };
+    const projected = projectedOwnerCounts(statuses, path);
+    if (projected) value.projectedOwners = projected;
     entries.set(path, value);
     return value;
   }
@@ -186,13 +188,20 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         );
       } else item.checkoutAge = "unknown";
     }
-    item.lifecycle = lifecycleFor(statuses.get(item.path), record.head);
-    item.ownerSignoff = ownerSignoffFor(statuses.get(item.path), record.head);
+    Object.assign(item, lifecycleEvidence(statuses, item.path, record));
     item.locked = record.locked !== undefined;
     item.gwtLock = /^gwt-finish\.v2:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(
       record.locked ?? "",
     );
     item.prunable = record.prunable !== undefined;
+    if (statuses.mode === "inventory-v1") {
+      // Only git-inventory checks all four recorded identities for native review.
+      if (item.kind === "registered-linked" && item.detached !== undefined) {
+        const evidence = finishedEvidence(statuses, item.path, record);
+        if (evidence) item.finishedEvidence = evidence;
+      }
+      return;
+    }
     if (
       item.kind === "registered-linked" &&
       item.gwtLock &&
@@ -442,7 +451,11 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     externalRegistrations.push({ path, ownerRepository, presence });
   }
   let historicalMissing = 0;
-  for (const path of new Set([...registrations.keys(), ...statuses.keys()])) {
+  for (const path of new Set([
+    ...registrations.keys(),
+    ...statuses.legacy.keys(),
+    ...statuses.rows.keys(),
+  ])) {
     if (importOwner && !directPr(path, join(importOwner, ".worktrees"))) continue;
     if (entries.has(path) || !withinRoot(roots, path)) continue;
     try {
@@ -499,6 +512,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       item.kind = "unresolved";
       delete item.checkoutAge;
       delete item.detached;
+      delete item.finishedEvidence;
       item.unresolvedReason = "unverified-checkout";
       item.disposition = "retain";
       problems.push({ path: item.path, code: "WORKTREE_REGISTRATION_CONFLICT" });
@@ -586,7 +600,11 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         items.filter((i) => i.kind !== "missing" && i.lifecycle === lifecycle).length,
       ]),
     ),
-    nativeCloseoutReviewBasis: "provisional-path-signoff-only",
+    gwtEvidence: statuses.mode,
+    nativeCloseoutReviewBasis:
+      statuses.mode === "inventory-v1"
+        ? "inventory-v1-display-only"
+        : "provisional-path-signoff-only",
     nativeCloseoutReview: items.filter((i) => i.disposition === "review-native-closeout").length,
     logicalBytesMeasured: options.measure
       ? items.reduce((n, i) => n + (i.size?.logicalBytes ?? 0), 0)
@@ -674,7 +692,7 @@ export async function executeWorktreesCommand(
       `Worktree inventory (${status}): ${summary.registeredLinked} registered linked, ${summary.standalone} standalone, ${summary.unresolved} unresolved, ${summary.missing} missing (${summary.historicalMissing} historical).`,
       `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
-      `Provisional signoff review: ${summary.nativeCloseoutReview} path matches. Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
+      `GWT evidence: ${summary.gwtEvidence}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
       ...(options.measure
         ? [
             `Checkout logical bytes observed: ${summary.logicalBytesMeasured} (${summary.partialMeasurements} partial or unavailable). Direct Git admin file bytes for missing registrations: ${summary.missingAdminDirectFileBytes} (${summary.missingAdminMeasurementsUnavailable} unavailable).`,
