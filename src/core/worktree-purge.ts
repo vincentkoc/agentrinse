@@ -42,7 +42,23 @@ async function removeIsolatedWorktree(
     "repair",
     isolationPath,
   ]);
-  await validateQuarantinedEntry(entry, options, false, ["purging"], "unlocked", isolationPath);
+  const { status } = await validateQuarantinedEntry(
+    entry,
+    options,
+    false,
+    ["purging"],
+    "unlocked",
+    isolationPath,
+  );
+  // Refresh pins, policy, filesystem and process ownership after the network wait.
+  if (options.finish) {
+    const result = await options.finish(
+      (args) => dependencies.runGit(["-C", isolationPath, ...args]),
+      status,
+    );
+    if (result.state !== "finished")
+      throw new WorktreeRecoveryError("QUARANTINE_GIT_STATE_CHANGED", result.reason, entry);
+  }
   await options.revalidateProtection?.(entry);
   await validateQuarantinedEntry(entry, options, false, ["purging"], "unlocked", isolationPath);
   await dependencies.runGit([

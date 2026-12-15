@@ -1760,9 +1760,13 @@ Default eligibility:
 - at least 14 days since both the newest measured entry and the last HEAD reflog entry
 - repository common directory is available and healthy
 
-A stored thread path alone is a hint. Active sessions, pinned workspaces
-and unresolved provider ownership still prevent removal. Cached preview
-details never establish eligibility or authorize a mutation.
+The explicit `clean --remove-finished-worktrees` mode accepts a merged or
+closed GitHub PR at the exact branch tip, including a squash, or a tip
+reachable from remote-tracking history. An open PR vetoes removal.
+Active sessions, pins and unresolved ownership still protect worktrees.
+The command previews its selection before asking for permanent removal.
+It runs the existing quarantine and purge actions in order, scoped to the
+new run. Ordinary cleanup keeps its recovery window.
 
 Action sequence:
 
@@ -2595,7 +2599,8 @@ separate action. It is never smuggled into worktree apply.
 ### Local-only default
 
 AgentRinse performs no network request by default except owner CLI operations
-that the user explicitly enabled.
+that the user explicitly enabled. The explicit finished-worktree option
+reads pull requests from GitHub.com for GitHub remotes.
 
 No telemetry.
 

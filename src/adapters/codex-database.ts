@@ -177,7 +177,8 @@ export async function codexWorkspaces(root: string, signal?: AbortSignal) {
   const path = join(root, CODEX_DATABASE_CONTRACTS["state_5.sqlite"].filename);
   try {
     const before = await optionalFile(path);
-    if (!before || (await realpath(path)) !== path) return;
+    if (!before) return null; // No native database. Desktop metadata can stand alone.
+    if ((await realpath(path)) !== path) return;
     const wal = await optionalFile(path + "-wal");
     const shm = await optionalFile(path + "-shm");
     if (!!wal !== !!shm || (await optionalFile(path + "-journal"))) return;
@@ -188,8 +189,7 @@ export async function codexWorkspaces(root: string, signal?: AbortSignal) {
       uri,
       `PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;
        SELECT 'project:' || hex(path) FROM project_roots
-       UNION SELECT CASE WHEN is_pinned THEN 'project:' ELSE 'thread:' END || hex(cwd)
-         FROM threads WHERE archived=0
+       UNION SELECT 'project:' || hex(cwd) FROM threads WHERE archived=0 AND is_pinned=1
        UNION SELECT 'invalid' FROM projects p WHERE NOT EXISTS
          (SELECT 1 FROM project_roots r WHERE r.project_id=p.id)
        UNION SELECT 'invalid' FROM threads t
@@ -208,17 +208,16 @@ export async function codexWorkspaces(root: string, signal?: AbortSignal) {
       (await optionalFile(path + "-journal"))
     )
       return;
-    const projects: string[] = [],
-      threads: string[] = [];
+    const projects: string[] = [];
     for (const row of rows) {
-      const match = /^(project|thread):([0-9A-F]+)$/u.exec(row);
+      const match = /^project:([0-9A-F]+)$/u.exec(row);
       if (!match) return;
-      const directory = Buffer.from(match[2]!, "hex").toString("utf8");
+      const directory = Buffer.from(match[1]!, "hex").toString("utf8");
       if (!isAbsolute(directory) || directory.includes("\0") || directory.includes("\uFFFD"))
         return;
-      (match[1] === "project" ? projects : threads).push(directory);
+      projects.push(directory);
     }
-    return { projects, threads };
+    return { projects };
   } catch {
     signal?.throwIfAborted();
     return;

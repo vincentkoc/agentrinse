@@ -32,7 +32,6 @@ import {
   type SelectedBinding,
 } from "../rules/git/selected-binding.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
-import { worktreeEvidence, formatWorktreeEvidence } from "../output.js";
 
 type Options = {
   repo: string[];
@@ -47,7 +46,6 @@ type Row = LinkedCheckoutEvidence & {
   state: "unknown" | "eligible" | "protected";
   reasons: string[];
   resourceId?: string;
-  evidence?: ReturnType<typeof worktreeEvidence>;
 };
 type RunGit = typeof inventoryGit;
 type Session = {
@@ -309,8 +307,11 @@ export async function executeWorktreeGrades(
             continue;
           }
           row.resourceId = finding.resource.id;
-          if (!options.redact) row.evidence = worktreeEvidence(finding.facts);
           row.reasons = [...new Set(finding.roots.map((root) => root.code))].sort();
+          if (finding.facts.remoteHistoryComplete === false) {
+            row.reasons = row.reasons.filter((code) => code !== "unpushed-commit");
+            row.reasons.push("remote-history-incomplete");
+          }
           if (finding.facts.gitRefInspectionComplete === false)
             row.reasons.push("git-ref-inspection-incomplete");
           if (
@@ -357,15 +358,14 @@ export async function executeWorktreeGrades(
       data.graded + " graded, " + unknown + " unknown of " + rows.length + " selected",
       `Reverified checkout HEAD: ${data.summary.detached} detached, ${data.summary.attached} attached, ${data.summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${data.summary.checkoutAge.over48h} over 48 hours, ${data.summary.checkoutAge.within48h} within 48 hours, ${data.summary.checkoutAge.unknown} unknown.`,
-      ...data.rows.map(
-        (r) =>
-          [
-            r.path ?? "#" + (r.index + 1),
-            r.state,
-            r.reasons.join(", "),
-            ...(r.checkoutAge === undefined ? [] : [`age: ${r.checkoutAge}`]),
-            ...(r.detached === undefined ? [] : [r.detached ? "detached" : "attached"]),
-          ].join("\t") + (r.evidence ? "\n    " + formatWorktreeEvidence(r.evidence) : ""),
+      ...data.rows.map((r) =>
+        [
+          r.path ?? "#" + (r.index + 1),
+          r.state,
+          r.reasons.join(", "),
+          ...(r.checkoutAge === undefined ? [] : [`age: ${r.checkoutAge}`]),
+          ...(r.detached === undefined ? [] : [r.detached ? "detached" : "attached"]),
+        ].join("\t"),
       ),
     ].join("\n") + "\n"
   );

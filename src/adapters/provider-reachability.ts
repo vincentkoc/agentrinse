@@ -306,27 +306,26 @@ async function collectCodexReachability(
   const diagnostics = await addManagedRoot("codex", root, index, signal);
   const metadata = await readMetadataObject(join(root, ".codex-global-state.json"), signal);
   signal?.throwIfAborted();
-  if (metadata.status === "absent") {
-    const workspaces = await codexWorkspaces(root, signal);
-    signal?.throwIfAborted();
+  const workspaces = await codexWorkspaces(root, signal);
+  signal?.throwIfAborted();
+  if (workspaces) {
+    for (const path of workspaces.projects)
+      addPathRoot(index, {
+        path,
+        code: "registered-project",
+        source: "codex",
+        field: "project_roots",
+        detail: "Codex retains this project or pinned thread.",
+      });
     if (
-      workspaces &&
+      metadata.status === "absent" &&
       (await readMetadataObject(join(root, ".codex-global-state.json"), signal)).status === "absent"
     ) {
-      for (const path of workspaces.projects)
-        addPathRoot(index, {
-          path,
-          code: "registered-project",
-          source: "codex",
-          field: "project_roots",
-          detail: "Codex retains this project or pinned thread.",
-        });
-      for (const path of workspaces.threads) index.noteThreadDirectory(path);
       retainArtifactHold(index, root, "codex");
       return diagnostics;
     }
   }
-  if (metadata.status !== "available") {
+  if (metadata.status !== "available" || workspaces === undefined) {
     index.addGlobal({
       code: "unknown-provider-state",
       source: "codex",
@@ -340,7 +339,9 @@ async function collectCodexReachability(
           : "CODEX_WORKSPACE_METADATA_INVALID",
         metadata.status === "absent"
           ? "Codex workspace metadata is unavailable."
-          : metadata.message,
+          : metadata.status === "available"
+            ? "Codex project and pin records could not be verified."
+            : metadata.message,
       ),
     );
     return diagnostics;
@@ -371,16 +372,18 @@ async function collectCodexReachability(
       ),
     ),
     parsePathRecord(metadata.value["thread-workspace-root-hints"], (path) => {
-      if (!index.noteThreadDirectory(path)) invalidPath = true;
-      else
-        addPathRoot(index, {
+      if (
+        path.includes("\0") ||
+        !addPathRoot(index, {
           path,
           code: "recent-session",
           source: "codex",
           field: "thread-workspace-root-hints",
           detail: "Codex thread metadata references this workspace.",
-          resourceKinds: ["build-artifact"],
-        });
+          ...(workspaces ? { resourceKinds: ["build-artifact"] as const } : {}),
+        })
+      )
+        invalidPath = true;
     }),
   ];
 

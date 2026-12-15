@@ -3,6 +3,7 @@ import type { Stats } from "node:fs";
 import { lstat, mkdir, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import type { FinishCheck } from "../adapters/git/finished.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import {
@@ -69,6 +70,7 @@ export type WorktreeExecutionResult = {
 };
 
 export type WorktreeExecutorDependencies = {
+  finish?: FinishCheck | undefined;
   runGit?: (args: string[]) => Promise<string>;
   inspect?: (path: string) => Promise<Stats>;
   move?: (source: string, destination: string) => Promise<void>;
@@ -335,6 +337,7 @@ async function assertCleanPushedGitState(
   entry: QuarantineEntry,
   runGit: (args: string[]) => Promise<string>,
   inspect: (path: string) => Promise<Stats>,
+  finish?: FinishCheck,
 ): Promise<void> {
   const statusOutput = await runGit([
     "-C",
@@ -359,9 +362,11 @@ async function assertCleanPushedGitState(
       { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
     );
   }
-  const pushed = await pushedWorktreeStatus(
-    (args) => runGit(["-C", worktreePath, ...args]),
-    status,
+  const git = (args: string[]) => runGit(["-C", worktreePath, ...args]);
+  const pushed = await (
+    finish
+      ? finish(git, status).then((r) => r.state === "finished")
+      : pushedWorktreeStatus(git, status)
   ).catch(() => false);
   if (action.target.branch === undefined || !pushed) {
     throw new WorktreeExecutionError(
@@ -567,7 +572,14 @@ export async function executeWorktreeQuarantine(
         { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
       );
     }
-    await assertCleanPushedGitState(action, action.target.path, entry, runGit, inspect);
+    await assertCleanPushedGitState(
+      action,
+      action.target.path,
+      entry,
+      runGit,
+      inspect,
+      dependencies.finish,
+    );
     const boundaryOwnership = await processProbe(action.target.path);
     if (boundaryOwnership.status !== "idle") {
       throw new WorktreeExecutionError(
@@ -650,7 +662,14 @@ export async function executeWorktreeQuarantine(
         { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
       );
     }
-    await assertCleanPushedGitState(action, action.target.path, entry, runGit, inspect);
+    await assertCleanPushedGitState(
+      action,
+      action.target.path,
+      entry,
+      runGit,
+      inspect,
+      dependencies.finish,
+    );
     const finalBoundaryOwnership = await processProbe(action.target.path);
     if (finalBoundaryOwnership.status !== "idle") {
       throw new WorktreeExecutionError(

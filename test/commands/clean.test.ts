@@ -1,14 +1,5 @@
 import { execFile } from "node:child_process";
-import {
-  access,
-  mkdir,
-  readFile,
-  realpath,
-  rename,
-  unlink,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdir, readFile, realpath, utimes, writeFile } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -136,7 +127,6 @@ describe("clean closeout profile", () => {
     const currentArtifact = join(value.linked, "node_modules");
     const unrelated = join(value.home, "unrelated");
     await mkdir(currentArtifact);
-    await writeFile(join(value.main, ".git", "info", "exclude"), "node_modules/\n");
     await mkdir(join(unrelated, "node_modules"), { recursive: true });
     await writeFile(join(currentArtifact, "cache.bin"), "current");
     await writeFile(join(unrelated, "node_modules", "cache.bin"), "unrelated");
@@ -171,19 +161,6 @@ describe("clean closeout profile", () => {
 
     expect(result.summary.repositoryRoot).toBe(value.main);
     expect(result.summary.currentWorktree).toBe(value.linked);
-    expect(envelope.data).toMatchObject({
-      worktreeDecisions: expect.arrayContaining([
-        expect.objectContaining({
-          path: value.linked,
-          state: "protected",
-          planned: false,
-          changes: "ignored",
-          processes: "not checked",
-          history: "unknown",
-          lastActivity: expect.any(String),
-        }),
-      ]),
-    });
     expect(result.summary.worktrees).toBe(2);
     expect(result.summary.protectedWorktrees).toBe(2);
     expect(result.summary.eligibleActions).toBe(0);
@@ -424,93 +401,113 @@ describe("clean fleet profile", () => {
     expect(timeouts.every((timeoutMs) => timeoutMs === 12_345)).toBe(true);
   }, 30_000);
 
-  it("reports protected checkout details and only labels Git-confirmed missing registrations prunable", async () => {
-    const { home, main, linked, configPath } = await pushedGitFixture();
-    const lost = join(home, "lost");
-    const locked = join(home, "locked");
-    for (const path of [lost, locked]) {
-      await runFixtureGit(["-C", main, "worktree", "add", "--detach", path], { home });
-      if (path === locked) await runFixtureGit(["-C", main, "worktree", "lock", path], { home });
-      await rename(path, path + "-saved");
-    }
-    await writeFile(join(linked, "unsaved"), "keep");
-    await writeJsonAtomic(configPath, fixtureConfig([]));
-    const { summary, plan } = await executeCleanCommand({
+  it("removes only finished worktrees, including a squash whose exact PR head is absent from remote history", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    const git = async (...args: string[]) =>
+      (await runFixtureGit(["-C", linked, ...args], { home })).stdout.trim();
+    await git("remote", "set-url", "origin", "https://github.com/owner/project.git");
+    await git("commit", "--allow-empty", "-m", "topic");
+    const head = await git("rev-parse", "HEAD");
+    const artifact = join(main, "node_modules");
+    await mkdir(artifact);
+    await writeFile(join(artifact, "stay"), "keep");
+    const config = fixtureConfig([{ root: main, names: ["node_modules"] }]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const options = {
       home,
       config: configPath,
-      profile: "fleet",
+      stateDir,
+      profile: "fleet" as const,
       repos: [main],
-      maxRisk: "recoverable",
+      removeFinishedWorktrees: true,
       apply: false,
-      yes: false,
-      json: true,
-    });
-    const decision = (path: string) => summary.worktreeDecisions.find((row) => row.path === path);
-    expect(decision(lost)).toMatchObject({ state: "prunable", planned: false });
-    expect(decision(locked)).toMatchObject({ state: "protected", reason: "Locked by Git" });
-    expect(decision(linked)).toMatchObject({
-      changes: "dirty",
-      history: "pushed",
-      reason: "Uncommitted or untracked work",
-    });
-    expect(plan.actions).toEqual([]);
-  });
-
-  it("distinguishes clean, staged and unstaged files in protected checkouts", async () => {
-    const { home, main, linked, configPath } = await pushedGitFixture();
-    await writeJsonAtomic(configPath, fixtureConfig([]));
-    const file = join(linked, "README.md");
-    const nested = join(linked, "nested");
-    await mkdir(nested);
-    await utimes(file, 0, 0); // A changed timestamp alone is not an edit.
-    for (const expected of ["clean", "untracked", "unstaged", "staged"]) {
-      if (expected === "untracked") await writeFile(join(nested, "new"), "work");
-      if (expected === "unstaged") {
-        await unlink(join(nested, "new"));
-        await writeFile(file, "changed\n");
-      }
-      if (expected === "staged") await runFixtureGit(["-C", linked, "add", "README.md"], { home });
-      const result = await executeCleanCommand({
-        home,
-        config: configPath,
-        profile: "fleet",
-        repos: [main],
-        maxRisk: "recoverable",
-        apply: false,
-        yes: false,
-        json: true,
-      });
-      expect(result.summary.worktreeDecisions.find((r) => r.path === linked)).toMatchObject({
-        changes: expected === "clean" ? "clean" : "dirty",
-        planned: false,
-      });
+      yes: true,
+      json: false,
+    };
+    const repo = { full_name: "owner/project", fork: false };
+    const pr = {
+      number: 1,
+      state: "closed",
+      merged_at: NOW.toISOString(),
+      base: { repo },
+      head: { repo, ref: "task", sha: head },
+    };
+    const api = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url) =>
+        Response.json(String(url).includes("/pulls?") ? [pr] : repo),
+      );
+    try {
+      pr.head.sha = "a".repeat(40);
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      pr.head.sha = head;
+      const preview = await executeCleanCommand(options);
+      expect(preview.output).toContain("Merged pull request");
+      expect(preview.plan.actions.map((a) => a.target.path)).toEqual([linked]);
+      const applied = await executeCleanCommand({ ...options, apply: true });
+      expect(applied.summary.removal?.removed).toEqual([linked]);
+      await expect(access(linked)).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await runFixtureGit(["-C", main, "rev-parse", "task"], { home })).stdout.trim()).toBe(
+        head,
+      );
+      expect(await readFile(join(artifact, "stay"), "utf8")).toBe("keep");
+    } finally {
+      api.mockRestore();
     }
-  });
+  }, 30000);
 
-  it("keeps a checkout with a missing upstream even when another remote ref contains HEAD", async () => {
-    const { home, main, linked, configPath } = await pushedGitFixture();
-    await runFixtureGit(["-C", main, "update-ref", "-d", "refs/remotes/origin/task"], { home });
+  it("keeps pushed branches with open or unverified PRs and stops when a closed PR reopens", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    await runFixtureGit(
+      ["-C", main, "remote", "set-url", "origin", "git@github.com:owner/project.git"],
+      { home },
+    );
+    await runFixtureGit(["-C", linked, "branch", "-m", "renamed"], { home });
     const config = fixtureConfig([]);
     config.worktrees.minAgeMinutes = 0;
     await writeJsonAtomic(configPath, config);
-    const result = await executeCleanCommand({
+    const options = {
       home,
       config: configPath,
-      profile: "fleet",
+      stateDir,
+      profile: "fleet" as const,
       repos: [main],
-      maxRisk: "recoverable",
+      removeFinishedWorktrees: true,
       apply: false,
-      yes: false,
+      yes: true,
       json: false,
-    });
-    expect(result.plan.actions).toEqual([]);
-    expect(result.summary.worktreeDecisions.find((r) => r.path === linked)).toMatchObject({
-      history: "other-remote",
-      planned: false,
-      reasons: expect.arrayContaining(["upstream-unverified"]),
-    });
-    expect(result.output).toContain(`Keep "${linked}"`);
-  }, 30_000);
+    };
+    const repo = { full_name: "owner/project", fork: false };
+    const sha = (await runFixtureGit(["-C", linked, "rev-parse", "HEAD"], { home })).stdout.trim();
+    const pr = {
+      number: 1,
+      state: "open",
+      merged_at: null,
+      head: { repo, ref: "task", sha },
+      base: { repo },
+    };
+    const api = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockImplementation(async (url) => {
+        if (!String(url).includes("/pulls?")) return Response.json(repo);
+        if (!String(url).includes("owner%3Atask")) return Response.json([]);
+        const result = Response.json([pr]);
+        pr.state = "open";
+        return result;
+      });
+    try {
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      expect((await executeCleanCommand(options)).output).toContain("Open pull request");
+      pr.state = "closed";
+      const result = await executeCleanCommand({ ...options, apply: true });
+      expect(result.run?.actions[0]?.status).toBe("skipped-stale");
+      await access(linked);
+    } finally {
+      api.mockRestore();
+    }
+  }, 30000);
 
   it("applies safe artifacts and recoverable worktrees only at that ceiling", async () => {
     const safe = await gitFixture();
@@ -563,11 +560,6 @@ describe("clean fleet profile", () => {
     const config = fixtureConfig([]);
     config.worktrees.minAgeMinutes = 0;
     config.pins = [{ gitRef: "refs/tags/keep" }];
-    config.adapters.codex = { enabled: true };
-    await mkdir(join(recoverable.home, ".codex"));
-    await writeJsonAtomic(join(recoverable.home, ".codex", ".codex-global-state.json"), {
-      "thread-workspace-root-hints": { idle: recoverable.linked },
-    });
     await writeJsonAtomic(recoverable.configPath, config);
     const recoverableResult = await executeCleanCommand({
       home: recoverable.home,
@@ -587,16 +579,6 @@ describe("clean fleet profile", () => {
     });
 
     expect(recoverableResult.summary.candidatesByRisk.recoverable).toBe(1);
-    expect(
-      recoverableResult.summary.worktreeDecisions.find((r) => r.path === recoverable.linked),
-    ).toMatchObject({
-      state: "eligible",
-      storedThread: true,
-      planned: true,
-      history: "pushed",
-      changes: "clean",
-      processes: "idle",
-    });
     expect(recoverableResult.run?.actions).toEqual([
       expect.objectContaining({
         type: "worktree.quarantine",
@@ -680,10 +662,6 @@ describe("clean audit budget and JSON progress", () => {
     });
 
     expect(result.summary.auditDeadlineExceeded).toBe(true);
-    expect(result.summary.worktreeDecisions).toHaveLength(2);
-    expect(
-      result.summary.worktreeDecisions.every((row) => row.state === "unknown" && !row.planned),
-    ).toBe(true);
     expect(result.summary.auditIncomplete).toBe(true);
     expect(
       result.audit.diagnostics.some(

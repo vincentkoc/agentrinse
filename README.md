@@ -222,7 +222,7 @@ automation must authorize explicitly:
 agentrinse clean --profile closeout --apply --yes --max-risk safe --json
 ```
 
-whole-worktree cleanup is recoverable and must be selected separately:
+for recoverable whole-worktree cleanup, select quarantine separately:
 
 ```bash
 agentrinse clean --profile closeout --max-risk recoverable
@@ -243,43 +243,7 @@ directory or home for repositories. linked-worktree aliases are deduplicated
 by their physical Git common directory. add `--apply --yes` only after
 reviewing the persisted plan.
 
-Both profiles show each registered checkout and the reasons to keep it.
-In JSON, `data.worktreeDecisions` distinguishes eligibility from selection in
-the plan (`planned`). Last change uses the newer of the latest file or directory
-change and the checkout’s HEAD reflog entry. Reading files leaves no such signal.
-The default retention window is 14 full days from the audit start time.
-Fleet cleanup can rule out a checkout from its directory change time alone.
-In that case `directoryChangedAt` is one observed change, and the preview
-checks files, remote ancestry and same-user process paths. A positive
-ignored-file check is sufficient to report ignored content. An empty
-result requires a broader status check before reporting clean. A
-snapshot with no observed holder cannot prove idleness. Every removal
-candidate needs the full ownership and content checks.
-
-On macOS, repeat fleet previews can reuse file status for checkouts already
-excluded from the plan. AgentRinse checks the macOS change journal, Git index,
-checkout identity and Git configuration first. It rereads files when those
-checks cannot establish continuity. Every run checks current ownership,
-history and eligibility. Applying a plan never uses cached file status.
-
-Each row has one primary `reason`. The audit retains all protection roots.
-A stored thread directory is a hint. Active workspaces and live processes
-still protect a checkout. When desktop metadata is missing, AgentRinse
-checks [native project records](docs/adapters.md). Unverified ownership
-blocks cleanup.
-A missing checkout appears as `prunable` only when Git marks it that way
-and it is unlocked. The preview never runs a prune.
-
-If a deadline leaves rows unknown, use `agentrinse worktree-grades --repo /src/project --worktree /src/task --json` with the same provider home and config.
-Each verified row includes `evidence` unless redacted. These grades are read-only.
-
-History uses local remote-tracking refs without fetching. A branch without
-an upstream can qualify if any of those refs contains its tip, including
-through a merge. With an upstream, that upstream must contain the tip.
-`other-remote` means a different tracking ref contains it and the checkout
-stays protected. Squash merges do not establish ancestry.
-
-Applying the plan moves a proven inactive linked worktree into quarantine. It does not
+that moves a proven inactive linked worktree into quarantine. it does not
 reclaim disk immediately. restore it or inspect a later permanent purge:
 
 ```bash
@@ -288,9 +252,41 @@ agentrinse purge --run <run-id>
 agentrinse purge --run <run-id> --apply --yes
 ```
 
-Purge checks reachability again before `git worktree remove`. It keeps the
-branch and leaves unrelated or missing registrations alone. Repository-wide
-`git worktree prune` could affect other checkouts.
+### Remove finished worktrees
+
+On macOS and Linux, preview one or more repositories with absolute paths.
+Repeat `--repo` for additional repositories.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo
+```
+
+To preview, confirm and free space in one run, add `--apply`.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo --apply
+```
+
+**Removal is permanent.** The command keeps branches. It only purges the
+worktrees it just quarantined, leaving earlier quarantines and unrelated
+cleanup actions alone. For automation, `--apply --yes` skips the prompt.
+With `--json`, the apply preview goes to stderr and the final result to
+`data.removal` on stdout.
+
+A checkout must be clean, idle, unpinned and at least 14 days old by default.
+Age uses the later of the newest file or directory change and HEAD reflog
+activity. Reading a file does not update this evidence. Ignored files and
+Git flags that hide changes also block removal.
+
+For GitHub.com remotes this option sends repository and branch names to
+the GitHub API, including during preview. It uses `GH_TOKEN` if set. Use
+read-only access to repository metadata and pull requests. Open PRs or
+incomplete lookups keep the checkout. A merged or closed PR must match
+the source repository, branch and exact commit, so squash merges count.
+Otherwise the commit must be reachable from local remote-tracking refs.
+AgentRinse does not fetch Git history.
+
+### Offline database compaction
 
 offline Codex database compaction is a separate experimental workflow. quit
 every Codex CLI and desktop process first:

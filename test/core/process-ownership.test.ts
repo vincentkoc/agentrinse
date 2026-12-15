@@ -9,7 +9,6 @@ import {
   createProcessOwnershipProbe,
   findProcessesUsingFile,
   findProcessesUsingPath,
-  openWorktreeDirectories,
 } from "../../src/core/process-ownership.js";
 
 async function fakeProcess(
@@ -27,25 +26,6 @@ async function fakeProcess(
     await symlink(path, join(root, "fd", String(index)));
   }
 }
-
-it("reports nested holders without inferring idle from the fleet snapshot", async () => {
-  const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
-  const other = join(root, "other");
-  const path = join(root, "inside", "file");
-  const matches = await openWorktreeDirectories([root, other], {
-    uid: 501,
-    runLsof: async () => ({ stdout: `p101\0\nf1\0n\0\nf3\0n${path}\0\n`, stderr: "" }),
-  });
-  expect(matches?.get(root)).toEqual([{ pid: 101, source: "fd", path }]);
-  expect(matches?.has(other)).toBe(false);
-  const partial = await openWorktreeDirectories([root, other], {
-    uid: 501,
-    runLsof: async () => {
-      throw { code: 1, stdout: `p101\0\nf3\0n${path}\0\n`, stderr: "" };
-    },
-  });
-  expect(partial).toBeUndefined();
-});
 
 describe("findProcessesUsingPath", () => {
   it("finds same-user cwd and file descriptor ownership", async () => {

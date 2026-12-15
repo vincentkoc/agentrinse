@@ -1,3 +1,4 @@
+import type { FinishCheck } from "../adapters/git/finished.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { matchingGitRefPins } from "../adapters/git/refs.js";
 import { createAuditAdapters } from "../adapters/registry.js";
@@ -21,6 +22,7 @@ export type WorktreeRevalidationResult =
   | { status: "stale"; diagnostic: Diagnostic };
 
 export type WorktreeRevalidationDependencies = {
+  finish?: FinishCheck | undefined;
   now?: () => Date;
   platform?: NodeJS.Platform;
   audit?: (options: {
@@ -139,6 +141,7 @@ export async function revalidateWorktreeQuarantine(
             home,
             config,
             adapters: createAuditAdapters(config, platform, {
+              finish: dependencies.finish,
               gitRepositories: [{ root: action.target.path, revalidatePath: action.target.path }],
             }),
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),

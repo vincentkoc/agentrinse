@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+import type { FinishCheck } from "../adapters/git/finished.js";
+import type { WorktreeQuarantineAction } from "../contracts/action.js";
 
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { matchingGitRefPins } from "../adapters/git/refs.js";
@@ -40,6 +44,13 @@ export type PurgeCommandOptions = {
   home: string;
   config?: string;
   stateDir?: string;
+  finished?: {
+    check: FinishCheck;
+    actions: readonly WorktreeQuarantineAction[];
+    worktrees: AgentRinseConfig["worktrees"];
+    expiresAt: string;
+    signal?: AbortSignal | undefined;
+  };
   expired: boolean;
   runId?: string;
   apply: boolean;
@@ -223,6 +234,23 @@ export async function executePurgeCommand(
     ...providerFileEntries.map((record) => record.value),
   ];
 
+  if (options.finished) {
+    const confirmed = new Map(options.finished.actions.map((action) => [action.actionId, action]));
+    if (!options.runId || selected.length !== entries.length || entries.length !== confirmed.size)
+      throw new Error("Purge selection differs from the worktree preview");
+    for (const { value } of entries) {
+      const action = confirmed.get(value.actionId);
+      if (
+        !action ||
+        action.resourceId !== value.resourceId ||
+        action.target.path !== value.originalPath ||
+        value.status !== "quarantined" ||
+        !isDeepStrictEqual(action.target, value.target)
+      )
+        throw new Error("Quarantine no longer matches the confirmed worktrees");
+      confirmed.delete(value.actionId);
+    }
+  }
   if (!options.apply) {
     return {
       entries: selected,
@@ -260,7 +288,14 @@ export async function executePurgeCommand(
     for (const record of entries) {
       const entry = record.value;
       const revalidateProtection = async (candidate: QuarantineEntry): Promise<void> => {
+        options.finished?.signal?.throwIfAborted();
         const { config } = await loadConfigForHome(home, options.config);
+        if (
+          options.finished &&
+          (Date.now() >= Date.parse(options.finished.expiresAt) ||
+            !isDeepStrictEqual(options.finished.worktrees, config.worktrees))
+        )
+          throw new Error("Removal plan expired or worktree policy changed");
         const protectionRoots = await currentProtectionRoots(candidate, home, config, now, runGit);
         if (protectionRoots.length > 0) {
           const codes = [...new Set(protectionRoots.map((root) => root.code))].sort();
@@ -275,6 +310,7 @@ export async function executePurgeCommand(
       const result = await (options.dependencies?.purge ?? purgeWorktreeQuarantine)(entry, {
         manifestPath: record.path,
         quarantineDirectory: layout.quarantine,
+        finish: options.finished?.check,
         allowUnexpired: entry.status === "purging" || options.runId !== undefined,
         revalidateProtection,
       });

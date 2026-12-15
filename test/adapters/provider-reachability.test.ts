@@ -60,8 +60,11 @@ describe("provider reachability metadata", () => {
     ];
 
     expect(collection.diagnostics).toEqual([]);
-    expect(roots.map((root) => root.code)).toEqual(["active-session", "provider-managed-worktree"]);
-    expect(reachability.hasThreadDirectory(recent)).toBe(true);
+    expect(roots.map((root) => root.code)).toEqual([
+      "active-session",
+      "recent-session",
+      "provider-managed-worktree",
+    ]);
     expect(JSON.stringify(roots)).not.toContain("private-thread-id");
     expect(JSON.stringify(roots)).not.toContain("never emit this transcript");
   });
@@ -309,7 +312,6 @@ describe("provider reachability metadata", () => {
          CREATE TABLE threads(project_id,cwd,archived,is_pinned);
          INSERT INTO threads VALUES(NULL,${text(task)},0,0),(NULL,${text(project)},0,1);`);
       expect(await collectProviderReachability("codex", context, root, index)).toEqual([]);
-      expect(index.hasThreadDirectory(task)).toBe(true);
       expect(
         index.rootsForResource(
           {
@@ -328,10 +330,24 @@ describe("provider reachability metadata", () => {
       expect(index.rootsFor(join(project, "child"), context.now.toISOString())).toMatchObject([
         { code: "registered-project" },
       ]);
-      sql("UPDATE threads SET archived=NULL WHERE is_pinned=1");
+      await writeFile(
+        join(root, ".codex-global-state.json"),
+        JSON.stringify({ "thread-workspace-root-hints": { pinned: project, idle: task } }),
+      );
+      const desktop = new ReachabilityIndex();
+      await collectProviderReachability("codex", context, root, desktop);
+      expect(desktop.rootsFor(project, context.now.toISOString())).toMatchObject([
+        { code: "registered-project" },
+      ]);
+      expect(desktop.rootsFor(task, context.now.toISOString())).toEqual([]);
+      await writeFile(
+        join(root, ".codex-global-state.json"),
+        JSON.stringify({ "active-workspace-roots": [] }),
+      );
+      sql("UPDATE threads SET archived=NULL WHERE is_pinned=0");
       const malformed = new ReachabilityIndex();
       await collectProviderReachability("codex", context, root, malformed);
-      expect(malformed.rootsFor(task, context.now.toISOString())).toMatchObject([
+      expect(malformed.rootsFor(project, context.now.toISOString())).toMatchObject([
         { code: "unknown-provider-state" },
       ]);
     },

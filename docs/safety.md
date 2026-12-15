@@ -218,9 +218,18 @@ identity, process ownership, mount state, Git cleanliness, registration, or
 recovery ref. It unlocks, renames, repairs, verifies, then deletes only the
 recorded recovery ref.
 
-Purge is a separate destructive command. It repeats the quarantine checks and
+Purge is a separate destructive action. It repeats the quarantine checks and
 uses `git worktree remove` without `--force`. Changed or dirty quarantine state
 is never purged.
+
+Only `clean --remove-finished-worktrees --apply` combines the two actions.
+GitHub lookups are read-only and limited to this option. A merged or closed
+PR for the exact source branch and HEAD can establish completion even if
+a squash or branch deletion prevents local ancestry proof. A PR lookup
+failure or open PR blocks the checkout. Purge verifies that its manifests
+match the confirmed worktrees and checks completion again before final
+local validation. If removal stops, inspect the run and use `undo` for
+worktrees still in quarantine. Already purged entries cannot be restored.
 
 Repository campaigns remain fail-closed without becoming all-or-nothing.
 Each explicit Git repository probes and collects independently: a failed

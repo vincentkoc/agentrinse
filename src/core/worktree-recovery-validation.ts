@@ -34,6 +34,7 @@ export async function validateQuarantinedEntry(
 ): Promise<{
   dependencies: ResolvedRecoveryDependencies;
   registrationLocked: boolean;
+  status: ReturnType<typeof parseGitStatusPorcelainV2>;
 }> {
   const dependencies = resolveDependencies(options);
   const fail = (code: string, message: string): never => {
@@ -137,6 +138,7 @@ export async function validateQuarantinedEntry(
   }
   // Undo must remain possible even if the upstream disappeared after quarantine.
   if (
+    !options.finish &&
     worktreePath !== entry.quarantinePath &&
     !(await pushedWorktreeStatus(
       (args) => dependencies.runGit(["-C", worktreePath, ...args]),
@@ -180,6 +182,7 @@ export async function validateQuarantinedEntry(
   return {
     dependencies,
     registrationLocked: registration.locked === quarantineLockReason(entry),
+    status,
   };
 }
 

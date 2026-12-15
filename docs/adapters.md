@@ -38,12 +38,14 @@ substitute and no rows are deleted. AgentRinse recognizes only
 `memories_1.sqlite`, with their current SQLx migration versions and required
 tables.
 
-If the desktop workspace file is absent, AgentRinse can read native Codex
-project roots and pinned thread directories from a read-only SQLite snapshot.
-The query includes pending WAL updates when present. Ordinary unarchived
-thread directories are hints. An unsupported database, an inconsistent
-project association or a failed read keeps the global hold. This ownership
-query does not change the contract for offline database maintenance.
+AgentRinse checks native Codex project roots and pinned thread directories
+using a read-only SQLite snapshot, including alongside desktop metadata.
+The query includes pending WAL updates when present. With a verified snapshot,
+ordinary thread hints alone do not block worktree cleanup. Otherwise
+desktop hints remain protected. An unreadable or inconsistent native
+database blocks cleanup even when the desktop file exists. Missing both
+inventories also blocks cleanup. This ownership query does not change
+the contract for offline database maintenance.
 
 `audit --allow-offline-vacuum` may propose `database.vacuum` when free pages
 are at least 512 MiB and 25 percent of the file. The action remains

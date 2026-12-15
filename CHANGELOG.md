@@ -8,7 +8,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
-- `clean` explains each worktree decision with activity, file changes, Git history and running processes. Repeat fleet previews on macOS can reuse file status for checkouts already excluded from cleanup.
+- `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes finished checkouts while keeping their branches. GitHub checks include squash merges.
 
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 

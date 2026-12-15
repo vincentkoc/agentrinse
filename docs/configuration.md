@@ -212,9 +212,11 @@ repository from the planned action rather than `adapters.git.root`.
 entry in the complete worktree scan and the latest HEAD reflog entry.
 `worktrees.quarantineTtlMinutes` defaults to 7 days and may not exceed 30 days.
 
-Quarantine is never selected unless `plan.maxRisk` or a command-specific
-`--max-risk` is `recoverable` or higher. It retains all bytes until explicit
-purge.
+Normal cleanup requires a risk ceiling of `recoverable` or higher for
+quarantine. The separate `clean --remove-finished-worktrees` option selects
+only worktrees and explicitly requests immediate purge with `--apply`.
+It honors `worktrees.enabled` and the minimum age. Omit `--max-risk` and
+`--profile` with this option.
 
 ## Artifact Projects
 

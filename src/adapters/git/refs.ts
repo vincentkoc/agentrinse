@@ -37,6 +37,13 @@ async function gitRefContainsHead(
   return contains;
 }
 
+export async function headActivity(git: RepositoryGitRunner) {
+  const selector = (
+    await git(["reflog", "show", "-1", "--date=unix", "--format=%gD", "HEAD"])
+  ).trim();
+  return Number(/^HEAD@\{(\d+)\}$/u.exec(selector)?.[1]) * 1000;
+}
+
 export async function reachableFromRemote(runGit: RepositoryGitRunner, head: string) {
   return (await runGit(["rev-list", "--max-count=1", head, "--not", "--remotes"])).trim() === "";
 }
@@ -90,4 +97,10 @@ export async function matchingGitRefPins(
     }
   }
   return matches;
+}
+
+export function githubOrigin(value: string) {
+  return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u
+    .exec(value.trim())?.[1]
+    ?.toLowerCase();
 }

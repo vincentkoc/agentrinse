@@ -53,11 +53,7 @@ export function worktreeProtectionRoots(
     return roots;
   }
   if (facts.processOwnership === "busy") {
-    protect(
-      "live-process-worktree",
-      "A live process has its CWD or an open file inside this worktree.",
-      "process",
-    );
+    protect("live-process-worktree", "A running process is using this worktree.", "process");
   }
   if (facts.detached === true) {
     protect("detached-worktree", "Detached worktrees are outside the 0.3 quarantine boundary.");
@@ -66,7 +62,9 @@ export function worktreeProtectionRoots(
     ...(reachability?.rootsForResource(resource.resource, resource.facts, observedAt) ?? []),
   );
   if (typeof facts.ageMinutes === "number" && facts.ageMinutes < minAgeMinutes) {
-    protect("recent-resource", `Worktree is newer than ${minAgeMinutes} minutes.`);
+    const window =
+      minAgeMinutes % 1440 === 0 ? minAgeMinutes / 1440 + " days" : minAgeMinutes + " minutes";
+    protect("recent-resource", `Changed within the last ${window}.`);
   }
   if (
     Number(facts.staged ?? 0) +
@@ -95,7 +93,12 @@ export function worktreeProtectionRoots(
       `Git operation in progress: ${facts.operations.join(", ")}.`,
     );
   }
-  if (facts.remoteHistoryComplete === false) {
+  if (facts.finishState !== undefined) {
+    if (facts.finishState !== "finished" && typeof facts.finishReason === "string")
+      protect("unfinished-worktree", facts.finishReason);
+    else if (facts.finishState !== "finished" && !roots.length)
+      protect("unfinished-worktree", "Worktree completion could not be verified.");
+  } else if (facts.remoteHistoryComplete === false) {
     protect(
       "remote-history-incomplete",
       "Shallow history cannot prove whether the work is pushed.",

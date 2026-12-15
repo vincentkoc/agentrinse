@@ -72,14 +72,7 @@ native(
       graded: 1,
       unknown: 0,
       summary: { attached: 1, detached: 0, unknownHeadMode: 0 },
-      rows: [
-        {
-          state: "protected",
-          path: target,
-          detached: false,
-          evidence: { changes: "dirty", processes: "not checked" },
-        },
-      ],
+      rows: [{ state: "protected", path: target, detached: false }],
     });
     expect(out.data.rows[0].reasons).toEqual(
       expect.arrayContaining(["dirty-worktree", "user-pin"]),
@@ -246,7 +239,6 @@ native(
       await executeWorktreeGrades({ ...options, repo: [shallow], worktree: [child] }),
     );
     expect(out.data).toMatchObject({ graded: 0, unknown: 1, rows: [{ state: "unknown" }] });
-    expect(out.data.rows[0].evidence.history).toBe("shallow");
     expect(out.data.rows[0].reasons).toContain("remote-history-incomplete");
     expect(out.data.rows[0].reasons).not.toContain("unpushed-commit");
   },

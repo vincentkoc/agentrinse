@@ -1,5 +1,5 @@
 import { readdir, readFile, readlink } from "node:fs/promises";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { isPathInside } from "./safety.js";
 
@@ -115,29 +115,6 @@ export function parseLsofFileRecords(stdout: string): LsofFileRecord[] {
   return records;
 }
 
-// A same-user snapshot can identify holders of already protected checkouts.
-// It cannot substitute for the target-selected check required for removal.
-export async function openWorktreeDirectories(
-  paths: string[],
-  options: ProcessOwnershipOptions = {},
-): Promise<Map<string, ProcessPathMatch[]> | undefined> {
-  if (!paths.length) return;
-  const inspection = await collectLsofInspection(paths[0]!, "user", options);
-  if (inspection.status !== "complete") return;
-  const roots = new Set(paths);
-  const matches = new Map<string, ProcessPathMatch[]>();
-  for (const { pid, descriptor, path } of inspection.records) {
-    if (!path || !isAbsolute(path)) continue;
-    for (let parent = resolve(path); parent !== dirname(parent); parent = dirname(parent)) {
-      if (!roots.has(parent)) continue;
-      const list = matches.get(parent) ?? [];
-      list.push({ pid, source: descriptor === "cwd" ? "cwd" : "fd", path });
-      matches.set(parent, list);
-    }
-  }
-  return matches;
-}
-
 function isGone(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -231,25 +208,16 @@ async function inspectWithLsof(
   options: ProcessOwnershipOptions,
   exact = false,
 ): Promise<ProcessOwnershipResult> {
-  return ownershipFromLsofInspection(
-    target,
-    await collectLsofInspection(target, exact ? "file" : "tree", options),
-  );
+  return ownershipFromLsofInspection(target, await collectLsofInspection(target, exact, options));
 }
 
 async function collectLsofInspection(
   target: string,
-  selection: "user" | "file" | "tree",
+  exact: boolean,
   options: ProcessOwnershipOptions,
 ): Promise<LsofInspection> {
   try {
-    const uid = options.uid ?? process.getuid?.();
-    if (selection === "user" && uid === undefined)
-      return { status: "unknown", reason: "Current user is unknown", scope: "host" };
-    const args =
-      selection === "user"
-        ? ["-nP", "-F0pfn", "-a", "-d", "^txt,^mem", "-u", String(uid)]
-        : ["-nP", "-F0pcfn", selection === "file" ? "--" : "+D", target];
+    const args = exact ? ["-nP", "-F0pcfn", "--", target] : ["-nP", "-F0pcfn", "+D", target];
     const result = await (
       options.runLsof === undefined
         ? runBoundedCommand("lsof", args, {
@@ -263,8 +231,6 @@ async function collectLsofInspection(
       }
       throw error;
     });
-    if (selection === "user" && "nonzero" in result)
-      return { status: "unknown", reason: "Incomplete user process listing", scope: "host" };
     if (result.stderr !== "") {
       return {
         status: "unknown",
@@ -276,10 +242,7 @@ async function collectLsofInspection(
           : "path",
       };
     }
-    // A user-wide listing includes descriptors without names. Omit only their
-    // empty name fields. Target-selected removal probes remain strict.
-    const output = selection === "user" ? result.stdout.replaceAll("\0n\0", "\0") : result.stdout;
-    const records = parseLsofFileRecords(output);
+    const records = parseLsofFileRecords(result.stdout);
     if ("nonzero" in result && result.stdout !== "") {
       // macOS lsof +D can exit 1 even when it emits a verified holder. With
       // populated output, a nonzero exit establishes only concrete matches.
@@ -287,7 +250,7 @@ async function collectLsofInspection(
         ({ path }) =>
           path !== undefined &&
           isAbsolute(path) &&
-          (selection === "file" ? path === target : isPathInside(target, path)),
+          (exact ? path === target : isPathInside(target, path)),
       );
       return holders.length
         ? { status: "complete", records: holders }

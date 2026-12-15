@@ -1,6 +1,7 @@
 import type { Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { FinishCheck } from "../adapters/git/finished.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
@@ -36,6 +37,7 @@ export type WorktreeRecoveryDependencies = {
 };
 
 export type WorktreeRecoveryOptions = {
+  finish?: FinishCheck | undefined;
   manifestPath: string;
   quarantineDirectory: string;
   dependencies?: WorktreeRecoveryDependencies;
