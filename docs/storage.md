@@ -28,6 +28,8 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
 
+Use `agentrinse storage --rule go.module-downloads --measure` to measure the default Go module proxy cache at `~/go/pkg/mod/cache/download`. The explicit rule counts eligible download-cache files by metadata and keeps extracted module trees outside the measurement. Use Go's effective configuration to identify an overridden module cache. The measured totals do not establish ownership or reclaim.
+
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
 To measure flat hash-named files in a project's experimental Vitest transform location:
