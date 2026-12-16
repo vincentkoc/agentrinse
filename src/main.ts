@@ -340,7 +340,12 @@ export function buildProgram(): Command {
   program
     .command("clean")
     .description("Audit and plan repository-scoped agent cleanup.")
-    .option("--profile <name>", "cleanup profile", "closeout")
+    .option("--profile <name>", "cleanup profile")
+    .option(
+      "--remove-finished-worktrees",
+      "preview old, clean worktrees with an exact merged GitHub PR in --repo. With --apply, permanently remove them and keep branches",
+      false,
+    )
     .option(
       "--repo <root>",
       "explicit repository root; repeat for fleet cleanup",
@@ -356,7 +361,8 @@ export function buildProgram(): Command {
     .option("--json", "emit a compact versioned cleanup summary", false)
     .action(
       async (options: {
-        profile: string;
+        profile?: string;
+        removeFinishedWorktrees: boolean;
         repo: string[];
         home?: string;
         config?: string;
@@ -366,10 +372,13 @@ export function buildProgram(): Command {
         yes: boolean;
         json: boolean;
       }) => {
-        if (!["closeout", "fleet"].includes(options.profile)) {
+        if (options.removeFinishedWorktrees && options.profile !== undefined)
+          throw new Error("Use --remove-finished-worktrees with --repo and omit --profile");
+        const profile = options.removeFinishedWorktrees ? "fleet" : (options.profile ?? "closeout");
+        if (!["closeout", "fleet"].includes(profile)) {
           throw new Error(`unsupported clean profile: ${options.profile}`);
         }
-        if (options.profile === "closeout" && options.repo.length > 0) {
+        if (profile === "closeout" && options.repo.length > 0) {
           throw new Error("clean --profile closeout does not accept --repo; use --profile fleet");
         }
         const controller = new AbortController();
@@ -384,7 +393,7 @@ export function buildProgram(): Command {
             signal: controller.signal,
           };
           const result =
-            options.profile === "fleet"
+            profile === "fleet"
               ? await executeCleanCommand({
                   ...input,
                   profile: "fleet",

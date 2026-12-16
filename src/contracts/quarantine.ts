@@ -34,6 +34,7 @@ export const quarantineEntrySchema = z
     actionId: z.string().min(1),
     resourceId: z.string().min(1),
     status: quarantineStatusSchema,
+    immediatePurge: z.literal(true).optional(),
     originalPath: z.string().min(1),
     quarantinePath: z.string().min(1),
     recoveryRef: z.string().startsWith("refs/agentrinse/quarantine/"),

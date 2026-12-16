@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { GitWorktreeAuditAdapter } from "../../src/adapters/git/adapter.js";
 import { createAuditAdapters } from "../../src/adapters/registry.js";
 import { DEFAULT_CONFIG } from "../../src/config/defaults.js";
 import type { AuditAdapter } from "../../src/contracts/adapter.js";
@@ -251,6 +252,44 @@ describe("runAudit", () => {
       "phase.completed",
       "diagnostic.reported",
     ]);
+  });
+
+  it("isolates a slow fleet member without losing earlier or later Git decisions", async () => {
+    const home = createFixtureDirectory(join(tmpdir(), "agentrinse-audit-fleet-"));
+    const records = ["first", "slow", "last"].map((name) => ({
+      path: join(home, name),
+      locked: "held",
+      detached: false,
+      bare: false,
+    }));
+    const adapter = new GitWorktreeAuditAdapter(
+      home,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        discovery: { records },
+        inspect: async (path) => {
+          if (path === records[1]!.path) return new Promise<never>(() => {});
+          throw Object.assign(new Error("missing"), { code: "ENOENT" });
+        },
+      },
+    );
+    const report = await runAudit({
+      home,
+      config: DEFAULT_CONFIG,
+      adapters: [adapter],
+      phaseTimeoutMs: 25,
+    });
+    expect(report.findings).toHaveLength(3);
+    for (const finding of report.findings) {
+      expect(finding.candidateActions).toEqual([]);
+      expect(finding.roots.map((r) => r.code)).toContain(
+        finding.resource.path === records[1]!.path ? "audit-phase-deadline" : "git-lock",
+      );
+    }
   });
 
   it("returns a protected partial finding when classification exceeds its deadline", async () => {

@@ -42,16 +42,42 @@ async function removeIsolatedWorktree(
     "repair",
     isolationPath,
   ]);
-  await validateQuarantinedEntry(entry, options, false, ["purging"], "unlocked", isolationPath);
+  const { status } = await validateQuarantinedEntry(
+    entry,
+    options,
+    false,
+    ["purging"],
+    "unlocked",
+    isolationPath,
+  );
+  // One-shot authorization cannot survive a process restart. Return an
+  // interrupted removal to locked quarantine before any new purge decision.
+  if (entry.immediatePurge && !options.finish)
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_CONFIRMATION_EXPIRED",
+      "Removal interrupted",
+      entry,
+    );
+  let verifyBinding: (() => Promise<void>) | undefined;
+  // Refresh pins, policy, filesystem and process ownership after the network wait.
+  if (options.finish) {
+    const result = await options.finish(
+      (args) => dependencies.runGit(["-C", isolationPath, ...args]),
+      status,
+    );
+    verifyBinding = result.verifyBinding;
+    if (result.state !== "finished")
+      throw new WorktreeRecoveryError("QUARANTINE_GIT_STATE_CHANGED", result.reason, entry);
+  }
   await options.revalidateProtection?.(entry);
   await validateQuarantinedEntry(entry, options, false, ["purging"], "unlocked", isolationPath);
-  await dependencies.runGit([
-    "--git-dir",
-    entry.target.repositoryCommonDir,
-    "worktree",
-    "remove",
-    isolationPath,
-  ]);
+  await verifyBinding?.();
+  options.assertAuthorized?.();
+  // The default runner also checks after its asynchronous Git filter probe.
+  await dependencies.runGit(
+    ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
+    options.assertAuthorized,
+  );
 }
 
 async function rollbackPurgeIsolation(
@@ -96,6 +122,7 @@ async function rollbackPurgeIsolation(
       {
         ...entry,
         status: "quarantined",
+        immediatePurge: undefined,
         diagnostic: {
           severity: "error",
           code: "QUARANTINE_PURGE_FAILED",
@@ -178,7 +205,17 @@ async function resumeInterruptedPurge(
       ]);
       await verifyLockedRegistration(entry, dependencies);
     }
-    return persist({ ...entry, status: "quarantined" }, options);
+    const recovered = await persist(
+      { ...entry, status: "quarantined", immediatePurge: undefined },
+      options,
+    );
+    if (entry.immediatePurge)
+      throw new WorktreeRecoveryError(
+        "QUARANTINE_CONFIRMATION_EXPIRED",
+        "Removal interrupted. Worktree returned to locked quarantine.",
+        recovered,
+      );
+    return recovered;
   }
   if (isolationExists) {
     try {
@@ -267,7 +304,10 @@ export async function purgeWorktreeQuarantine(
       entry,
     );
   }
-  entry = await persist({ ...entry, status: "purging" }, options);
+  entry = await persist(
+    { ...entry, status: "purging", immediatePurge: options.finish ? true : undefined },
+    options,
+  );
   const isolationPath = worktreePurgeIsolationPath(entry);
   let unlocked = false;
   let isolated = false;
@@ -353,6 +393,7 @@ export async function purgeWorktreeQuarantine(
           {
             ...entry,
             status: "quarantined",
+            immediatePurge: undefined,
             diagnostic: {
               severity: "error",
               code: "QUARANTINE_PURGE_FAILED",

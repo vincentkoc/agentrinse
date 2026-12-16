@@ -401,6 +401,171 @@ describe("clean fleet profile", () => {
     expect(timeouts.every((timeoutMs) => timeoutMs === 12_345)).toBe(true);
   }, 30_000);
 
+  it("removes only finished worktrees, including a squash whose exact PR head is absent from remote history", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    const git = async (...args: string[]) =>
+      (await runFixtureGit(["-C", linked, ...args], { home })).stdout.trim();
+    await git("remote", "set-url", "origin", "https://github.com/owner/project.git");
+    await git("commit", "--allow-empty", "-m", "topic");
+    const head = await git("rev-parse", "HEAD");
+    const artifact = join(main, "node_modules");
+    await mkdir(artifact);
+    await writeFile(join(artifact, "stay"), "keep");
+    const config = fixtureConfig([{ root: main, names: ["node_modules"] }]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const options = {
+      home,
+      config: configPath,
+      stateDir,
+      profile: "fleet" as const,
+      repos: [main],
+      removeFinishedWorktrees: true,
+      apply: false,
+      yes: true,
+      json: false,
+    };
+    const repo = { full_name: "owner/project", fork: false };
+    const pr = {
+      number: 1,
+      state: "closed",
+      merged_at: NOW.toISOString(),
+      base: { repo },
+      head: { repo, ref: "task", sha: head },
+    };
+    const api = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url) =>
+        Response.json(String(url).includes("/pulls?") ? [pr] : repo),
+      );
+    try {
+      pr.head.sha = "a".repeat(40);
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      pr.head.sha = head;
+      const preview = await executeCleanCommand(options);
+      expect(preview.output).toContain("Merged pull request");
+      expect(preview.plan.actions.map((a) => a.target.path)).toEqual([linked]);
+      const applied = await executeCleanCommand({ ...options, apply: true });
+      expect(applied.summary.riskCeiling).toBe("destructive");
+      expect(applied.summary.removal?.removed).toEqual([linked]);
+      await expect(access(linked)).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await runFixtureGit(["-C", main, "rev-parse", "task"], { home })).stdout.trim()).toBe(
+        head,
+      );
+      expect(await readFile(join(artifact, "stay"), "utf8")).toBe("keep");
+    } finally {
+      api.mockRestore();
+    }
+  }, 30000);
+
+  it("keeps pushed branches without a verified merge and stops when an open PR appears", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    await runFixtureGit(
+      ["-C", main, "remote", "set-url", "origin", "git@github.com:owner/project.git"],
+      { home },
+    );
+    await runFixtureGit(["-C", linked, "branch", "-m", "renamed"], { home });
+    const config = fixtureConfig([]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const options = {
+      home,
+      config: configPath,
+      stateDir,
+      profile: "fleet" as const,
+      repos: [main],
+      removeFinishedWorktrees: true,
+      apply: false,
+      yes: true,
+      json: false,
+    };
+    const repo = { full_name: "owner/project", fork: false };
+    const sha = (await runFixtureGit(["-C", linked, "rev-parse", "HEAD"], { home })).stdout.trim();
+    const pr = {
+      number: 1,
+      state: "open",
+      merged_at: null as string | null,
+      head: { repo, ref: "task", sha },
+      base: { repo },
+    };
+    const api = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockImplementation(async (url) => {
+        if (!String(url).includes("/pulls?")) return Response.json(repo);
+        if (!String(url).includes("owner%3Atask")) return Response.json([]);
+        const result = Response.json([pr]);
+        pr.state = "open";
+        return result;
+      });
+    try {
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      expect((await executeCleanCommand(options)).output).toContain("Open pull request");
+      pr.state = "closed";
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      pr.state = "closed";
+      pr.merged_at = NOW.toISOString();
+      const result = await executeCleanCommand({ ...options, apply: true });
+      expect(result.run?.actions[0]?.status).toBe("skipped-stale");
+      await access(linked);
+    } finally {
+      api.mockRestore();
+    }
+  }, 30000);
+
+  it("keeps a pushed branch when only a different remote has a merged PR for the same tip", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    const git = async (...args: string[]) =>
+      (await runFixtureGit(["-C", linked, ...args], { home })).stdout.trim();
+    await git("remote", "set-url", "origin", "https://github.com/owner/project.git");
+    await git("remote", "add", "other", "https://github.com/other/project.git");
+    const config = fixtureConfig([]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const sha = await git("rev-parse", "HEAD");
+    const options = {
+      home,
+      config: configPath,
+      stateDir,
+      profile: "fleet" as const,
+      repos: [main],
+      removeFinishedWorktrees: true,
+      apply: false,
+      yes: true,
+      json: true,
+    };
+    let mode: "none" | "other" | "drift" = "none";
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const other = String(url).includes("/repos/other/");
+      const repo = { full_name: other ? "other/project" : "owner/project", fork: false };
+      if (!String(url).includes("/pulls?")) return Response.json(repo);
+      if (mode === "none" || (mode === "other") !== other) return Response.json([]);
+      if (mode === "drift")
+        await git("remote", "set-url", "origin", "https://github.com/new/project.git");
+      return Response.json([
+        {
+          number: 1,
+          state: "closed",
+          merged_at: NOW.toISOString(),
+          head: { repo, ref: "task", sha },
+          base: { repo },
+        },
+      ]);
+    });
+    try {
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      mode = "other";
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      mode = "drift";
+      const drift = await executeCleanCommand(options);
+      expect(drift.plan.actions).toEqual([]);
+      expect(await git("remote", "get-url", "origin")).toBe("https://github.com/new/project.git");
+      await access(linked);
+    } finally {
+      api.mockRestore();
+    }
+  }, 30000);
+
   it("applies safe artifacts and recoverable worktrees only at that ceiling", async () => {
     const safe = await gitFixture();
     const artifact = join(safe.main, "node_modules");

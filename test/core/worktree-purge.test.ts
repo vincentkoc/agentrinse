@@ -146,8 +146,125 @@ describe("worktree quarantine purge", () => {
     const removeCall = calls.find((args) => args.includes("worktree") && args.includes("remove"));
     expect(removeCall).toBeDefined();
     expect(removeCall).not.toContain("--force");
+    expect(
+      (await fixture.runGit(["-C", fixture.main, "rev-parse", "refs/heads/task"])).trim(),
+    ).toBe(fixture.action.target.head);
     expect(await missing(fixture.linked)).toBe(false);
   });
+
+  it("keeps the checkout recoverable if the upstream disappears during purge", async () => {
+    const fixture = await gitFixture();
+    const { result, quarantineDirectory, manifest } = await quarantined(fixture, "lost-upstream");
+    const options = {
+      manifestPath: result.manifestPath,
+      quarantineDirectory,
+      dependencies: { ...idle, runGit: fixture.runGit },
+    };
+    await expect(
+      purgeWorktreeQuarantine(manifest, {
+        ...options,
+        allowUnexpired: true,
+        revalidateProtection: async () => {
+          await fixture.runGit([
+            "-C",
+            fixture.main,
+            "update-ref",
+            "-d",
+            "refs/remotes/origin/task",
+          ]);
+        },
+      }),
+    ).rejects.toMatchObject({ code: "QUARANTINE_PURGE_FAILED" });
+    expect(await persistedStatus(result.manifestPath)).toBe("quarantined");
+    await undoWorktreeQuarantine(manifest, options);
+    expect(await missing(fixture.linked)).toBe(false);
+  });
+
+  it.each(["abort", "expiry", "binding"])("rolls back if final %s checks fail", async (phase) => {
+    const fixture = await gitFixture();
+    const { result, quarantineDirectory, manifest } = await quarantined(fixture, "final-" + phase);
+    const controller = new AbortController();
+    let expired = false;
+    let removeCalled = false;
+    let validated = false;
+    const options = {
+      manifestPath: result.manifestPath,
+      quarantineDirectory,
+      dependencies: {
+        ...idle,
+        runGit: async (args: string[]) => {
+          if (args.includes("remove")) removeCalled = true;
+          return fixture.runGit(args);
+        },
+      },
+    };
+    await expect(
+      purgeWorktreeQuarantine(manifest, {
+        ...options,
+        allowUnexpired: true,
+        finish: async () => ({
+          state: "finished",
+          reason: "fixture",
+          verifyBinding: async () => {
+            validated = true;
+            if (phase === "binding") throw new Error("changed remote");
+          },
+        }),
+        revalidateProtection: async () => {
+          if (phase === "abort") controller.abort();
+          if (phase === "expiry") expired = true;
+        },
+        assertAuthorized: () => {
+          controller.signal.throwIfAborted();
+          if (expired) throw new Error("expired");
+        },
+      }),
+    ).rejects.toMatchObject({ code: "QUARANTINE_PURGE_FAILED" });
+    expect(validated).toBe(true);
+    expect(removeCalled).toBe(false);
+    expect(await persistedStatus(result.manifestPath)).toBe("quarantined");
+    await undoWorktreeQuarantine(manifest, options);
+    expect(await missing(fixture.linked)).toBe(false);
+  });
+
+  it.each([true, false])(
+    "does not resume one-shot removal after interruption (isolated %s)",
+    async (isolated) => {
+      const fixture = await gitFixture();
+      const { result, quarantineDirectory, manifest } = await quarantined(fixture, "one-shot");
+      const options = {
+        manifestPath: result.manifestPath,
+        quarantineDirectory,
+        dependencies: { ...idle, runGit: fixture.runGit },
+      };
+      if (isolated) {
+        await fixture.runGit([
+          "--git-dir",
+          fixture.action.target.repositoryCommonDir,
+          "worktree",
+          "unlock",
+          result.quarantinePath,
+        ]);
+        await renameNoReplace(result.quarantinePath, result.quarantinePath + ".purging");
+      }
+      const interrupted = quarantineEntrySchema.parse({
+        ...manifest,
+        status: "purging",
+        immediatePurge: true,
+      });
+      await writeJsonAtomic(result.manifestPath, interrupted, {
+        privateDirectories: [quarantineDirectory],
+      });
+      await expect(
+        purgeWorktreeQuarantine(interrupted, { ...options, allowUnexpired: true }),
+      ).rejects.toMatchObject({
+        code: isolated ? "QUARANTINE_PURGE_FAILED" : "QUARANTINE_CONFIRMATION_EXPIRED",
+      });
+      expect(await persistedStatus(result.manifestPath)).toBe("quarantined");
+      await undoWorktreeQuarantine(manifest, options);
+      expect(await missing(fixture.linked)).toBe(false);
+    },
+  );
 
   it("rechecks protection immediately before permanent removal", async () => {
     const fixture = await gitFixture();
@@ -195,52 +312,69 @@ describe("worktree quarantine purge", () => {
     );
   });
 
-  it("revalidates local state after the final purge protection check", async () => {
-    const fixture = await gitFixture();
-    const quarantineDirectory = join(fixture.home, "state", "quarantine");
-    let removeCalled = false;
-    const runGit = async (args: string[]) => {
-      if (args.includes("worktree") && args.includes("remove")) {
-        removeCalled = true;
-      }
-      return fixture.runGit(args);
-    };
-    const result = await executeWorktreeQuarantine(fixture.action, {
-      runId: "run-purge-local-race",
-      entryId: "entry-purge-local-race",
-      quarantineDirectory,
-      dependencies: { runGit },
-    });
-    const manifest = quarantineEntrySchema.parse(await readJsonFile(result.manifestPath));
-    const isolationPath = `${result.quarantinePath}.purging`;
-
-    await expect(
-      purgeWorktreeQuarantine(manifest, {
-        manifestPath: result.manifestPath,
+  it.each(["protection", "completion"])(
+    "revalidates local state after the final purge %s check",
+    async (phase) => {
+      const fixture = await gitFixture();
+      const quarantineDirectory = join(fixture.home, "state", "quarantine");
+      let removeCalled = false;
+      const checks: string[] = [];
+      const runGit = async (args: string[]) => {
+        if (args.includes("worktree") && args.includes("remove")) {
+          removeCalled = true;
+        }
+        return fixture.runGit(args);
+      };
+      const result = await executeWorktreeQuarantine(fixture.action, {
+        runId: "run-purge-local-race",
+        entryId: "entry-purge-local-race",
         quarantineDirectory,
-        allowUnexpired: true,
-        revalidateProtection: async () => {
-          await writeFile(join(isolationPath, ".env"), "arrived during protection scan\n");
-        },
-        dependencies: {
-          runGit,
-          processProbe: async () => ({ status: "idle", matches: [] }),
-          mountProbe: async () => ({ status: "clear", paths: [] }),
-        },
-      }),
-    ).rejects.toMatchObject({
-      code: "QUARANTINE_PURGE_FAILED",
-    });
+        dependencies: { runGit },
+      });
+      const manifest = quarantineEntrySchema.parse(await readJsonFile(result.manifestPath));
+      const isolationPath = `${result.quarantinePath}.purging`;
 
-    expect(removeCalled).toBe(false);
-    expect(await missing(result.quarantinePath)).toBe(false);
-    await expect(readFile(join(result.quarantinePath, ".env"), "utf8")).resolves.toBe(
-      "arrived during protection scan\n",
-    );
-    expect(quarantineEntrySchema.parse(await readJsonFile(result.manifestPath)).status).toBe(
-      "quarantined",
-    );
-  });
+      await expect(
+        purgeWorktreeQuarantine(manifest, {
+          manifestPath: result.manifestPath,
+          quarantineDirectory,
+          allowUnexpired: true,
+          revalidateProtection: async () => {
+            checks.push("protection");
+            if (phase === "protection")
+              await writeFile(join(isolationPath, ".env"), "arrived during protection scan\n");
+          },
+          finish:
+            phase === "protection"
+              ? undefined
+              : async () => {
+                  checks.push("completion");
+                  await writeFile(join(isolationPath, ".env"), "arrived during protection scan\n");
+                  return { state: "finished", reason: "fixture" };
+                },
+          dependencies: {
+            runGit,
+            processProbe: async () => ({ status: "idle", matches: [] }),
+            mountProbe: async () => ({ status: "clear", paths: [] }),
+          },
+        }),
+      ).rejects.toMatchObject({
+        code: "QUARANTINE_PURGE_FAILED",
+      });
+
+      expect(checks).toEqual(
+        phase === "protection" ? ["protection"] : ["completion", "protection"],
+      );
+      expect(removeCalled).toBe(false);
+      expect(await missing(result.quarantinePath)).toBe(false);
+      await expect(readFile(join(result.quarantinePath, ".env"), "utf8")).resolves.toBe(
+        "arrived during protection scan\n",
+      );
+      expect(quarantineEntrySchema.parse(await readJsonFile(result.manifestPath)).status).toBe(
+        "quarantined",
+      );
+    },
+  );
 
   it("refuses purge when a Git operation marker appears after quarantine", async () => {
     const fixture = await gitFixture();

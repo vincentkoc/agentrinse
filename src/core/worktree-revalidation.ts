@@ -1,6 +1,5 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
+import type { FinishCheck } from "../adapters/git/finished.js";
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { matchingGitRefPins } from "../adapters/git/refs.js";
 import { createAuditAdapters } from "../adapters/registry.js";
 import { PROVIDER_SPECS } from "../adapters/provider-specs.js";
@@ -14,17 +13,6 @@ import type { ResourceRef } from "../contracts/resource.js";
 import { ReachabilityIndex } from "./reachability.js";
 import { runAudit } from "./audit.js";
 
-const execFileAsync = promisify(execFile);
-
-async function defaultGitRunner(args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    timeout: 15_000,
-  });
-  return result.stdout;
-}
-
 export type WorktreeRevalidationResult =
   | {
       status: "valid";
@@ -34,6 +22,7 @@ export type WorktreeRevalidationResult =
   | { status: "stale"; diagnostic: Diagnostic };
 
 export type WorktreeRevalidationDependencies = {
+  finish?: FinishCheck | undefined;
   now?: () => Date;
   platform?: NodeJS.Platform;
   audit?: (options: {
@@ -48,7 +37,7 @@ export async function currentWorktreeProtectionRoots(
   home: string,
   config: AgentRinseConfig,
   now: Date,
-  runGit: (args: string[]) => Promise<string> = defaultGitRunner,
+  runGit: (args: string[]) => Promise<string> = worktreeGit,
 ): Promise<RootEvidence[]> {
   const reachability = new ReachabilityIndex();
   const adapters = createAuditAdapters(config, process.platform, {
@@ -152,7 +141,8 @@ export async function revalidateWorktreeQuarantine(
             home,
             config,
             adapters: createAuditAdapters(config, platform, {
-              gitRepositories: [{ root: action.target.path }],
+              finish: dependencies.finish,
+              gitRepositories: [{ root: action.target.path, revalidatePath: action.target.path }],
             }),
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
           })
