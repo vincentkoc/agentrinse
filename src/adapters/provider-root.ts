@@ -1,3 +1,4 @@
+import { ompStateRoot } from "../rules/omp/state-root.js";
 import { isOpenClawProfileName } from "../rules/openclaw/profile.js";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -53,6 +54,12 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "omp")
+    return ompStateRoot(
+      home,
+      options.environment ?? process.env,
+      options.platform ?? process.platform,
+    );
   if (spec.id === "goose") {
     const env = options.environment ?? process.env;
     const root = resolveAbsoluteEnvironmentPath("GOOSE_PATH_ROOT", env.GOOSE_PATH_ROOT);

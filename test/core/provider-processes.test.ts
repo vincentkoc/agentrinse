@@ -173,6 +173,19 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes oh-my-pi owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("omp", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/omp",
+            "411 bun /lib/node_modules/@oh-my-pi/pi-coding-agent/src/cli.ts",
+            "420 node inspect.js /data/omp/logs/omp.2024-02-29.4000001.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

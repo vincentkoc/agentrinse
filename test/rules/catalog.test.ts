@@ -230,6 +230,7 @@ describe("built-in rule fixtures", () => {
 
   it("binds specialized file matchers to their owner, location and resource kind", () => {
     for (const id of [
+      "omp.process-log",
       "t3.server-trace",
       "gemini.background-log",
       "pi.tool-archive",

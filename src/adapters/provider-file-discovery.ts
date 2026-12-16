@@ -20,7 +20,7 @@ import {
 } from "../rules/file-rule.js";
 import {
   readNames,
-  geminiLogInactive,
+  processLogInactive,
   openCodeLogFloor,
   type Directory,
 } from "../core/provider-file-names.js";
@@ -151,7 +151,8 @@ export async function collectProviderFileRule(
         context.now.getTime() - stats.mtimeMs < rule.minAgeDays * 86_400_000
       )
         continue;
-      if ("geminiBackgroundLog" in rule.match && !geminiLogInactive(name)) continue;
+      if ("geminiBackgroundLog" in rule.match && !processLogInactive(name, "gemini")) continue;
+      if ("ompProcessLog" in rule.match && !processLogInactive(name, "omp")) continue;
       const identity = await inspectProviderFile(
         path,
         ownerRoot,

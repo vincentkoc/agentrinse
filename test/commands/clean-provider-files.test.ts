@@ -44,6 +44,7 @@ async function fixture() {
     kimi: { enabled: true, root: join(home, "kimi") },
     cursor: { enabled: true, root: join(home, "cursor") },
     grok: { enabled: true, root: join(home, "grok") },
+    omp: { enabled: true, root: join(home, "omp") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -234,6 +235,28 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
   });
 
+  it("keeps oh-my-pi logs when a PID is live or becomes unverifiable during removal", async () => {
+    const { options, old, handles, layout } = await fixture();
+    const target = await old(join(options.home, "omp", "logs/omp.2024-02-29.4000001.log"));
+    const pid = vi.spyOn(identity, "probePid").mockReturnValue("alive");
+    const selection = { ...options, provider: "omp" };
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    expect(pid).toHaveBeenCalledWith(4000001);
+    pid.mockReturnValue("dead");
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging")) pid.mockReturnValue("unknown");
+      return { status: "idle", matches: [] };
+    });
+    await expect(cleanProviderFiles(selection)).rejects.toThrow(/confirmed inactive/);
+    const [name] = (await readdir(layout.providerQuarantine)).filter((file) =>
+      file.endsWith(".json"),
+    );
+    const entry = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+    expect(entry.status).toBe("quarantined");
+    await executeUndoCommand({ ...options, runId: entry.runId });
+    expect(await readFile(target, "utf8")).toBe("old");
+  });
+
   it("restores a Gemini log when its PID becomes uncertain before permanent removal", async () => {
     const { options, old, handles, layout } = await fixture();
     const target = await old(
@@ -325,6 +348,19 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "sessions/project/id/logs/kimi-code.log.1",
         "sessions/project/id/context.jsonl",
         "config.toml",
+      ],
+    },
+    {
+      provider: "omp",
+      relativePath: "logs/omp.2024-02-29.4000001.log",
+      neighbors: [
+        "logs/omp.2024-02-29.log",
+        "logs/omp.2024-02-29.0.log",
+        "logs/omp.2024-02-29.4000001.log.gz",
+        "logs/omp.2024-02-30.4000001.log",
+        "logs/omp.2099-01-01.4000001.log",
+        "logs/sub/omp.2024-02-29.4000001.log",
+        "agent/sessions/test.jsonl",
       ],
     },
     {

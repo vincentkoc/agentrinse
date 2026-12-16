@@ -3435,6 +3435,7 @@ Exit criteria:
 | Kimi Code rotated global logs                      |         30d | quarantine            | recoverable | 7d undo         |
 | Cursor desktop main logs                           |         30d | quarantine            | recoverable | 7d undo         |
 | Grok Build instrumentation log (verified revision) |         30d | quarantine            | recoverable | 7d undo         |
+| oh-my-pi process logs                              |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10                      |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs                    |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state                     |         any | report only           | n/a         | provider-owned  |

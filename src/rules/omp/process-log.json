@@ -1,0 +1,27 @@
+{
+  "id": "omp.process-log",
+  "kind": "provider-file",
+  "provider": "omp",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "ompProcessLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "oh-my-pi process log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a oh-my-pi process log after 30 days",
+  "subject": "oh-my-pi process logs",
+  "rootCode": "omp-process-log-owner-contract",
+  "rootDetail": "oh-my-pi records a local date and PID in each process log. Only completed processes with old logs can qualify.",
+  "tooRecentDetail": "The process log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "OMP_PROCESS_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "OMP_PROCESS_LOG_ENUMERATION_FAILED",
+    "truncated": "OMP_PROCESS_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "oh-my-pi process log cleanup"
+  }
+}
