@@ -104,6 +104,11 @@ neighboring files, databases, threads, crash reports, settings, credentials,
 extensions, recent files, active Zed processes, and open descriptors remain
 protected.
 
+The Copilot rule accepts a direct process log only when both the timestamp
+in its name and its last modification are at least 30 days old. It excludes
+nested extension logs, session files and all other log names. The same
+identity, offline and recovery checks apply.
+
 ## Native Provider Retention Reporting
 
 Claude native retention is report-only. AgentRinse inventories project

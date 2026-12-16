@@ -1,0 +1,27 @@
+{
+  "id": "copilot.process-log",
+  "kind": "provider-file",
+  "provider": "copilot",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "copilotProcessLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Copilot CLI process log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Copilot CLI process log after 30 days",
+  "subject": "Copilot CLI process logs",
+  "rootCode": "copilot-process-log-owner-contract",
+  "rootDetail": "Copilot CLI writes disposable process logs directly under logs. Extension logs have a separate owner.",
+  "tooRecentDetail": "The process log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "COPILOT_PROCESS_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "COPILOT_LOG_ENUMERATION_FAILED",
+    "truncated": "COPILOT_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Copilot log cleanup"
+  }
+}

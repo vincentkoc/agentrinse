@@ -7,7 +7,7 @@ import type {
   ProviderFileQuarantineAction,
   ArtifactRemoveAction,
 } from "../contracts/action.js";
-import { matchProviderFilePolicy } from "../rules/file-rule.js";
+import { matchProviderFilePolicy, providerFileActivity } from "../rules/file-rule.js";
 import { isProviderEnabled } from "../adapters/provider-specs.js";
 
 export function validateRecoveryWindow(
@@ -27,7 +27,7 @@ export function validateRecoveryWindow(
     const days = rule.quarantineDays === 7 ? "seven" : rule.quarantineDays;
     return `${rule.subject} require at least ${days} days of recoverable quarantine`;
   }
-  if (now.getTime() - action.target.mtimeMs < policy.minAgeMinutes * 60_000) {
+  if (now.getTime() - providerFileActivity(rule, action.target) < policy.minAgeMinutes * 60_000) {
     if (policy.minAgeMinutes !== rule.minAgeMinutes)
       return `file must be at least ${policy.minAgeMinutes} minutes old`;
     return `${rule.subject} must be at least ${rule.minAgeDays} days old`;
