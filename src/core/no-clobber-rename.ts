@@ -1,3 +1,5 @@
+import { nativeError, unsupportedOperation } from "./native-error.js";
+
 type NativeRename = (
   source: string,
   destination: string,
@@ -22,35 +24,23 @@ const nativeRenamePromises = new Map<NodeJS.Platform, Promise<NativeRename>>();
 const nativeExchangePromises = new Map<NodeJS.Platform, Promise<NativeRename>>();
 const nativeRenameAtPromises = new Map<NodeJS.Platform, Promise<NativeRenameAt>>();
 
-function errnoName(errnoNames: Record<string, number>, value: number): string {
-  return Object.entries(errnoNames).find(([, errno]) => errno === value)?.[0] ?? "EIO";
-}
-
 function renameError(
   source: string,
   destination: string,
   errnoNames: Record<string, number>,
   errno: number,
-): NodeJS.ErrnoException {
-  const code = errnoName(errnoNames, errno);
-  const error = new Error(
-    `atomic no-replace rename failed from ${source} to ${destination}: ${code}`,
-  ) as NodeJS.ErrnoException & { dest?: string };
-  error.code = code;
-  error.errno = errno;
-  error.path = source;
-  error.dest = destination;
-  error.syscall = "rename";
-  return error;
+) {
+  return nativeError(
+    `atomic no-replace rename failed from ${source} to ${destination}`,
+    { path: source, dest: destination, syscall: "rename" },
+    errnoNames,
+    errno,
+  );
 }
 
 async function loadNativeRename(platform: NodeJS.Platform): Promise<NativeRename> {
   if (!["darwin", "linux"].includes(platform)) {
-    const error = new Error(
-      `atomic no-replace rename is unsupported on ${platform}`,
-    ) as NodeJS.ErrnoException;
-    error.code = "ENOTSUP";
-    throw error;
+    throw unsupportedOperation(`atomic no-replace rename is unsupported on ${platform}`);
   }
 
   const { default: koffi } = await import("koffi");
@@ -72,12 +62,10 @@ async function loadNativeRename(platform: NodeJS.Platform): Promise<NativeRename
       "int renameat2(int olddirfd, const char *source, int newdirfd, const char *destination, unsigned int flags)",
     );
   } catch (error) {
-    const unsupported = new Error(
+    throw unsupportedOperation(
       "the Linux C library does not expose renameat2 for atomic no-replace moves",
       { cause: error },
-    ) as NodeJS.ErrnoException;
-    unsupported.code = "ENOTSUP";
-    throw unsupported;
+    );
   }
   return (source, destination) => ({
     result: renameNoReplace(-100, source, -100, destination, 0x0000_0001) as number,
@@ -88,11 +76,7 @@ async function loadNativeRename(platform: NodeJS.Platform): Promise<NativeRename
 
 async function loadNativeExchange(platform: NodeJS.Platform): Promise<NativeRename> {
   if (!["darwin", "linux"].includes(platform)) {
-    const error = new Error(
-      `atomic path exchange is unsupported on ${platform}`,
-    ) as NodeJS.ErrnoException;
-    error.code = "ENOTSUP";
-    throw error;
+    throw unsupportedOperation(`atomic path exchange is unsupported on ${platform}`);
   }
 
   const { default: koffi } = await import("koffi");
@@ -114,12 +98,10 @@ async function loadNativeExchange(platform: NodeJS.Platform): Promise<NativeRena
       "int renameat2(int olddirfd, const char *source, int newdirfd, const char *destination, unsigned int flags)",
     );
   } catch (error) {
-    const unsupported = new Error(
+    throw unsupportedOperation(
       "the Linux C library does not expose renameat2 for atomic path exchange",
       { cause: error },
-    ) as NodeJS.ErrnoException;
-    unsupported.code = "ENOTSUP";
-    throw unsupported;
+    );
   }
   return (source, destination) => ({
     result: renameExchange(-100, source, -100, destination, 0x0000_0002) as number,
@@ -130,11 +112,9 @@ async function loadNativeExchange(platform: NodeJS.Platform): Promise<NativeRena
 
 async function loadNativeRenameAt(platform: NodeJS.Platform): Promise<NativeRenameAt> {
   if (!["darwin", "linux"].includes(platform)) {
-    const error = new Error(
+    throw unsupportedOperation(
       `atomic fd-relative no-replace rename is unsupported on ${platform}`,
-    ) as NodeJS.ErrnoException;
-    error.code = "ENOTSUP";
-    throw error;
+    );
   }
 
   const { default: koffi } = await import("koffi");
@@ -162,12 +142,10 @@ async function loadNativeRenameAt(platform: NodeJS.Platform): Promise<NativeRena
       "int renameat2(int sourceDirectoryFd, const char *source, int destinationDirectoryFd, const char *destination, unsigned int flags)",
     );
   } catch (error) {
-    const unsupported = new Error(
+    throw unsupportedOperation(
       "the Linux C library does not expose renameat2 for fd-relative no-replace moves",
       { cause: error },
-    ) as NodeJS.ErrnoException;
-    unsupported.code = "ENOTSUP";
-    throw unsupported;
+    );
   }
   return (sourceDirectoryFd, source, destinationDirectoryFd, destination) => ({
     result: renameNoReplace(

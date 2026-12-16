@@ -11,6 +11,8 @@ import {
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { nativeError, unsupportedOperation } from "./native-error.js";
+
 type NativeOpenAt = (
   directoryFd: number,
   path: string,
@@ -24,30 +26,9 @@ type NativeOpenAt = (
 let nativeOpenAtPromise: Promise<NativeOpenAt> | undefined;
 const O_CLOEXEC = process.platform === "darwin" ? 0x0100_0000 : 0x0008_0000;
 
-function errnoName(errnoNames: Record<string, number>, value: number): string {
-  return Object.entries(errnoNames).find(([, errno]) => errno === value)?.[0] ?? "EIO";
-}
-
-function nativeError(
-  syscall: string,
-  path: string,
-  errnoNames: Record<string, number>,
-  errno: number,
-): NodeJS.ErrnoException {
-  const code = errnoName(errnoNames, errno);
-  const error = new Error(`${syscall} failed for ${path}: ${code}`) as NodeJS.ErrnoException;
-  error.code = code;
-  error.errno = errno;
-  error.path = path;
-  error.syscall = syscall;
-  return error;
-}
-
 async function loadNativeOpenAt(): Promise<NativeOpenAt> {
   if (!["darwin", "linux"].includes(process.platform)) {
-    const error = new Error(`pinned file traversal is unsupported on ${process.platform}`);
-    (error as NodeJS.ErrnoException).code = "ENOTSUP";
-    throw error;
+    throw unsupportedOperation(`pinned file traversal is unsupported on ${process.platform}`);
   }
   const { default: koffi } = await import("koffi");
   const libc = koffi.load(null);
@@ -66,7 +47,12 @@ async function openAt(directoryFd: number, path: string, flags: number): Promise
   const nativeOpenAt = await nativeOpenAtPromise;
   const result = nativeOpenAt(directoryFd, path, flags);
   if (result.fd < 0) {
-    throw nativeError("openat", path, result.errnoNames, result.errno);
+    throw nativeError(
+      `openat failed for ${path}`,
+      { path, syscall: "openat" },
+      result.errnoNames,
+      result.errno,
+    );
   }
   return result.fd;
 }
