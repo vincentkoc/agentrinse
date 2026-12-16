@@ -61,6 +61,17 @@
               },
               "required": ["sha256Suffix"],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "copilotProcessLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["copilotProcessLog"],
+              "additionalProperties": false
             }
           ]
         },

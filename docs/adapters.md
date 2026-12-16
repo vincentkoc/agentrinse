@@ -9,10 +9,10 @@ the tool handles its own cleanup.
 | <img width="22" src="client-openai.jpg" alt="" /> [Codex](https://github.com/openai/codex)                     | Sessions, worktrees and SQLite databases                         | [Compact supported databases offline](automation.md#compact-an-offline-codex-database)                                        |
 | <img width="22" src="client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)      | Sessions, workspace roots, logs and caches                       | Quarantine old debug logs and the changelog cache                                                                             |
 | <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspace state and the global database                          | Read-only                                                                                                                     |
-| <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Local sessions and process logs                                  | Read-only                                                                                                                     |
+| <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Local sessions and process logs                                  | Clean up old process logs                                                                                                     |
 | <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state and application logs                                 | Quarantine the rotated log `Zed.log.old`                                                                                      |
 | <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and server logs                           | Read-only                                                                                                                     |
-| <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches (opt-in)            | Quarantine old generated shell snapshots                                                                                      |
+| <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches                     | Quarantine old generated shell snapshots                                                                                      |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -110,7 +110,14 @@ user-owned.
 ### GitHub Copilot
 
 Configuration, authentication, custom agents, skills, and plugins are
-permanent protection roots. Sessions and logs remain report-only.
+permanent protection roots. AgentRinse never prunes sessions or extension logs.
+
+The `copilot.process-log` rule recognizes only direct
+`logs/process-<milliseconds>-<pid>.log` files under the configured Copilot root.
+The [Copilot directory guide](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
+describes this layout. Both the filename timestamp and last modification must
+be at least 30 days old. Stop Copilot before applying a `recoverable` plan.
+Use [undo or purge](recovery.md#restore-a-provider-file) on the resulting run.
 
 AgentRinse reports Copilot's local-only `/session prune` command, including
 dry-run support and the default protection for named and current sessions. It
@@ -118,7 +125,8 @@ also reports the process-log startup retention introduced in Copilot CLI
 `1.0.52`: direct `process-*.log` files older than seven days or beyond the
 newest 50 are provider-pruned, while extension logs are outside that contract.
 The provider adapter does not execute Copilot to determine its installed
-version, so both findings stay unknown-confidence and emit no action.
+version, so these directory findings remain informational. The file rule does not
+apply Copilot's count-based retention or run the CLI.
 
 ### Zed
 

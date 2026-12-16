@@ -2169,7 +2169,8 @@ Inventory:
   including dry-run support and named-session opt-in
 - report the `1.0.52+` process-log startup sweep for direct `process-*.log`
   files older than seven days or beyond the newest 50
-- keep both findings unknown-confidence until installed CLI support is proven
+- keep both native maintenance reports unverified until installed CLI support is proven
+- allow recoverable cleanup only for direct `logs/process-<milliseconds>-<pid>.log` files with a 13-digit timestamp and a positive decimal PID. Both timestamp and mtime must be at least 30 days old. Require Copilot to be offline, no open handles and the shared provider file identity checks. Keep the seven-day recovery window and explicit run purge.
 - extension logs remain outside the process-log startup sweep
 
 AgentRinse should prefer Copilot CLI commands or documented configuration

@@ -1,0 +1,15 @@
+{
+  "rule": "copilot.process-log",
+  "accept": ["logs/process-1767225600000-123.log"],
+  "reject": [
+    "logs/process-1-2.log",
+    "logs/process-1767225600000-0.log",
+    "logs/process-1767225600000-123.log.bak",
+    "logs/process-1767225600000-123.LOG",
+    "logs/process-1767225600000-123.jsonl",
+    "logs/debug.log",
+    "session-state/process-1767225600000-123.log",
+    "logs/extensions/process-1767225600000-123.log",
+    "logs/process-extension.log"
+  ]
+}

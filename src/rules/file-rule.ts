@@ -1,4 +1,4 @@
-import { sep } from "node:path";
+import { basename, sep } from "node:path";
 
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
 export type { ProviderFileRule } from "./schema.js";
@@ -15,27 +15,46 @@ export function matchesRulePath(rule: ProviderFileRule, relativePath: string): b
     !parts.every((part, i) => part === rule.directory[i])
   )
     return false;
-  if ("name" in rule.match) return name === rule.match.name;
-  if ("suffix" in rule.match) return name.endsWith(rule.match.suffix);
-  const suffix = rule.match.sha256Suffix;
-  return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
+  return matchesName(rule.match, name);
 }
 
 type NameMatch = ProviderFileRule["match"];
+
+// Copilot CLI writes process-${Date.now()}-${process.pid}.log. A .log suffix
+// alone would also claim extension and user-created logs.
+const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
+
+export function providerFileActivity(
+  rule: ProviderFileRule,
+  target: { relativePath: string; mtimeMs: number },
+) {
+  if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
+  const timestamp = copilotProcessLog.exec(basename(target.relativePath))?.[1];
+  return timestamp ? Math.max(Number(timestamp), target.mtimeMs) : Infinity;
+}
+
+function matchesName(match: NameMatch, name: string): boolean {
+  if ("name" in match) return name === match.name;
+  if ("suffix" in match) return name.endsWith(match.suffix);
+  if ("copilotProcessLog" in match) return copilotProcessLog.test(name);
+  const suffix = match.sha256Suffix;
+  return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
+}
 
 function overlaps(a: NameMatch, b: NameMatch): boolean {
   if ("name" in a) {
     const name = a.name.toLowerCase();
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
-    const suffix = b.sha256Suffix.toLowerCase();
-    return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
+    if ("copilotProcessLog" in b) return matchesName(b, name);
+    return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }
   if ("name" in b) return overlaps(b, a);
-  return (
-    ("suffix" in a ? a.suffix : a.sha256Suffix).toLowerCase() ===
-    ("suffix" in b ? b.suffix : b.sha256Suffix).toLowerCase()
-  );
+  function suffix(match: Exclude<NameMatch, { name: string }>) {
+    if ("copilotProcessLog" in match) return ".log";
+    return ("suffix" in match ? match.suffix : match.sha256Suffix).toLowerCase();
+  }
+  return suffix(a) === suffix(b);
 }
 
 function relativeDirectory(rule: ProviderFileRule) {
