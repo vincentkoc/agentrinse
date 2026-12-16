@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up nanobot gateway log rotations, including those for individual workspace instances.
+
 - Remove old DeepSeek Harness startup failure reports after checking their timestamp, UUID and generated warning.
 
 - Clean up old oh-my-pi logs and their rotations after confirming the recorded process has exited.

@@ -11,13 +11,14 @@ import rule8 from "./goose/cli-log.json" with { type: "json" };
 import rule9 from "./grok/instrumentation-log.json" with { type: "json" };
 import rule10 from "./hermes/rotated-log.json" with { type: "json" };
 import rule11 from "./kimi/rotated-log.json" with { type: "json" };
-import rule12 from "./omp/process-log.json" with { type: "json" };
-import rule13 from "./openclaw/shell-snapshot.json" with { type: "json" };
-import rule14 from "./opencode/dated-log.json" with { type: "json" };
-import rule15 from "./pi/tool-archive.json" with { type: "json" };
-import rule16 from "./qwen/debug-log.json" with { type: "json" };
-import rule17 from "./t3/server-trace.json" with { type: "json" };
-import rule18 from "./zed/rotated-log.json" with { type: "json" };
+import rule12 from "./nanobot/gateway-rotation.json" with { type: "json" };
+import rule13 from "./omp/process-log.json" with { type: "json" };
+import rule14 from "./openclaw/shell-snapshot.json" with { type: "json" };
+import rule15 from "./opencode/dated-log.json" with { type: "json" };
+import rule16 from "./pi/tool-archive.json" with { type: "json" };
+import rule17 from "./qwen/debug-log.json" with { type: "json" };
+import rule18 from "./t3/server-trace.json" with { type: "json" };
+import rule19 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -40,6 +41,7 @@ export const fileRuleDefinitions = [
   rule16,
   rule17,
   rule18,
+  rule19,
 ];
 // oxfmt-ignore
 export const artifactNames = [

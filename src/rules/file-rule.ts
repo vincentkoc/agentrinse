@@ -77,6 +77,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
   if ("ompProcessLog" in match) return ompLog(name) !== undefined;
   if ("dshStartupReport" in match) return dshReportTime(name) !== undefined;
+  if ("nanobotRotation" in match) return /^gateway(?:\.[a-f0-9]{16})?\.log\.[1-5]$/u.test(name);
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

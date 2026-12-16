@@ -26,6 +26,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     kimi: { enabled: true },
     omp: { enabled: true },
     dsh: { enabled: true },
+    nanobot: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

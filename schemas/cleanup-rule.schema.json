@@ -31,6 +31,7 @@
             "kimi",
             "omp",
             "dsh",
+            "nanobot",
             "grok",
             "openclaw"
           ]
@@ -200,6 +201,17 @@
                 }
               },
               "required": ["dshStartupReport"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "nanobotRotation": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["nanobotRotation"],
               "additionalProperties": false
             },
             {

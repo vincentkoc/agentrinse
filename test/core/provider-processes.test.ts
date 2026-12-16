@@ -200,6 +200,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes nanobot owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("nanobot", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/nanobot gateway",
+            "411 python -m nanobot gateway",
+            "412 python -m nanobot.cli.commands gateway",
+            "420 node inspect.js /data/nanobot/logs/gateway.log.1",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {
