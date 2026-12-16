@@ -1,4 +1,4 @@
-import { link, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, realpath, rename, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -125,6 +125,184 @@ it("measures flat transform-shaped files only with explicit project, rule and me
     directExtent: "lower-bound",
   });
   expect(bounded.status).toBe("degraded");
+});
+
+async function transformFixture() {
+  const { home, deps } = await fixture();
+  const project = join(home, "project");
+  const cache = join(project, "node_modules/.experimental-vitest-cache");
+  const lane = join(cache, "0-vitest.config.ts");
+  const rule = "project.unverified-transform";
+  const options = { home, project: [project], rule: [rule], measure: true };
+  const area = (result: Awaited<ReturnType<typeof inventoryStorage>>) =>
+    result.data.areas.find((entry) => entry.rule === rule)!;
+  await mkdir(lane, { recursive: true });
+  await writeFile(join(cache, "a".repeat(40)), "abc");
+  await writeFile(join(lane, "b".repeat(40)), "xy");
+  return { cache, lane, rule, options, deps, area };
+}
+
+it("counts indexed Vitest lanes once per inode without exposing names or visiting unrelated directories", async () => {
+  const { cache, lane, rule, options, deps, area } = await transformFixture();
+  const other = join(cache, "13-test-vitest-vitest.auto-reply.config.ts");
+  await mkdir(other);
+  await link(join(cache, "a".repeat(40)), join(lane, "c".repeat(40)));
+  await link(join(lane, "b".repeat(40)), join(other, "d".repeat(40)));
+  await writeFile(join(other, "e".repeat(40)), "x");
+  await writeFile(join(other, "A".repeat(40)), "uppercase");
+  await writeFile(join(lane, "_metadata.json"), "opaque");
+  for (const dir of [
+    join(lane, "3-vitest.config.ts"),
+    join(cache, "1-archive"),
+    join(cache, "02-vitest.config.ts"),
+    join(cache, "2-vitest.config.ts.bak"),
+    join(cache, "4-vitest." + "x".repeat(162) + ".config.ts"),
+  ]) {
+    await mkdir(dir);
+    await writeFile(join(dir, "f".repeat(40)), "unmeasured");
+  }
+  const result = await inventoryStorage(options, deps);
+  expect(result.status).toBe("ok");
+  expect(area(result)).toMatchObject({
+    coverage: "direct-complete",
+    directExtent: "complete",
+    fileBytes: { files: 1, logicalBytes: "3" },
+    measurement: {
+      extent: "complete",
+      excluded: 0,
+      lanes: { matched: 2, complete: 2 },
+      fileBytes: { files: 3, logicalBytes: "6" },
+    },
+  });
+  expect(result.data.entriesInspected).toBe(14);
+  expect(result.data.reclaimableBytes).toBeNull();
+  expect(JSON.stringify(result)).not.toMatch(/auto-reply|[a-f]{40}|_metadata/u);
+  const json = await executeStorageCommand({ ...options, redact: true, json: true }, deps);
+  expect(json).not.toContain(options.home);
+  expect(area(JSON.parse(json)).measurement).toEqual(area(result).measurement);
+  const human = await executeStorageCommand({ ...options, redact: true }, deps);
+  expect(human).toContain("flat files only");
+  expect(human).toContain("2/2 lanes complete");
+  expect(human).not.toContain(options.home);
+  const supplied = await inventoryStorage(
+    { ...options, project: [], at: [rule + "=" + cache] },
+    deps,
+  );
+  expect(area(supplied).coverage).toBe("stat-only");
+  expect(supplied.data.entriesInspected).toBe(0);
+});
+
+it("reports transforms when the cache root contains only metadata and indexed directories", async () => {
+  const { cache, lane, options, deps, area } = await transformFixture();
+  await rename(join(cache, "a".repeat(40)), join(cache, "_metadata.json"));
+  await writeFile(join(lane, "_metadata.json"), "metadata");
+  const result = await inventoryStorage(options, deps);
+  expect(area(result)).toMatchObject({
+    directExtent: "complete",
+    fileBytes: { files: 0, logicalBytes: "0" },
+    measurement: {
+      extent: "complete",
+      lanes: { matched: 1, complete: 1 },
+      fileBytes: { files: 1, logicalBytes: "2" },
+    },
+  });
+  expect(result.data.reclaimableBytes).toBeNull();
+});
+
+it("shares the root budget with lane files and keeps direct totals separate on exhaustion", async () => {
+  const { lane, options, deps, area } = await transformFixture();
+  await writeFile(join(lane, "c".repeat(40)), "xy");
+  for (const limit of [2, 3, 4]) {
+    const result = await inventoryStorage({ ...options, maxEntries: String(limit) }, deps);
+    expect(result.data.entriesInspected).toBe(limit);
+    expect(result.status).toBe(limit === 4 ? "ok" : "degraded");
+    expect(area(result)).toMatchObject({
+      directExtent: "complete",
+      fileBytes: { files: 1, logicalBytes: "3" },
+      measurement: {
+        extent: limit === 4 ? "complete" : "lower-bound",
+        ...(limit === 4 ? {} : { reason: "entry-limit" }),
+        lanes: { matched: 1, complete: limit === 4 ? 1 : 0 },
+        fileBytes: { files: limit - 1, logicalBytes: String(3 + 2 * (limit - 2)) },
+      },
+    });
+  }
+  await expect(inventoryStorage({ ...options, maxEntries: "1000001" }, deps)).rejects.toThrow(
+    "1000000",
+  );
+});
+
+it("withholds linked and mounted lanes and hash aliases without degrading flat coverage", async () => {
+  const { cache, lane, options, deps, area } = await transformFixture();
+  const mount = join(cache, "1-vitest.config.ts");
+  await mkdir(mount);
+  await writeFile(join(mount, "a".repeat(40)), "withheld");
+  await symlink(mount, join(cache, "2-vitest.config.ts"), "dir");
+  await symlink(join(mount, "a".repeat(40)), join(lane, "c".repeat(40)));
+  const mounts = await deps.readMounts();
+  mounts.push({ ...mounts[0]!, path: mount });
+  const result = await inventoryStorage(options, { ...deps, readMounts: async () => mounts });
+  expect(result.status).toBe("degraded");
+  expect(result.data.entriesInspected).toBe(6);
+  expect(area(result)).toMatchObject({
+    directExtent: "complete",
+    excluded: 0,
+    measurement: {
+      extent: "lower-bound",
+      excluded: 3,
+      lanes: { matched: 3, complete: 0 },
+      fileBytes: { files: 2, logicalBytes: "5" },
+    },
+  });
+});
+
+it("discards observations obscured by new lane or file mounts", async () => {
+  const { cache, lane, options, deps, area } = await transformFixture();
+  for (const path of [lane, join(lane, "b".repeat(40)), join(cache, "a".repeat(40))]) {
+    let reads = 0;
+    const result = await inventoryStorage(options, {
+      ...deps,
+      readMounts: async () => {
+        const mounts = await deps.readMounts();
+        if (++reads === 2) mounts.push({ ...mounts[0]!, path });
+        return mounts;
+      },
+    });
+    expect(result.status).toBe("degraded");
+    expect(area(result).measurement).toMatchObject({ reason: "changed" });
+    if (path === join(cache, "a".repeat(40))) expect(area(result).fileBytes).toBeUndefined();
+    else expect(area(result).measurement?.fileBytes?.files).toBe(1);
+  }
+});
+
+it("withholds changed lanes and invalidates all totals on cache replacement", async () => {
+  const { cache, lane, options, deps, area } = await transformFixture();
+  for (const replace of [false, true]) {
+    let reads = 0;
+    const result = await inventoryStorage(options, {
+      ...deps,
+      readMounts: async () => {
+        if (++reads === 2) {
+          if (replace) {
+            await rename(cache, cache + "-moved");
+            await mkdir(cache);
+          } else await writeFile(join(lane, "c".repeat(40)), "new");
+        }
+        return deps.readMounts();
+      },
+    });
+    expect(result.status).toBe("degraded");
+    expect(area(result).measurement).toMatchObject({
+      extent: replace ? "unknown" : "lower-bound",
+      reason: "changed",
+    });
+    if (replace) {
+      expect(area(result).fileBytes).toBeUndefined();
+      expect(area(result).measurement?.fileBytes).toBeUndefined();
+    } else {
+      expect(area(result).measurement?.fileBytes).toMatchObject({ files: 1, logicalBytes: "3" });
+    }
+  }
 });
 
 it("counts immediate Codex database metadata once per inode and leaves sessions and unrelated entries opaque", async () => {
