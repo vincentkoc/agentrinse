@@ -39,6 +39,7 @@ async function fixture() {
     cline: { enabled: true, root: join(home, "cline") },
     qwen: { enabled: true, root: join(home, "qwen") },
     goose: { enabled: true, root: join(home, "goose") },
+    crush: { enabled: true, root: join(home, "crush") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -294,6 +295,19 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "logs/cli/2024-01-01/20240102_130000.log",
         "logs/cli/2024-01-01/sub/20240101_135425.log",
         "sessions/session.jsonl",
+      ],
+    },
+    {
+      provider: "crush",
+      relativePath: "logs/crush-2024-01-02T15-04-05.123.log",
+      neighbors: [
+        "logs/crush.log",
+        "logs/crush-panic.log",
+        "logs/crush-2024-01-02T15-04-05.123.log.gz",
+        "logs/crush-2024-02-30T15-04-05.123.log",
+        "logs/crush-2099-01-02T15-04-05.123.log",
+        "crush.db",
+        "logs/nested/crush-2024-01-02T15-04-05.123.log",
       ],
     },
     {

@@ -27,6 +27,7 @@
             "cline",
             "qwen",
             "goose",
+            "crush",
             "grok",
             "openclaw"
           ]
@@ -141,6 +142,17 @@
                 }
               },
               "required": ["gooseDatedLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "crushDatedLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["crushDatedLog"],
               "additionalProperties": false
             },
             {

@@ -14,6 +14,7 @@ const fileDiscovery = {
 const childMatchers = [
   ["qwenDebugLog", "qwen", "debug", "agent-log-store"],
   ["gooseDatedLog", "goose", "logs/cli", "agent-log-store"],
+  ["crushDatedLog", "crush", "logs", "agent-log-store"],
   ["t3ServerTrace", "t3", "userdata/logs", "agent-log-store"],
   ["geminiBackgroundLog", "gemini", "tmp/background-processes", "agent-log-store"],
   ["piToolArchive", "pi", "bin", "agent-cache"],
@@ -39,6 +40,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ geminiBackgroundLog: z.literal(true) }),
       z.strictObject({ qwenDebugLog: z.literal(true) }),
       z.strictObject({ gooseDatedLog: z.literal(true) }),
+      z.strictObject({ crushDatedLog: z.literal(true) }),
       z.strictObject({ t3ServerTrace: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),

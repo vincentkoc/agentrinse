@@ -241,6 +241,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `cline`    | Default `logs/cline.log` only                             |
 | `qwen`     | UUID debug logs except the `latest` target                |
 | `goose`    | Timestamped CLI logs in matching date directories         |
+| `crush`    | UTC timestamped backups of `logs/crush.log`               |
 | `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 

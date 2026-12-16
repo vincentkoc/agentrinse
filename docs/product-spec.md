@@ -3429,6 +3429,7 @@ Exit criteria:
 | Cline CLI diagnostic logs       |         30d | quarantine            | recoverable | 7d undo         |
 | Qwen Code debug logs            |         30d | quarantine            | recoverable | 7d undo         |
 | Goose dated CLI logs            |         30d | quarantine            | recoverable | 7d undo         |
+| Crush rotated logs              |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10   |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state  |         any | report only           | n/a         | provider-owned  |

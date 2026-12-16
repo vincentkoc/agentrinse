@@ -146,6 +146,19 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Crush owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("crush", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/crush",
+            "411 crush run",
+            "420 node inspect.js /data/crush/logs/crush-2024-01-02T15-04-05.123.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

@@ -1,0 +1,27 @@
+{
+  "id": "crush.dated-log",
+  "kind": "provider-file",
+  "provider": "crush",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "crushDatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Crush rotated log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Crush rotated log after 30 days",
+  "subject": "Crush rotated logs",
+  "rootCode": "crush-dated-log-owner-contract",
+  "rootDetail": "Crush rotates logs/crush.log into UTC timestamped backups. The rotation time and modification time must both be old enough.",
+  "tooRecentDetail": "The rotated log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "CRUSH_DATED_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "CRUSH_DATED_LOG_ENUMERATION_FAILED",
+    "truncated": "CRUSH_DATED_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Crush rotated log cleanup"
+  }
+}
