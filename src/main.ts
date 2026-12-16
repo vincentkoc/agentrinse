@@ -524,38 +524,34 @@ export function buildProgram(): Command {
 
   const config = program.command("config").description("Inspect and initialize configuration.");
 
-  config
-    .command("path")
-    .description("Print the resolved configuration path.")
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "explicit JSON config")
-    .action((options: { home?: string; config?: string }) => {
-      process.stdout.write(
-        executeConfigPathCommand({
-          home: options.home ?? homedir(),
-          config: options.config,
-        }).output,
-      );
-    });
+  function configCommand(name: string, description: string, configHelp = "explicit JSON config") {
+    return config
+      .command(name)
+      .description(description)
+      .option("--home <path>", "home directory used for default resolution")
+      .option("--config <path>", configHelp);
+  }
 
-  config
-    .command("init")
-    .description("Create a default configuration without overwriting.")
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "explicit JSON config")
-    .action(async (options: { home?: string; config?: string }) => {
-      const result = await executeConfigInitCommand({
-        home: options.home ?? homedir(),
-        config: options.config,
-      });
+  function configOptions({ home, config }: { home?: string; config?: string }) {
+    return { home: home ?? homedir(), config };
+  }
+
+  configCommand("path", "Print the resolved configuration path.").action((options) => {
+    process.stdout.write(executeConfigPathCommand(configOptions(options)).output);
+  });
+
+  configCommand("init", "Create a default configuration without overwriting.").action(
+    async (options) => {
+      const result = await executeConfigInitCommand(configOptions(options));
       process.stdout.write(result.output);
-    });
+    },
+  );
 
-  config
-    .command("render")
-    .description("Print a validated effective JSON profile after applying overrides in order.")
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "input JSON config")
+  configCommand(
+    "render",
+    "Print a validated effective JSON profile after applying overrides in order.",
+    "input JSON config",
+  )
     .option(
       "--set </field/path=JSON>",
       "set a typed field or replace an entire array; repeatable",
@@ -563,55 +559,25 @@ export function buildProgram(): Command {
       [],
     )
     .action(async (options) => {
-      process.stdout.write(
-        await executeConfigRenderCommand(
-          { home: options.home ?? homedir(), config: options.config },
-          options.set,
-        ),
-      );
+      process.stdout.write(await executeConfigRenderCommand(configOptions(options), options.set));
     });
 
-  config
-    .command("policy")
-    .description(
-      "Print effective cleanup options, built-in provider floors and inventory-only rule IDs as JSON.",
-    )
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "explicit JSON config")
-    .action(async (options) => {
-      process.stdout.write(
-        await executeConfigPolicyCommand({
-          home: options.home ?? homedir(),
-          config: options.config,
-        }),
-      );
-    });
+  configCommand(
+    "policy",
+    "Print effective cleanup options, built-in provider floors and inventory-only rule IDs as JSON.",
+  ).action(async (options) => {
+    process.stdout.write(await executeConfigPolicyCommand(configOptions(options)));
+  });
 
-  config
-    .command("show")
-    .description("Print the effective configuration.")
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "explicit JSON config")
-    .action(async (options: { home?: string; config?: string }) => {
-      const result = await executeConfigShowCommand({
-        home: options.home ?? homedir(),
-        config: options.config,
-      });
-      process.stdout.write(result.output);
-    });
+  configCommand("show", "Print the effective configuration.").action(async (options) => {
+    const result = await executeConfigShowCommand(configOptions(options));
+    process.stdout.write(result.output);
+  });
 
-  config
-    .command("validate")
-    .description("Validate an existing configuration file.")
-    .option("--home <path>", "home directory used for default resolution")
-    .option("--config <path>", "explicit JSON config")
-    .action(async (options: { home?: string; config?: string }) => {
-      const result = await executeConfigValidateCommand({
-        home: options.home ?? homedir(),
-        config: options.config,
-      });
-      process.stdout.write(result.output);
-    });
+  configCommand("validate", "Validate an existing configuration file.").action(async (options) => {
+    const result = await executeConfigValidateCommand(configOptions(options));
+    process.stdout.write(result.output);
+  });
 
   program
     .command("history")
