@@ -69,6 +69,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /T3 Code(?: \([^)]+\))?\.app[/\\]Contents[/\\]/iu,
     /(?:^|\s)(?:\S*[/\\])?t3code-server(?:\s|$)/iu,
   ],
+  cline: [
+    /(?:^|\s)(?:\S*[/\\])?cline(?:-cli|-hub)?(?:\.exe)?(?:\s|$)/iu,
+    /@cline[/\\]cli[/\\]/iu,
+    /[/\\]apps[/\\]cli[/\\]dist[/\\]cline\.js(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

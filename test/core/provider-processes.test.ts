@@ -104,6 +104,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413] });
   });
 
+  it("recognizes Cline CLI owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("cline", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/cline --version",
+            "411 node /opt/lib/node_modules/@cline/cli/dist/index.js",
+            "412 cline-hub serve",
+            "420 node inspect.js /data/cline/logs/cline.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

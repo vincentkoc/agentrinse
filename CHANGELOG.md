@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up Cline CLI’s default diagnostic log after 30 days. Custom log paths and session history stay protected.
+
 - T3 Code users can clear rotated server traces after 30 days. Active traces, provider events and terminal history stay protected.
 
 - Gemini CLI users can clear background command logs after 30 days. Live processes, chats and project histories stay protected.

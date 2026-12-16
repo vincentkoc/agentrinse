@@ -4,6 +4,23 @@ import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("distinguishes the Cline home from the data directory", () => {
+    const spec = PROVIDER_SPECS.cline;
+    const environment = { CLINE_DIR: "/fixture/other", CLINE_DATA_DIR: "/fixture/data" };
+    const home = "/fixture/home";
+    expect(resolveProviderRoot(spec, home, { environment: {} })).toBe("/fixture/home/.cline/data");
+    expect(
+      resolveProviderRoot(spec, home, { environment: { CLINE_DIR: environment.CLINE_DIR } }),
+    ).toBe("/fixture/other/data");
+    expect(resolveProviderRoot(spec, home, { environment })).toBe("/fixture/data");
+    expect(resolveProviderRoot(spec, home, { environment, root: "/fixture/selected" })).toBe(
+      "/fixture/selected",
+    );
+    expect(() =>
+      resolveProviderRoot(spec, home, { environment: { CLINE_DATA_DIR: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("treats GEMINI_CLI_HOME as the parent and an explicit root as the data directory", () => {
     const spec = PROVIDER_SPECS.gemini;
     const environment = { GEMINI_CLI_HOME: "/fixture/other" };

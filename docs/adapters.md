@@ -19,6 +19,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                       | Sessions and downloaded tools                                    | Clean up leftover `fd` and `ripgrep` downloads                                                                                |
 | <img width="22" src="client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)    | Project history and background logs                              | Clean up old background process logs                                                                                          |
 | <img width="22" src="client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                   | Server data and traces                                           | Clean up rotated server traces                                                                                                |
+| <img width="22" src="client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                   | Sessions, databases and CLI logs                                 | Clean up the stale CLI log                                                                                                    |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -188,6 +189,14 @@ under `userdata/logs/`. Only [numbered rotations](https://github.com/pingdotgg/t
 from `server.trace.ndjson.1` through `.10` qualify after 30 days.
 A custom `T3CODE_TRACE_FILE` disables this rule. Live traces, terminal logs,
 provider events, attachments and the thread database stay in place.
+
+### Cline CLI
+
+Cline CLI normally [clears its diagnostic log](https://github.com/cline/cline/blob/df56020eed56a6f375e39f04746968d41d0b4df6/apps/cli/src/logging/adapter.ts#L169-L197)
+after two days. AgentRinse waits 30 days and requires Cline to be closed.
+Only the [default `logs/cline.log`](https://github.com/cline/cline/blob/df56020eed56a6f375e39f04746968d41d0b4df6/apps/cli/src/logging/log-path.ts) under the data
+directory qualifies. A custom `CLINE_LOG_PATH` disables cleanup. Connector
+logs, sessions, databases and settings stay in place.
 
 ### OpenCode
 

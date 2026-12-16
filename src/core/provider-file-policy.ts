@@ -65,6 +65,9 @@ export async function authorizeProviderFileAction(
       `provider-file target is not approved by policy ${action.adapter}:${action.policyId}`,
     );
   }
+  if (policy.provider === "cline" && environment.CLINE_LOG_PATH?.trim()) {
+    throw new Error("Cline CLI uses a custom log file");
+  }
   if (policy.provider === "t3" && environment.T3CODE_TRACE_FILE?.trim()) {
     throw new Error("T3 Code uses a custom trace file");
   }

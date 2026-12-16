@@ -11,6 +11,7 @@ import { hermesRuleset } from "../rules/hermes/inventory.js";
 import { piRuleset } from "../rules/pi/inventory.js";
 import { geminiRuleset } from "../rules/gemini/inventory.js";
 import { t3Ruleset } from "../rules/t3/inventory.js";
+import { clineRuleset } from "../rules/cline/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -26,6 +27,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   pi: piRuleset,
   gemini: geminiRuleset,
   t3: t3Ruleset,
+  cline: clineRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

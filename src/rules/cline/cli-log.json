@@ -1,0 +1,26 @@
+{
+  "id": "cline.cli-log",
+  "kind": "provider-file",
+  "provider": "cline",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "name": "cline.log"
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Cline CLI diagnostic log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Cline CLI diagnostic log after 30 days",
+  "subject": "Cline CLI diagnostic logs",
+  "rootCode": "cline-cli-log-owner-contract",
+  "rootDetail": "Cline CLI clears its default diagnostic log on startup after two days. Connector logs and sessions use separate paths.",
+  "tooRecentDetail": "The diagnostic log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "exact",
+    "includeBasename": true,
+    "inspectionFailed": "CLINE_CLI_LOG_INSPECTION_FAILED",
+    "rootUnsafe": "CLINE_LOG_ROOT_UNSAFE",
+    "rootUnsafeMessage": "Cline CLI cleanup requires a direct log directory."
+  }
+}

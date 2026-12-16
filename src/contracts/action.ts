@@ -118,6 +118,7 @@ export const providerMutationIdSchema = z.enum([
   "pi",
   "gemini",
   "t3",
+  "cline",
   "grok",
   "openclaw",
 ]);
@@ -169,6 +170,7 @@ export const providerFileQuarantineActionSchema = z.discriminatedUnion("adapter"
   providerFileQuarantineActionFor("pi"),
   providerFileQuarantineActionFor("gemini"),
   providerFileQuarantineActionFor("t3"),
+  providerFileQuarantineActionFor("cline"),
   providerFileQuarantineActionFor("grok"),
   providerFileQuarantineActionFor("openclaw"),
 ]);

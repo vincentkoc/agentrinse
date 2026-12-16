@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -183,6 +183,9 @@ Gemini CLI uses the configured `root`, then `$GEMINI_CLI_HOME/.gemini`, then
 
 T3 Code uses the configured `root`, then an absolute `T3CODE_HOME`, then `~/.t3`.
 For `t3 --base-dir`, set `adapters.t3.root` to that base directory.
+
+Cline CLI uses the configured data `root`, then `CLINE_DATA_DIR`, then
+`$CLINE_DIR/data`, then `~/.cline/data`. Use absolute paths for overrides.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`
