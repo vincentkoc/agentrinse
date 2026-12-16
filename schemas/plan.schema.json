@@ -501,6 +501,102 @@
             ]
           },
           {
+            "type": "object",
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "const": "database.owner-maintenance"
+              },
+              "adapter": {
+                "type": "string",
+                "const": "owner-db"
+              },
+              "resourceId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "risk": {
+                "type": "string",
+                "const": "experimental"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "expectedReclaimBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "hookId": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9.-]*$"
+                  },
+                  "hookDigest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "device": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "inode": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "rollback": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "hookId",
+                  "hookDigest",
+                  "path",
+                  "device",
+                  "inode",
+                  "bytes",
+                  "fingerprint",
+                  "rollback"
+                ]
+              }
+            },
+            "required": [
+              "actionId",
+              "type",
+              "adapter",
+              "resourceId",
+              "risk",
+              "description",
+              "expectedReclaimBytes",
+              "target"
+            ]
+          },
+          {
             "oneOf": [
               {
                 "type": "object",
