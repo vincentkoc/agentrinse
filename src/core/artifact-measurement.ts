@@ -17,6 +17,7 @@ const agentStateRoots = new Set([
   ".crush",
   ".kimi-code",
   ".omp",
+  ".dsh",
   ".grok",
   ".openclaw",
   ".opencode",

@@ -17,6 +17,7 @@ import { gooseRuleset } from "../rules/goose/inventory.js";
 import { crushRuleset } from "../rules/crush/inventory.js";
 import { kimiRuleset } from "../rules/kimi/inventory.js";
 import { ompRuleset } from "../rules/omp/inventory.js";
+import { dshRuleset } from "../rules/dsh/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -38,6 +39,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   crush: crushRuleset,
   kimi: kimiRuleset,
   omp: ompRuleset,
+  dsh: dshRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

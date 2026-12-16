@@ -94,6 +94,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /@oh-my-pi[/\\]pi-coding-agent[/\\]/iu,
     /[/\\]oh-my-pi[/\\]packages[/\\]coding-agent[/\\]src[/\\]cli\.ts(?:\s|$)/iu,
   ],
+  dsh: [
+    /(?:^|\s)(?:\S*[/\\])?dsh(?:\.exe)?(?:\s|$)/iu,
+    /@deepseek-ai[/\\]dsh(?:-desktop)?[/\\]/iu,
+    /DeepSeek Harness\.app[/\\]Contents[/\\]/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

@@ -45,6 +45,7 @@ async function fixture() {
     cursor: { enabled: true, root: join(home, "cursor") },
     grok: { enabled: true, root: join(home, "grok") },
     omp: { enabled: true, root: join(home, "omp") },
+    dsh: { enabled: true, root: join(home, "dsh") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -235,6 +236,21 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
   });
 
+  it("refuses lookalike diagnostics without the owner's header", async () => {
+    const { options, old } = await fixture();
+    const target = await old(
+      join(
+        options.home,
+        "dsh",
+        "logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+      ),
+      "manual notes",
+    );
+    const selection = { ...options, provider: "dsh" };
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    expect(await readFile(target, "utf8")).toBe("manual notes");
+  });
+
   it("keeps oh-my-pi logs when a PID is live or becomes unverifiable during removal", async () => {
     const { options, old, handles, layout } = await fixture();
     const target = await old(join(options.home, "omp", "logs/omp.2024-02-29.4000001.log"));
@@ -303,6 +319,7 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     },
     {
       provider: "qwen",
+      payload: "2026-01-23T06:58:02.011Z [DEBUG] startup",
       relativePath: "debug/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
       neighbors: [
         "debug/notes.txt",
@@ -364,6 +381,22 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       ],
     },
     {
+      payload:
+        "WARNING: Raw diagnostics may contain configuration or credential values from plugin errors.",
+      provider: "dsh",
+      relativePath:
+        "logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+      neighbors: [
+        "logs/startup.log",
+        "logs/startup-2023-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+        "logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-16ed-8299-10f44792079c.log",
+        "logs/error-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+        "logs/nested/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+        "sessions/example.jsonl",
+        "config.yaml",
+      ],
+    },
+    {
       provider: "t3",
       relativePath: "userdata/logs/server.trace.ndjson.1",
       neighbors: [
@@ -377,10 +410,9 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     },
   ])(
     "removes only eligible $provider files and refuses active owners",
-    async ({ provider, relativePath, neighbors }) => {
+    async ({ provider, relativePath, neighbors, payload = "old" }) => {
       const { options, old, idle } = await fixture();
       const root = join(options.home, provider);
-      const payload = provider === "qwen" ? "2026-01-23T06:58:02.011Z [DEBUG] startup" : "old";
       const target = await old(join(root, relativePath), payload);
       const keep = await Promise.all(neighbors.map((path) => old(join(root, path))));
       const selection = { ...options, provider };

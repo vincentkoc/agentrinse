@@ -186,6 +186,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411] });
   });
 
+  it("recognizes DeepSeek Harness owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("dsh", {
+        runPs: async () =>
+          [
+            "410 /usr/bin/dsh",
+            "411 node /lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
+            "412 /Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness",
+            "420 node inspect.js /data/dsh/logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

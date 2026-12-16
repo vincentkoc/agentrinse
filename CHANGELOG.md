@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Remove old DeepSeek Harness startup failure reports after checking their timestamp, UUID and generated warning.
+
 - Clean up old oh-my-pi logs and their rotations after confirming the recorded process has exited.
 
 - Clean up Grok Build’s old instrumentation log after checking the installed version, revision and first log entry. Sessions and memory stay protected.

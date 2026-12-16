@@ -246,6 +246,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `cursor`   | Older desktop `main.log` files, excluding the newest launch                        |
 | `grok`     | Default `logs/instrumentation.log` on the [verified build](adapters.md#grok-build) |
 | `omp`      | Dated `omp` logs with a confirmed inactive PID                                     |
+| `dsh`      | Timestamped `startup-…` reports with the Harness warning                           |
 | `opencode` | Dated CLI logs older than the newest ten                                           |
 | `openclaw` | Generated shell snapshots when the adapter is enabled                              |
 

@@ -1,0 +1,16 @@
+{
+  "rule": "dsh.startup-report",
+  "accept": [
+    "logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+    "logs/startup-2024-04-30T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log"
+  ],
+  "reject": [
+    "logs/startup.log",
+    "logs/startup-2023-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+    "logs/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-16ed-8299-10f44792079c.log",
+    "logs/error-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+    "logs/nested/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
+    "sessions/example.jsonl",
+    "config.yaml"
+  ]
+}

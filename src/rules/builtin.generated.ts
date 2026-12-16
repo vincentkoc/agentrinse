@@ -5,18 +5,19 @@ import rule2 from "./cline/cli-log.json" with { type: "json" };
 import rule3 from "./copilot/process-log.json" with { type: "json" };
 import rule4 from "./crush/dated-log.json" with { type: "json" };
 import rule5 from "./cursor/main-log.json" with { type: "json" };
-import rule6 from "./gemini/background-log.json" with { type: "json" };
-import rule7 from "./goose/cli-log.json" with { type: "json" };
-import rule8 from "./grok/instrumentation-log.json" with { type: "json" };
-import rule9 from "./hermes/rotated-log.json" with { type: "json" };
-import rule10 from "./kimi/rotated-log.json" with { type: "json" };
-import rule11 from "./omp/process-log.json" with { type: "json" };
-import rule12 from "./openclaw/shell-snapshot.json" with { type: "json" };
-import rule13 from "./opencode/dated-log.json" with { type: "json" };
-import rule14 from "./pi/tool-archive.json" with { type: "json" };
-import rule15 from "./qwen/debug-log.json" with { type: "json" };
-import rule16 from "./t3/server-trace.json" with { type: "json" };
-import rule17 from "./zed/rotated-log.json" with { type: "json" };
+import rule6 from "./dsh/startup-report.json" with { type: "json" };
+import rule7 from "./gemini/background-log.json" with { type: "json" };
+import rule8 from "./goose/cli-log.json" with { type: "json" };
+import rule9 from "./grok/instrumentation-log.json" with { type: "json" };
+import rule10 from "./hermes/rotated-log.json" with { type: "json" };
+import rule11 from "./kimi/rotated-log.json" with { type: "json" };
+import rule12 from "./omp/process-log.json" with { type: "json" };
+import rule13 from "./openclaw/shell-snapshot.json" with { type: "json" };
+import rule14 from "./opencode/dated-log.json" with { type: "json" };
+import rule15 from "./pi/tool-archive.json" with { type: "json" };
+import rule16 from "./qwen/debug-log.json" with { type: "json" };
+import rule17 from "./t3/server-trace.json" with { type: "json" };
+import rule18 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -38,6 +39,7 @@ export const fileRuleDefinitions = [
   rule15,
   rule16,
   rule17,
+  rule18,
 ];
 // oxfmt-ignore
 export const artifactNames = [
