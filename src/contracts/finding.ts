@@ -32,7 +32,5 @@ export const findingSchema = z.object({
   warnings: z.array(diagnosticSchema),
 });
 
-export type FindingState = z.infer<typeof findingStateSchema>;
-export type FindingConfidence = z.infer<typeof findingConfidenceSchema>;
 export type RootEvidence = z.infer<typeof rootEvidenceSchema>;
 export type Finding = z.infer<typeof findingSchema>;

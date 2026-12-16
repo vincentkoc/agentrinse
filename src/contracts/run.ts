@@ -90,7 +90,5 @@ export const cleanupRunSchema = z.object({
   diagnostics: z.array(diagnosticSchema),
 });
 
-export type ActionExecutionStatus = z.infer<typeof actionExecutionStatusSchema>;
 export type ActionExecution = z.infer<typeof actionExecutionSchema>;
-export type RunStatus = z.infer<typeof runStatusSchema>;
 export type CleanupRun = z.infer<typeof cleanupRunSchema>;
