@@ -12,6 +12,8 @@ The project follows semantic versioning after its first supported release.
 
 - `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.
 
+- `clean --remove-provider-files <id>` previews one provider’s eligible logs and caches. Confirm `--apply` to free the space immediately. Earlier backups stay in place.
+
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
 - OpenCode cleanup keeps the ten newest dated CLI logs and considers older ones after 30 days. The shared server log, snapshots and database stay protected.

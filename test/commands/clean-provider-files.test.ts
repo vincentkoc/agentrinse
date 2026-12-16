@@ -1,0 +1,196 @@
+import { mkdir, readFile, realpath, utimes, writeFile, symlink, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { cleanProviderFiles } from "../../src/commands/clean-provider-files.js";
+import { cleanCommandExitCode } from "../../src/commands/clean.js";
+import { executeUndoCommand } from "../../src/commands/undo.js";
+import * as processes from "../../src/core/provider-processes.js";
+import * as ownership from "../../src/core/process-ownership.js";
+import * as confirmation from "../../src/commands/confirmation.js";
+import { buildProgram } from "../../src/main.js";
+import { stateLayout } from "../../src/state/layout.js";
+import { createFixtureDirectory } from "../helpers/fixture-directory.js";
+
+async function fixture() {
+  const home = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-file-clean-")));
+  const stateDir = join(home, "state");
+  const config = join(home, "config.json");
+  const adapters = {
+    zed: { enabled: true, root: join(home, "zed") },
+    claude: { enabled: true, root: join(home, "claude") },
+    openclaw: { enabled: true, root: join(home, "openclaw") },
+  };
+  const update = async (extra = {}) =>
+    writeFile(config, JSON.stringify({ schemaVersion: 1, adapters, ...extra }));
+  await update();
+  await writeFile(join(home, ".claude.json"), JSON.stringify({ projects: {} }));
+  const old = async (file: string, content = "old") => {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+    await utimes(file, new Date(0), new Date(0));
+    return file;
+  };
+  const zed = await old(join(adapters.zed.root, "logs", "Zed.log.old"));
+  const keep = await old(join(adapters.zed.root, "logs", "Zed.log"));
+  const debug = await old(join(adapters.claude.root, "debug", "old.txt"));
+  const changelog = await old(join(adapters.claude.root, "cache", "changelog.md"));
+  const session = await old(join(adapters.claude.root, "projects", "sentinel.jsonl"));
+  const snapshot = await old(
+    join(adapters.openclaw.root, "cache", "shell-snapshots", "a".repeat(64) + ".sh"),
+    "# OpenClaw exec shell snapshot. Generated; do not edit.\ntrue\n",
+  );
+  const options = { home, stateDir, config, provider: "zed", apply: true, json: true, yes: true };
+  const idle = vi
+    .spyOn(processes, "inspectProviderProcesses")
+    .mockResolvedValue({ status: "idle", pids: [] });
+  const handles = vi
+    .spyOn(ownership, "findProcessesUsingFile")
+    .mockResolvedValue({ status: "idle", matches: [] });
+  return {
+    options,
+    zed,
+    keep,
+    debug,
+    changelog,
+    session,
+    snapshot,
+    update,
+    old,
+    idle,
+    handles,
+    layout: stateLayout(stateDir),
+  };
+}
+
+afterEach(() => vi.restoreAllMocks());
+describe.skipIf(process.platform === "win32")("clean --remove-provider-files", () => {
+  it("previews exact filenames without state and frees bytes for just one provider at a time", async () => {
+    const { options, zed, keep, debug, changelog, session, snapshot, layout } = await fixture();
+    const preview = await cleanProviderFiles({ ...options, yes: false, apply: false });
+    expect(JSON.parse(preview.output)).toMatchObject({
+      command: "clean",
+      status: "ok",
+      data: {
+        risk: "destructive",
+        preview: [{ path: zed, bytes: 3, policyId: "zed.rotated-log" }],
+        removed: [],
+        reclaimedBytes: 0,
+      },
+    });
+    await expect(readdir(layout.root)).rejects.toMatchObject({ code: "ENOENT" });
+    const removed = await cleanProviderFiles(options);
+    expect(JSON.parse(removed.output).data).toMatchObject({ removed: [zed], reclaimedBytes: 3 });
+    await expect(readFile(zed)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of [keep, debug, changelog, session])
+      expect(await readFile(file, "utf8")).toBe("old");
+    const run = removed.run!;
+    const journal = JSON.parse(await readFile(join(layout.runs, run.runId + ".json"), "utf8"));
+    expect(journal.actions).toMatchObject([{ status: "applied", quarantinedBytes: 3 }]);
+    const entry = JSON.parse(
+      await readFile(
+        join(layout.providerQuarantine, journal.actions[0].quarantineEntryId + ".json"),
+        "utf8",
+      ),
+    );
+    expect(entry).toMatchObject({ status: "purged", originalPath: zed, runId: run.runId });
+    const claude = await cleanProviderFiles({ ...options, provider: "claude" });
+    expect(JSON.parse(claude.output).data.removed.sort()).toEqual([debug, changelog].sort());
+    expect(await readFile(session, "utf8")).toBe("old");
+    const openclaw = await cleanProviderFiles({ ...options, provider: "openclaw" });
+    expect(JSON.parse(openclaw.output).data.removed).toEqual([snapshot]);
+    expect(JSON.parse((await cleanProviderFiles(options)).output).data.removed).toEqual([]);
+  });
+
+  it("keeps the entire staging run recoverable on a stale action and never purges earlier runs", async () => {
+    const { options, debug, changelog, handles } = await fixture();
+    handles.mockResolvedValueOnce({ status: "unknown", matches: [], reason: "unavailable" });
+    const pending = await cleanProviderFiles({ ...options, provider: "claude" });
+    expect(cleanCommandExitCode(pending)).toBe(1);
+    expect(JSON.parse(pending.output).data).toMatchObject({ removed: [], reclaimedBytes: 0 });
+    expect(pending.run?.actions.map((a) => a.status)).toEqual(["skipped-stale", "applied"]);
+    const next = await cleanProviderFiles({ ...options, provider: "claude" });
+    expect(JSON.parse(next.output).data.removed).toHaveLength(1);
+    const restored = await executeUndoCommand({ ...options, runId: pending.run!.runId });
+    expect(restored.entries).toHaveLength(1);
+    const original = restored.entries[0]!.originalPath;
+    expect([debug, changelog]).toContain(original);
+    expect(await readFile(original, "utf8")).toBe("old");
+  });
+
+  it("rolls a claimed file back for undo if the rule changes just before truncation", async () => {
+    const { options, zed, handles, update, layout } = await fixture();
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging"))
+        await update({ providerRules: { "zed.rotated-log": { enabled: false } } });
+      return { status: "idle", matches: [] };
+    });
+    await expect(cleanProviderFiles(options)).rejects.toThrow(/Inspect run .*policy changed/);
+    const [manifest] = await readdir(layout.providerQuarantine).then((names) =>
+      names.filter((n) => n.endsWith(".json")),
+    );
+    const saved = JSON.parse(await readFile(join(layout.providerQuarantine, manifest!), "utf8"));
+    expect(saved.status).toBe("quarantined");
+    await executeUndoCommand({ ...options, runId: saved.runId });
+    expect(await readFile(zed, "utf8")).toBe("old");
+  });
+
+  it("requires explicit consent and honors cancellation, pins, disabled rules and active providers", async () => {
+    const { options, zed, update, idle } = await fixture();
+    await expect(cleanProviderFiles({ ...options, yes: false })).rejects.toThrow(/requires --yes/);
+    const prompt = vi.spyOn(confirmation, "confirmMutation").mockResolvedValue(false);
+    await expect(cleanProviderFiles({ ...options, yes: false, json: false })).rejects.toThrow(
+      /cancelled/,
+    );
+    expect(prompt).toHaveBeenCalledWith(expect.stringContaining("cannot be undone"));
+    await update({ pins: [{ path: dirname(zed) }] });
+    await expect(cleanProviderFiles(options)).rejects.toThrow(/pinned/);
+    await update({ providerRules: { "zed.rotated-log": { enabled: false } } });
+    expect((await cleanProviderFiles(options)).run).toBeUndefined();
+    await update({ adapters: { zed: { enabled: false } } });
+    await expect(cleanProviderFiles(options)).rejects.toThrow(/disabled/);
+    await update();
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(options)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    expect(await readFile(zed, "utf8")).toBe("old");
+  });
+
+  it("refuses to act on a changed file after confirmation or a symlink", async () => {
+    const { options, zed, old, debug } = await fixture();
+    vi.spyOn(confirmation, "confirmMutation").mockImplementation(async () => {
+      await writeFile(zed, "replaced");
+      return true;
+    });
+    const result = await cleanProviderFiles({ ...options, json: false, yes: false });
+    expect(result.status).toBe("degraded");
+    expect(await readFile(zed, "utf8")).toBe("replaced");
+    const neighbor = await old(join(options.home, "other"));
+    await symlink(neighbor, join(dirname(debug), "linked.txt"));
+    const result2 = await cleanProviderFiles({ ...options, provider: "claude" });
+    expect(JSON.parse(result2.output).data.removed).not.toContain(neighbor);
+    expect(await readFile(neighbor, "utf8")).toBe("old");
+  });
+
+  it("rejects multiple providers, inventory-only providers and mixed repository flags before discovery", async () => {
+    const { options } = await fixture();
+    for (const args of [
+      ["--repo", options.home],
+      ["--max-risk", "safe"],
+      ["--profile", "fleet"],
+      ["--remove-finished-worktrees"],
+      ["--remove-provider-files", "claude"],
+    ]) {
+      await expect(
+        buildProgram().parseAsync(
+          ["clean", "--home", options.home, "--remove-provider-files", "zed", ...args],
+          { from: "user" },
+        ),
+      ).rejects.toThrow(/without --repo|only one provider/);
+    }
+    for (const provider of ["zed,claude", "cursor", "all", ""])
+      await expect(cleanProviderFiles({ ...options, provider })).rejects.toThrow(/one provider/);
+  });
+});

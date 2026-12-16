@@ -85,20 +85,26 @@ Directories, sessions, transcripts, databases, credentials, configuration,
 plugins, and caches without an explicit file-level owner contract are not
 accepted.
 
+[Immediate removal](automation.md#remove-files-from-one-provider) is a
+separate destructive choice. It stages the selected files using the same
+checks, verifies every manifest against the fresh run under the apply lock
+and purges only that set. Configuration, pins, provider activity, open files
+and plan expiry are checked again before truncation. This bypasses the
+normal recovery wait. No saved plan authorizes immediate removal.
+
 The registered Claude owner contracts are:
 
 - `debug/*.txt`: one direct regular debug file
 - `cache/changelog.md`: the exact rebuildable changelog cache
 
-Both require a minimum age of 30 days and seven days of recoverable
-quarantine. JSONL, nested paths, neighboring or undocumented cache files,
+Both require a minimum age of 30 days. Regular plans keep a seven-day backup. JSONL, nested paths, neighboring or undocumented cache files,
 recent files, incomplete directory enumeration, active Claude processes, and
 open descriptors remain protected.
 
 The registered Zed owner contract is the single exact `Zed.log.old` regular
 file. Its owner root is `$HOME/Library/Logs/Zed` for the native macOS default
 or `logs` beneath an explicit or non-macOS Zed data root. It also requires a
-minimum age of 30 days and seven days of recoverable quarantine. AgentRinse
+minimum age of 30 days. Regular plans keep a seven-day backup. AgentRinse
 does not enumerate the log directory. The active `Zed.log`, ACP logs,
 neighboring files, databases, threads, crash reports, settings, credentials,
 extensions, recent files, active Zed processes, and open descriptors remain

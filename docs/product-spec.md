@@ -1760,6 +1760,11 @@ Default eligibility:
 - at least 14 days since both the newest measured entry and the last HEAD reflog entry
 - repository common directory is available and healthy
 
+The explicit `clean --remove-provider-files <id>` mode previews one enabled
+provider's eligible file rules. With `--apply` and confirmation it may purge
+only files staged by the same complete run. Preview creates no recovery
+state. Ordinary plans remain recoverable. See [provider file removal](automation.md#remove-files-from-one-provider).
+
 The explicit `clean --remove-finished-worktrees` mode requires a merged GitHub
 PR at the exact source repository, branch and commit, including squash merges.
 An open PR or incomplete lookup vetoes removal. A pushed tip or a closed
