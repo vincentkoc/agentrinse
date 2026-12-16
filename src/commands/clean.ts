@@ -186,6 +186,7 @@ function scopedConfig(
     "opencode",
     "hermes",
     "pi",
+    "gemini",
     "grok",
     "runtime",
     "docker",

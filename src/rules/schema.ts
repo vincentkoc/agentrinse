@@ -23,6 +23,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ copilotProcessLog: z.literal(true) }),
       z.strictObject({ hermesRotatedLog: z.literal(true) }),
       z.strictObject({ piToolArchive: z.literal(true) }),
+      z.strictObject({ geminiBackgroundLog: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),
     discovery: z.discriminatedUnion("kind", [
@@ -61,6 +62,13 @@ export const providerFileRuleSchema = z
       !rule.id.startsWith(rule.provider + ".") ||
       (rule.ownerRoot === "zed-log-root" && rule.provider !== "zed") ||
       (rule.discovery.kind === "exact" && !("name" in rule.match)) ||
+      "geminiBackgroundLog" in rule.match !== (rule.provider === "gemini") ||
+      (rule.provider === "gemini" &&
+        (rule.directory.length !== 2 ||
+          rule.directory[0] !== "tmp" ||
+          rule.directory[1] !== "background-processes" ||
+          rule.discovery.kind !== "children" ||
+          rule.resourceKind !== "agent-log-store")) ||
       "piToolArchive" in rule.match !== (rule.provider === "pi") ||
       (rule.provider === "pi" &&
         (rule.directory.length !== 1 ||

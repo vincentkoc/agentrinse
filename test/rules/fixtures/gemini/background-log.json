@@ -1,0 +1,19 @@
+{
+  "rule": "gemini.background-log",
+  "accept": [
+    "tmp/background-processes/background-4000001.log",
+    "tmp/background-processes/background-222.log"
+  ],
+  "reject": [
+    "tmp/background-processes/background-0.log",
+    "tmp/background-processes/background-01.log",
+    "tmp/background-processes/background--1.log",
+    "tmp/background-processes/background-40000010.log",
+    "tmp/background-processes/background-42.log.gz",
+    "tmp/background-processes/debug.log",
+    "tmp/background-processes/nested/background-42.log",
+    "tmp/project/background-42.log",
+    "tmp/history/logs.json",
+    "background-42.log"
+  ]
+}

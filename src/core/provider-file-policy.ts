@@ -7,7 +7,7 @@ import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js
 import { validateRecoveryWindow } from "../config/action-policy.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import type { ProviderFileQuarantineAction } from "../contracts/action.js";
-import { readNames, openCodeLogFloor } from "./provider-file-names.js";
+import { readNames, geminiLogInactive, openCodeLogFloor } from "./provider-file-names.js";
 import { matchProviderFilePolicy, type ProviderFileRule } from "../rules/file-rule.js";
 
 export type ProviderFileOwnerRootOptions = {
@@ -80,6 +80,12 @@ export async function authorizeProviderFileAction(
   }
   if (action.target.ownerRoot !== physicalRoot) {
     throw new Error(`provider-file target is outside the configured ${action.adapter} root`);
+  }
+  if (
+    "geminiBackgroundLog" in policy.match &&
+    !geminiLogInactive(basename(action.target.relativePath))
+  ) {
+    throw new Error("Gemini CLI background process must be confirmed inactive");
   }
   if ("openCodeDatedLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);

@@ -53,6 +53,15 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "gemini") {
+    // GEMINI_CLI_HOME replaces the home directory, not the .gemini directory.
+    const ownerHome = resolveAbsoluteEnvironmentPath(
+      "GEMINI_CLI_HOME",
+      (options.environment ?? process.env).GEMINI_CLI_HOME,
+    );
+    if (ownerHome !== undefined)
+      return spec.defaultRoot(ownerHome, options.platform ?? process.platform);
+  }
   if (spec.id === "opencode") {
     const dataHome = resolveAbsoluteEnvironmentPath(
       "XDG_DATA_HOME",

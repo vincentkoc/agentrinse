@@ -27,7 +27,7 @@ function errorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-function probePid(pid: number): "alive" | "dead" | "unknown" {
+export function probePid(pid: number): "alive" | "dead" | "unknown" {
   try {
     process.kill(pid, 0);
     return "alive";

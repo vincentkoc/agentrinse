@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -177,6 +177,9 @@ Select a single profile by pointing the root at its directory.
 
 Pi uses the configured `root`, an absolute `PI_CODING_AGENT_DIR`, or `~/.pi/agent`.
 For a Pi instance launched with `--agent-dir`, set `adapters.pi.root` to that directory.
+
+Gemini CLI uses the configured `root`, then `$GEMINI_CLI_HOME/.gemini`, then
+`~/.gemini`. Set `GEMINI_CLI_HOME` to the absolute parent of `.gemini`.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

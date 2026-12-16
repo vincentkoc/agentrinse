@@ -1,5 +1,6 @@
 import { basename, sep } from "node:path";
 
+import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
 export type { ProviderFileRule } from "./schema.js";
@@ -46,6 +47,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)
     return /^(?:fd-v|ripgrep-)\d+\.\d+\.\d+-(?:x86_64|aarch64)-(?:apple-darwin|unknown-linux-musl)\.tar\.gz$/u.test(
       name,

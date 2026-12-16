@@ -9,6 +9,7 @@ import { zedRuleset } from "../rules/zed/inventory.js";
 import { opencodeRuleset } from "../rules/opencode/inventory.js";
 import { hermesRuleset } from "../rules/hermes/inventory.js";
 import { piRuleset } from "../rules/pi/inventory.js";
+import { geminiRuleset } from "../rules/gemini/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -22,6 +23,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   opencode: opencodeRuleset,
   hermes: hermesRuleset,
   pi: piRuleset,
+  gemini: geminiRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

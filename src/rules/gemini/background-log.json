@@ -1,0 +1,27 @@
+{
+  "id": "gemini.background-log",
+  "kind": "provider-file",
+  "provider": "gemini",
+  "ownerRoot": "provider-root",
+  "directory": ["tmp", "background-processes"],
+  "match": {
+    "geminiBackgroundLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Gemini CLI background log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Gemini CLI background process log after 30 days",
+  "subject": "Gemini CLI background logs",
+  "rootCode": "gemini-background-log-owner-contract",
+  "rootDetail": "Gemini CLI writes background command output to background-<pid>.log in its dedicated background-processes directory. Project histories have a separate lifecycle.",
+  "tooRecentDetail": "The background log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "GEMINI_BACKGROUND_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "GEMINI_LOG_ENUMERATION_FAILED",
+    "truncated": "GEMINI_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Gemini CLI log cleanup"
+  }
+}

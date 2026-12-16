@@ -58,6 +58,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:@earendil-works|@mariozechner)[/\\]pi-coding-agent[/\\]/iu,
     /[/\\]packages[/\\]coding-agent[/\\](?:src|dist(?:[/\\]bundle)?)[/\\]cli\.[jt]s(?:\s|$)/iu,
   ],
+  gemini: [
+    /(?:^|\s)(?:\S*[/\\])?gemini(?:\.exe)?(?:\s|$)/iu,
+    /@google[/\\]gemini-cli(?:[/\\]|\s|$)/iu,
+    /[/\\]bundle[/\\]gemini\.js(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 
