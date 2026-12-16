@@ -28,6 +28,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     dsh: { enabled: true },
     nanobot: { enabled: true },
     continue: { enabled: true },
+    kilo: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

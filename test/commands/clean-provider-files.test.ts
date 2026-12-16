@@ -48,6 +48,7 @@ async function fixture() {
     dsh: { enabled: true, root: join(home, "dsh") },
     nanobot: { enabled: true, root: join(home, "nanobot") },
     continue: { enabled: true, root: join(home, "continue") },
+    kilo: { enabled: true, root: join(home, "kilo") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -442,6 +443,30 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       ],
     },
     {
+      provider: "kilo",
+      relativePath: "log/2024-01-01T120000.log",
+      neighbors: [
+        "log/2024-02-01T120000.log",
+        "log/2024-02-02T120000.log",
+        "log/2024-02-03T120000.log",
+        "log/2024-02-04T120000.log",
+        "log/2024-02-05T120000.log",
+        "log/2024-02-06T120000.log",
+        "log/2024-02-07T120000.log",
+        "log/2024-02-08T120000.log",
+        "log/2024-02-09T120000.log",
+        "log/2024-02-10T120000.log",
+        "log/dev.log",
+        "log/kilo.log",
+        "log/.log-history",
+        "log/2024-02-30T000000.log",
+        "log/2024-01-01T120000.log.1",
+        "log/sub/2024-01-01T120000.log",
+        "kilo.db",
+        "storage/session/chat.json",
+      ],
+    },
+    {
       provider: "t3",
       relativePath: "userdata/logs/server.trace.ndjson.1",
       neighbors: [
@@ -664,30 +689,33 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     expect(await readFile(path, "utf8")).toBe("old");
   });
 
-  it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {
-    const { options, old, handles, layout } = await fixture();
-    const directory = join(options.home, "opencode", "log");
-    const candidate = await old(join(directory, "2024-01-01T120000.log"));
-    for (let i = 0; i < 10; i++) await old(join(directory, `2025-01-01T12000${i}.log`));
-    const server = await old(join(directory, "opencode.log"));
-    handles.mockImplementation(async (path) => {
-      if (path.endsWith(".payload.purging"))
-        await rename(join(directory, "2025-01-01T120009.log"), join(directory, "retired.log"));
-      return { status: "idle", matches: [] };
-    });
-    await expect(cleanProviderFiles({ ...options, provider: "opencode" })).rejects.toThrow(
-      /ten newer dated logs/,
-    );
-    const [name] = await readdir(layout.providerQuarantine).then((names) =>
-      names.filter((n) => n.endsWith(".json")),
-    );
-    const saved = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
-    expect(saved.status).toBe("quarantined");
-    await executeUndoCommand({ ...options, runId: saved.runId });
-    expect(await readFile(candidate, "utf8")).toBe("old");
-    expect(await readFile(server, "utf8")).toBe("old");
-    expect((await cleanProviderFiles({ ...options, provider: "opencode" })).run).toBeUndefined();
-  });
+  it.each(["opencode", "kilo"] as const)(
+    "keeps the dated log recoverable when %s loses a newer log during removal",
+    async (provider) => {
+      const { options, old, handles, layout } = await fixture();
+      const directory = join(options.home, provider, "log");
+      const candidate = await old(join(directory, "2024-01-01T120000.log"));
+      for (let i = 0; i < 10; i++) await old(join(directory, `2025-01-01T12000${i}.log`));
+      const server = await old(join(directory, `${provider}.log`));
+      handles.mockImplementation(async (path) => {
+        if (path.endsWith(".payload.purging"))
+          await rename(join(directory, "2025-01-01T120009.log"), join(directory, "retired.log"));
+        return { status: "idle", matches: [] };
+      });
+      await expect(cleanProviderFiles({ ...options, provider })).rejects.toThrow(
+        /ten newer dated logs/,
+      );
+      const [name] = await readdir(layout.providerQuarantine).then((names) =>
+        names.filter((n) => n.endsWith(".json")),
+      );
+      const saved = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+      expect(saved.status).toBe("quarantined");
+      await executeUndoCommand({ ...options, runId: saved.runId });
+      expect(await readFile(candidate, "utf8")).toBe("old");
+      expect(await readFile(server, "utf8")).toBe("old");
+      expect((await cleanProviderFiles({ ...options, provider })).run).toBeUndefined();
+    },
+  );
 
   it("rolls a claimed file back for undo if the rule changes just before truncation", async () => {
     const { options, zed, handles, update, layout } = await fixture();

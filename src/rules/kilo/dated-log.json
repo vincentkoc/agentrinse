@@ -1,0 +1,27 @@
+{
+  "id": "kilo.dated-log",
+  "kind": "provider-file",
+  "provider": "kilo",
+  "ownerRoot": "provider-root",
+  "directory": ["log"],
+  "match": {
+    "kiloDatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Kilo Code dated CLI log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a dated Kilo Code CLI log after 30 days, keeping the newest ten",
+  "subject": "Kilo Code dated CLI logs",
+  "rootCode": "kilo-dated-log-owner-contract",
+  "rootDetail": "Kilo Code writes UTC timestamps in its CLI log names and retains the ten newest logs. Developer logs and rotation history are separate.",
+  "tooRecentDetail": "The dated CLI log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "KILO_DATED_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "KILO_DATED_LOG_ENUMERATION_FAILED",
+    "truncated": "KILO_DATED_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Kilo Code dated CLI log cleanup"
+  }
+}

@@ -15,6 +15,7 @@ import { providerFilePolicy, type ProviderRules } from "../config/rule-options.j
 import {
   fileRules,
   matchesRulePath,
+  usesDatedLogFloor,
   providerFilePrefix,
   type ProviderFileRule,
 } from "../rules/file-rule.js";
@@ -120,7 +121,7 @@ export async function collectProviderFileRule(
       } else if ("qwenDebugLog" in rule.match) {
         const latest = await latestQwenLog(directory);
         names = entries.filter((name) => name.toLowerCase() !== latest);
-      } else if ("openCodeDatedLog" in rule.match) {
+      } else if (usesDatedLogFloor(rule.match)) {
         const floor = await openCodeLogFloor(directory, entries, context.now);
         if (!floor) return result;
         names = entries.filter((name) => name < floor);

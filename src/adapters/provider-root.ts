@@ -90,12 +90,14 @@ export function resolveProviderRoot(
     if (ownerHome !== undefined)
       return spec.defaultRoot(ownerHome, options.platform ?? process.platform);
   }
-  if (spec.id === "opencode") {
+  if (spec.id === "opencode" || spec.id === "kilo") {
+    const value = (options.environment ?? process.env).XDG_DATA_HOME;
+    // Kilo strips line breaks in XDG paths before joining the app name.
     const dataHome = resolveAbsoluteEnvironmentPath(
       "XDG_DATA_HOME",
-      (options.environment ?? process.env).XDG_DATA_HOME,
+      spec.id === "kilo" ? value?.replace(/[\r\n]+/gu, "") : value,
     );
-    if (dataHome !== undefined) return join(dataHome, "opencode");
+    if (dataHome !== undefined) return join(dataHome, spec.id);
   }
   if (
     spec.id === "zed" &&

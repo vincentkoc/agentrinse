@@ -249,6 +249,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `dsh`      | Timestamped `startup-…` reports with the Harness warning                           |
 | `nanobot`  | Gateway backups `.1` to `.5`, including instance-specific logs                     |
 | `continue` | Numbered `cn` logs with a valid CLI header                                         |
+| `kilo`     | Dated CLI logs with ten newer logs in the same directory                           |
 | `opencode` | Dated CLI logs older than the newest ten                                           |
 | `openclaw` | Generated shell snapshots when the adapter is enabled                              |
 
