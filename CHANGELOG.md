@@ -8,11 +8,15 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.
+
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
 - `storage --go-build-cache <path>` inventories the standard layout of a selected task-local Go build cache from its immediate shard file metadata. Fuzz and executable directories stay opaque, and mixed or incomplete scans withhold byte totals.
 
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
+
+- `git-inventory --apfs-private-pack-bytes` reports bounded per-owner native APFS private allocation for temporary packs on macOS.
 
 - `storage` reports metadata for immediate hash-named Rustup downloads under the default download directory.
 

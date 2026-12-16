@@ -136,7 +136,10 @@ created for an audit, and each process-ownership probe that `apply` (and
 worktree executors. Both default to 10 seconds and are capped at 120 seconds;
 a timeout remains unknown, not permission to act. `deadlineMs` is the total audit
 budget for a clean/audit pass (default 180 seconds, max 600). `phaseTimeoutMs`
-bounds each probe/collect/classify phase (default 30 seconds, max 120). Progress
+bounds each probe/collect/classify phase (default 30 seconds, max 120).
+In fleet cleanup the repository roster and each checkout have separate
+collection phases. A slow checkout stays protected and other checkouts
+can finish within the overall audit budget. Progress
 events for `--json` clean go to stderr; the final JSON document on stdout includes
 deadline diagnostics and never mixes progress text into stdout. Other
 mutation-time revalidation, including `undo` and `purge`, retains its own
@@ -205,13 +208,15 @@ repository from the planned action rather than `adapters.git.root`.
 
 ## Worktree Quarantine
 
-`worktrees.minAgeMinutes` defaults to 14 days and is measured from the newest
-entry in the complete worktree scan. `worktrees.quarantineTtlMinutes` defaults
-to 7 days and may not exceed 30 days.
+`worktrees.minAgeMinutes` defaults to 14 days and uses the later of the newest
+entry in the complete worktree scan and the latest HEAD reflog entry.
+`worktrees.quarantineTtlMinutes` defaults to 7 days and may not exceed 30 days.
 
-Quarantine is never selected unless `plan.maxRisk` or a command-specific
-`--max-risk` is `recoverable` or higher. It retains all bytes until explicit
-purge.
+Normal cleanup requires a risk ceiling of `recoverable` or higher for
+quarantine. The separate `clean --remove-finished-worktrees` option selects
+only worktrees and explicitly requests immediate purge with `--apply`.
+It honors `worktrees.enabled` and the minimum age. Omit `--max-risk` and
+`--profile` with this option.
 
 ## Artifact Projects
 

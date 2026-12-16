@@ -1,3 +1,5 @@
+import type { GitStatusFacts } from "./status.js";
+
 export type RepositoryGitRunner = (args: string[]) => Promise<string>;
 
 async function gitRefExists(runGit: RepositoryGitRunner, gitRef: string): Promise<boolean> {
@@ -30,9 +32,20 @@ async function gitRefContainsHead(
     requireCompleteHistory &&
     (await runGit(["rev-parse", "--is-shallow-repository"])).trim() !== "false"
   ) {
-    throw new Error("shallow Git history cannot rule out an artifact ref pin");
+    throw new Error("shallow Git history cannot rule out a ref pin");
   }
   return contains;
+}
+
+export async function headActivity(git: RepositoryGitRunner) {
+  const selector = (
+    await git(["reflog", "show", "-1", "--date=unix", "--format=%gD", "HEAD"])
+  ).trim();
+  return Number(/^HEAD@\{(\d+)\}$/u.exec(selector)?.[1]) * 1000;
+}
+
+export async function reachableFromRemote(runGit: RepositoryGitRunner, head: string) {
+  return (await runGit(["rev-list", "--max-count=1", head, "--not", "--remotes"])).trim() === "";
 }
 
 export async function isPushedHead(
@@ -49,27 +62,45 @@ export async function isPushedHead(
     return false;
   }
   if (input.upstream === undefined) {
-    return (
-      (await runGit(["rev-list", "--max-count=1", input.head, "--not", "--remotes"])).trim() === ""
-    );
+    return reachableFromRemote(runGit, input.head);
   }
   const upstream = input.upstream.startsWith("refs/")
     ? input.upstream
     : `refs/remotes/${input.upstream}`;
-  return input.ahead === 0 && (await gitRefContainsHead(runGit, input.head, upstream));
+  return (
+    upstream.startsWith("refs/remotes/") &&
+    input.ahead === 0 &&
+    (await gitRefContainsHead(runGit, input.head, upstream))
+  );
+}
+
+export async function pushedWorktreeStatus(runGit: RepositoryGitRunner, status: GitStatusFacts) {
+  if (!status.head || !status.branch) return false;
+  return isPushedHead(runGit, {
+    head: status.head,
+    ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
+    ahead: status.ahead,
+    remoteConfigured: (await runGit(["remote"])).trim() !== "",
+    detached: false,
+  });
 }
 
 export async function matchingGitRefPins(
   runGit: RepositoryGitRunner,
   head: string,
   gitRefs: readonly string[],
-  options: { requireCompleteHistory?: boolean } = {},
 ): Promise<string[]> {
   const matches: string[] = [];
   for (const gitRef of gitRefs) {
-    if (await gitRefContainsHead(runGit, head, gitRef, options.requireCompleteHistory)) {
+    if (await gitRefContainsHead(runGit, head, gitRef, true)) {
       matches.push(gitRef);
     }
   }
   return matches;
+}
+
+export function githubOrigin(value: string) {
+  return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u
+    .exec(value.trim())?.[1]
+    ?.toLowerCase();
 }

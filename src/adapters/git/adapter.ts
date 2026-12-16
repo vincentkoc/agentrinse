@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { promisify } from "node:util";
 
 import { DEFAULT_WORKTREE_RETENTION } from "../../config/defaults.js";
 import type { AgentRinseConfig } from "../../config/schema.js";
@@ -25,28 +23,35 @@ import {
   type ProcessOwnershipResult,
 } from "../../core/process-ownership.js";
 import type { ReachabilityIndex } from "../../core/reachability.js";
-import { worktreeProtectionRoots } from "../../rules/git/worktree.js";
+import {
+  confirmedRetention,
+  sessionProtection,
+  worktreeProtectionRoots,
+} from "../../rules/git/worktree.js";
 import { shouldDeferProcessOwnership } from "../../rules/git/registration.js";
+import { worktreeGit } from "./inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "./porcelain.js";
-import { isPushedHead, matchingGitRefPins } from "./refs.js";
+import type { FinishCheck, Completion } from "./finished.js";
+import { headActivity, isPushedHead, matchingGitRefPins } from "./refs.js";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
   type GitStatusFacts,
 } from "./status.js";
 
-const execFileAsync = promisify(execFile);
 export type GitRunner = (args: string[], signal?: AbortSignal) => Promise<string>;
 export type GitPathExists = (path: string) => Promise<boolean>;
 export type GitProcessProbe = (path: string) => Promise<ProcessOwnershipResult>;
 export type GitWorktreeOptions = Pick<AgentRinseConfig["audit"], "maxEntries" | "measureBytes"> &
-  Partial<Pick<AgentRinseConfig["audit"], "gitTimeoutMs">> &
+  Partial<Pick<AgentRinseConfig["audit"], "gitTimeoutMs" | "processOwnershipTimeoutMs">> &
   AgentRinseConfig["worktrees"] & {
     platform: NodeJS.Platform;
   };
 export type GitWorktreeDependencies = {
-  // Report-only grading selects a member after the full native roster establishes the main.
+  // Select a member only after the full native roster establishes the main.
   selectedPath?: string;
+  revalidatePath?: string;
+  finish?: FinishCheck | undefined;
   measure?: typeof measurePath;
   mountProbe?: (path: string) => Promise<MountBoundaryResult>;
   inspect?: typeof lstat;
@@ -68,20 +73,6 @@ const DEFAULT_OPTIONS: GitWorktreeOptions = {
 // `git ls-files -z --stage` and `-z -v` scale with the index: about 100 bytes per tracked file.
 // 4 MiB failed whole-repository inspection at roughly 40k files.
 export const GIT_OUTPUT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-
-async function defaultGitRunner(
-  args: string[],
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: GIT_OUTPUT_MAX_BUFFER_BYTES,
-    timeout: timeoutMs,
-    signal,
-  });
-  return result.stdout;
-}
 
 function isMissing(error: unknown): boolean {
   return (
@@ -137,7 +128,13 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
   ) {
     const runner: GitRunner =
       runGit ??
-      ((args, signal) => defaultGitRunner(args, this.options.gitTimeoutMs ?? 10_000, signal));
+      ((args, signal) =>
+        worktreeGit(
+          args,
+          this.options.gitTimeoutMs ?? 10_000,
+          signal,
+          GIT_OUTPUT_MAX_BUFFER_BYTES,
+        ));
     this.runGit = async (args, signal) => {
       signal?.throwIfAborted();
       const output = await runner(args, signal);
@@ -243,17 +240,34 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
     const resources: ResourceSnapshot[] = [];
     const diagnostics: Diagnostic[] = [];
 
-    for (const record of records) {
-      signal?.throwIfAborted();
-      if (
-        this.dependencies.selectedPath !== undefined &&
-        record.path !== this.dependencies.selectedPath
-      )
-        continue;
+    const observedAt = context.now.toISOString();
+    const fleet =
+      this.dependencies.discovery?.records !== undefined &&
+      this.dependencies.selectedPath === undefined;
+    const pins = this.reachability?.activeGitRefs(observedAt) ?? [];
+    const selected = this.dependencies.selectedPath ?? this.dependencies.revalidatePath;
+    const inspect = async (
+      member: AuditContext,
+      record: GitWorktreeRecord,
+      resource: ResourceSnapshot["resource"] & { path: string },
+    ) => {
+      const diagnostics: Diagnostic[] = [];
+      const { signal } = member;
+      const worktreePath = resource.path;
+      const runGit = (args: string[]) => this.runGit(args, signal);
+      if (pins.length && fleet && observer?.inspectSeparately)
+        signal?.addEventListener(
+          "abort",
+          () => {
+            this.reachability?.bindGitRefsToPath(worktreePath, [], observedAt, false);
+          },
+          { once: true },
+        );
+      let stats: Awaited<ReturnType<typeof lstat>> | undefined;
       let exists = true;
       let pathInspectionFailed = false;
       try {
-        const stats = await (this.dependencies.inspect ?? lstat)(record.path);
+        stats = await (this.dependencies.inspect ?? lstat)(record.path);
         exists = stats.isDirectory() && !stats.isSymbolicLink();
       } catch (error) {
         signal?.throwIfAborted();
@@ -271,8 +285,44 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       }
 
       signal?.throwIfAborted();
-      const worktreePath = resolve(record.path);
-      const canonicalKey = `git:git-worktree:${worktreePath}`;
+      const registration = {
+        missing: !exists && stats === undefined,
+        isMain: worktreePath === mainWorktreePath,
+        platform: this.options.platform,
+        detached: record.detached,
+        bare: record.bare,
+        locked: record.locked,
+        prunable: record.prunable,
+      };
+      // The root itself participates in measurePath. A recent write is conclusive
+      // for retention only. Ref pins still need full binding for nested artifacts.
+      if (fleet && exists && stats && record.head && !pins.length) {
+        const ageMinutes = Math.max(0, (context.now.getTime() - Number(stats.mtimeMs)) / 60_000);
+        if (
+          ageMinutes < this.options.minAgeMinutes ||
+          record.detached ||
+          record.locked !== undefined ||
+          record.prunable !== undefined ||
+          this.reachability?.rootsForResource(resource, {}, observedAt).some(sessionProtection)
+        ) {
+          const snapshot = {
+            resource,
+            observedAt,
+            exists,
+            facts: {
+              ...registration,
+              head: record.head,
+              branch: record.branch?.replace(/^refs\/heads\//u, ""),
+              ageMinutes,
+              directoryMtimeMs: Number(stats.mtimeMs),
+              inspectionComplete: false,
+              processOwnershipDeferred: true,
+              reportOnly: true,
+            },
+          };
+          return { snapshot, diagnostics };
+        }
+      }
       let inspectionComplete = exists && !pathInspectionFailed;
       let status: GitStatusFacts | undefined;
       let gitRefs: string[] = [];
@@ -280,6 +330,9 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       let remotes: string[] = [];
       let remoteReachable = false;
       let remoteHistoryComplete = true;
+      let completion: Completion | undefined;
+      let lastActivityMs: number | undefined;
+      let ageMinutes: number | undefined;
       let repositoryCommonDir: string | undefined;
       let measurement: Measurement | undefined;
       let mountBoundaries: MountBoundaryResult = {
@@ -289,7 +342,6 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       };
       let hasSubmodules = false;
       let statusSuppressedEntries = 0;
-      let stats: Awaited<ReturnType<typeof lstat>> | undefined;
       const operations = new Set<string>();
       let processOwnership: ProcessOwnershipResult = {
         status: "unknown",
@@ -347,16 +399,10 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           );
           const head = status.head ?? record.head;
           if (head !== undefined) {
-            const configuredPins =
-              this.reachability?.activeGitRefs(context.now.toISOString()) ?? [];
+            const git = (args: string[]) => runGit(["-C", worktreePath, ...args]);
             let matchingPins: string[] = [];
             try {
-              matchingPins = await matchingGitRefPins(
-                (args) => runGit(["-C", worktreePath, ...args]),
-                head,
-                configuredPins,
-                { requireCompleteHistory: this.dependencies.selectedPath !== undefined },
-              );
+              matchingPins = await matchingGitRefPins(git, head, pins);
             } catch (error) {
               signal?.throwIfAborted();
               gitRefInspectionComplete = false;
@@ -376,23 +422,19 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
               .filter((value): value is string => value !== undefined)
               .filter((value, index, values) => values.indexOf(value) === index)
               .sort();
-            remoteReachable = await isPushedHead((args) => runGit(["-C", worktreePath, ...args]), {
-              head,
-              ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
-              ahead: status.ahead,
-              remoteConfigured: remotes.length > 0,
-              detached: record.detached,
-            });
-            if (
-              this.dependencies.selectedPath !== undefined &&
-              remotes.length > 0 &&
-              !record.detached &&
-              !remoteReachable
-            ) {
-              remoteHistoryComplete =
-                (
-                  await runGit(["-C", worktreePath, "rev-parse", "--is-shallow-repository"])
-                ).trim() === "false";
+            if (!this.dependencies.finish) {
+              remoteReachable = await isPushedHead(git, {
+                head,
+                ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
+                ahead: status.ahead,
+                remoteConfigured: remotes.length > 0,
+                detached: record.detached,
+              });
+              if (remotes.length > 0 && !record.detached && !remoteReachable) {
+                remoteHistoryComplete =
+                  (await git(["rev-parse", "--is-shallow-repository"])).trim() === "false";
+                if (!remoteHistoryComplete) inspectionComplete = false;
+              }
             }
           } else {
             gitRefInspectionComplete = false;
@@ -408,10 +450,16 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           const untrackedCount = status?.untracked ?? 0;
           const conflictedCount = status?.conflicted ?? 0;
           const ignoredCount = status?.ignored ?? 0;
-          const ageMinutes =
-            measurement === undefined
-              ? undefined
-              : Math.max(0, (context.now.getTime() - measurement.newestMtimeMs) / 60_000);
+          if (measurement && !measurement.truncated && status.head) {
+            // A checkout or empty commit can move HEAD without touching any tracked file.
+            const headTime = await headActivity((args) => runGit(["-C", worktreePath, ...args]));
+            if (Number.isNaN(new Date(headTime).getTime())) {
+              inspectionComplete = false;
+            } else {
+              lastActivityMs = Math.max(measurement.newestMtimeMs, headTime);
+              ageMinutes = Math.max(0, (context.now.getTime() - lastActivityMs) / 60_000);
+            }
+          }
           const deferOwnership = shouldDeferProcessOwnership({
             isMain: worktreePath === mainWorktreePath,
             platform: this.options.platform,
@@ -431,6 +479,26 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           } else {
             signal?.throwIfAborted();
             processOwnership = await this.processProbe(worktreePath);
+          }
+          if (
+            this.dependencies.finish &&
+            !deferOwnership &&
+            processOwnership.status === "idle" &&
+            inspectionComplete &&
+            status.branch &&
+            status.head &&
+            !statusSuppressedEntries &&
+            !operations.size &&
+            !record.detached &&
+            !hasSubmodules &&
+            remotes.length
+          ) {
+            completion = await this.dependencies.finish(
+              (args) => runGit(["-C", worktreePath, ...args]),
+              status,
+              signal,
+            );
+            if (completion.state === "unknown") inspectionComplete = false;
           }
           if (
             (!deferOwnership && processOwnership.status === "unknown") ||
@@ -467,30 +535,22 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       const untracked = status?.untracked ?? 0;
       const conflicted = status?.conflicted ?? 0;
       const ignored = status?.ignored ?? 0;
-      resources.push({
-        resource: {
-          id: `git:git-worktree:${sha256(canonicalKey)}`,
-          adapter: this.id,
-          kind: "git-worktree",
-          canonicalKey,
-          displayName: worktreePath === mainWorktreePath ? "Main worktree" : "Linked worktree",
-          path: worktreePath,
-        },
-        observedAt: context.now.toISOString(),
+      const snapshot: ResourceSnapshot = {
+        resource,
+        observedAt,
         exists,
         facts: {
-          isMain: worktreePath === mainWorktreePath,
+          ...registration,
           head: status?.head ?? record.head,
           branch: status?.branch ?? record.branch,
           upstream: status?.upstream,
           gitRefs,
-          ...(this.dependencies.selectedPath === undefined
-            ? {}
-            : { gitRefInspectionComplete, remoteHistoryComplete }),
-          detached: record.detached,
-          bare: record.bare,
-          locked: record.locked,
-          prunable: record.prunable,
+          gitRefInspectionComplete,
+          remoteHistoryComplete,
+          ...(this.dependencies.finish
+            ? { finishState: completion?.state ?? "unchecked", finishReason: completion?.reason }
+            : {}),
+          statusComplete: status !== undefined,
           repositoryCommonDir,
           device: stats?.dev,
           inode: stats?.ino,
@@ -504,12 +564,9 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           mountBoundaryPaths: mountBoundaries.paths,
           mountBoundaryReason:
             mountBoundaries.status === "unknown" ? mountBoundaries.reason : undefined,
-          ageMinutes:
-            measurement === undefined
-              ? undefined
-              : Math.max(0, (context.now.getTime() - measurement.newestMtimeMs) / 60_000),
+          lastActivityMs,
+          ageMinutes,
           hasSubmodules,
-          platform: this.options.platform,
           staged,
           modified,
           untracked,
@@ -534,9 +591,12 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           remoteReachable,
           remoteConfigured,
           unpushed:
-            status?.upstream !== undefined
-              ? ahead > 0
-              : remoteConfigured && !record.detached && !remoteReachable,
+            !this.dependencies.finish &&
+            inspectionComplete &&
+            remoteConfigured &&
+            !record.detached &&
+            !remoteReachable &&
+            remoteHistoryComplete,
           remoteProof:
             status?.upstream !== undefined
               ? "configured-upstream"
@@ -548,8 +608,40 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           processOwnershipDeferred,
         },
         ...(measurement === undefined ? {} : { measuredBytes: measurement.bytes }),
-      });
-      observer?.reportResource(resources[resources.length - 1]!);
+      };
+      return { snapshot, diagnostics };
+    };
+    for (const record of records) {
+      signal?.throwIfAborted();
+      if (selected !== undefined && record.path !== selected) continue;
+      const worktreePath = resolve(record.path);
+      const canonicalKey = `git:git-worktree:${worktreePath}`;
+      const resource = {
+        id: `git:git-worktree:${sha256(canonicalKey)}`,
+        adapter: this.id,
+        kind: "git-worktree" as const,
+        canonicalKey,
+        displayName: worktreePath === mainWorktreePath ? "Main worktree" : "Linked worktree",
+        path: worktreePath,
+      };
+      if (fleet && observer?.inspectSeparately) {
+        // Membership is already known. One slow checkout must not consume its
+        // siblings' collection budget or invalidate completed observations.
+        const member = {
+          resource,
+          observedAt,
+          exists: false,
+          facts: { head: record.head, branch: record.branch },
+        };
+        resources.push(member);
+        observer.reportResource(member);
+        observer.inspectSeparately(member, (ctx) => inspect(ctx, record, resource));
+      } else {
+        const result = await inspect(context, record, resource);
+        resources.push(result.snapshot);
+        diagnostics.push(...result.diagnostics);
+        observer?.reportResource(result.snapshot);
+      }
     }
     return { resources, diagnostics };
   }
@@ -592,7 +684,13 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
         detail: "Worktree quarantine is disabled by configuration.",
       });
     }
-    const eligible = resource.exists && roots.length === 0;
+    const eligible =
+      resource.exists && roots.length === 0 && resource.facts.inspectionComplete === true;
+    const decided =
+      (resource.facts.missing === true &&
+        (resource.facts.locked !== undefined || resource.facts.prunable !== undefined)) ||
+      (resource.exists &&
+        (resource.facts.inspectionComplete === true || roots.some(confirmedRetention)));
     const candidateActions: WorktreeQuarantineAction[] =
       eligible && this.dependencies.selectedPath === undefined ? [this.actionFor(resource)] : [];
 
@@ -602,13 +700,8 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       auditId: context.auditId,
       observedAt,
       resource: resource.resource,
-      state: eligible
-        ? "eligible"
-        : resource.exists && resource.facts.inspectionComplete === true
-          ? "protected"
-          : "unknown",
-      confidence:
-        resource.exists && resource.facts.inspectionComplete === true ? "certain" : "unknown",
+      state: eligible ? "eligible" : decided ? "protected" : "unknown",
+      confidence: decided ? "certain" : "unknown",
       roots,
       facts: resource.facts,
       candidateActions,

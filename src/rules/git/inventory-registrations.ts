@@ -1,5 +1,6 @@
 import type { BigIntStats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { githubOrigin } from "../../adapters/git/refs.js";
 import { inventoryGit } from "../../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "../../adapters/git/porcelain.js";
 import {
@@ -129,11 +130,6 @@ export function protectedCheckout(path: string) {
       protectedStorageName(part) &&
       !([".codex", ".claude"].includes(part) && parts[i + 1] === "worktrees"),
   );
-}
-function githubOrigin(value: string) {
-  return /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u
-    .exec(value.trim())?.[1]
-    ?.toLowerCase();
 }
 async function readSlot(
   admin: string,

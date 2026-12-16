@@ -17,6 +17,7 @@ import { inventoryPath } from "../rules/git/inventory-path.js";
 import { GitIdentityLedger } from "../rules/git/inventory-bytes.js";
 import { packHeaderCounts, packHeaderReadLimit } from "../rules/git/temporary-pack-header.js";
 import { inventoryPackStore } from "../rules/git/inventory-packs.js";
+import { apfsPrivatePackProbeLimit } from "../rules/git/temporary-pack-apfs.js";
 import {
   inventoryRegistrations,
   type ReviewRegistrations,
@@ -33,6 +34,7 @@ export type GitInventoryOptions = {
   gwtStatusStdin?: boolean;
   looseObjects?: boolean;
   packHeaders?: boolean;
+  apfsPrivatePackBytes?: boolean;
   redact?: boolean;
   json?: boolean;
 };
@@ -88,6 +90,9 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     discovery = { remaining: 50_000 },
     slotsBudget = { remaining: 100_000 };
   const headerBudget = options.packHeaders ? { remaining: packHeaderReadLimit } : undefined;
+  const apfsPrivateBudget = options.apfsPrivatePackBytes
+    ? { remaining: apfsPrivatePackProbeLimit }
+    : undefined;
   const explicit = new Set(options.repo.map((p) => repoPath(p, home)));
   const paths = new Set(explicit),
     parents = [...new Set(options.repoRoot.map((p) => repoPath(p, home)))].sort();
@@ -193,7 +198,14 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     const packLedger = new GitIdentityLedger();
     const adminLedger = new GitIdentityLedger();
     const reviews: ReviewRegistrations[] = [];
-    const packs = await inventoryPackStore(owner.common, mounts, budget, packLedger, headerBudget);
+    const packs = await inventoryPackStore(
+      owner.common,
+      mounts,
+      budget,
+      packLedger,
+      headerBudget,
+      apfsPrivateBudget,
+    );
     const worktrees = await inventoryRegistrations(
       owner,
       roots,
@@ -244,6 +256,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       changedSections.length ||
       (looseObjects && looseObjects.coverage !== "complete") ||
       packs.changedTemporaryNames ||
+      (packs.apfsPrivate && packs.apfsPrivate.coverage !== "complete") ||
       packs.observedPackHeaders?.withheld ||
       packs.observedPackHeaders?.readLimitSkipped ||
       !["direct-complete", "missing"].includes(packs.packCoverage) ||
@@ -464,7 +477,13 @@ export async function executeGitInventory(
       const changed = r.changedSections?.length
         ? `  changed sections: ${r.changedSections.join(", ")}`
         : "";
-      return `${r.coverage}  ${r.path}  ${pack}, ${registrations}${changed}`;
+      const apfs = r.packs?.apfsPrivate;
+      const privateBytes = apfs
+        ? "observedPrivateBytes" in apfs
+          ? `; APFS private (${apfs.coverage}): ${apfs.observedPrivateBytes ?? "unknown"} bytes across ${apfs.measured} measured packs (${apfs.measuredAllocatedBytes ?? "unknown"} allocated bytes, ${apfs.withheld} withheld, ${apfs.budgetSkipped} skipped)`
+          : "; APFS private: unavailable"
+        : "";
+      return `${r.coverage}  ${r.path}  ${pack}, ${registrations}${changed}${privateBytes}`;
     }),
   ];
   return lines.join("\n") + "\n";
