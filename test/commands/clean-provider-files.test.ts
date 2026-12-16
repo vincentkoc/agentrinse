@@ -1,5 +1,6 @@
 import {
   rename,
+  chmod,
   mkdir,
   readFile,
   realpath,
@@ -42,6 +43,7 @@ async function fixture() {
     crush: { enabled: true, root: join(home, "crush") },
     kimi: { enabled: true, root: join(home, "kimi") },
     cursor: { enabled: true, root: join(home, "cursor") },
+    grok: { enabled: true, root: join(home, "grok") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -361,6 +363,78 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
     },
   );
+
+  async function grokFixture() {
+    const { options, old, idle, handles, layout } = await fixture();
+    const selection = { ...options, provider: "grok" };
+    const root = join(options.home, "grok");
+    const line =
+      '{"timestamp":"2024-02-29T14:02:03.042Z","level":"INFO","fields":{"message":"process started"},"target":"xai_grok_instrumentation"}\n';
+    const target = await old(join(root, "logs", "instrumentation.log"), line);
+    const launcher = join(root, "bin", "grok");
+    async function install(revision: string) {
+      await mkdir(dirname(launcher), { recursive: true });
+      await writeFile(
+        launcher,
+        '#!/bin/sh\n[ "$1" = --version ] || exit 1\necho \'grok 0.2.112 (' +
+          revision +
+          ") [stable]'\n",
+      );
+      await chmod(launcher, 0o700);
+    }
+    return { selection, old, root, line, target, idle, handles, layout, install };
+  }
+
+  it("requires the pinned Grok revision and its default structured instrumentation log", async () => {
+    const { selection, old, root, line, target, idle, install } = await grokFixture();
+    const keep = await Promise.all(
+      [
+        "logs/instrumentation.trace.json",
+        "logs/unified.jsonl",
+        "logs/other.log",
+        "logs/archive/instrumentation.log",
+        "sessions/example.jsonl",
+        "debug/sample.txt",
+        "memory/notes.md",
+        "config.toml",
+      ].map((path) => old(join(root, path))),
+    );
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await install("1234567");
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await install("5da6962");
+    vi.stubEnv("GROK_INSTRUMENTATION_LOG", target);
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    vi.unstubAllEnvs();
+    await old(target, line.replace("xai_grok_instrumentation", "other"));
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await old(target, line);
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    idle.mockResolvedValue({ status: "idle", pids: [] });
+    expect(JSON.parse((await cleanProviderFiles(selection)).output).data.removed).toEqual([target]);
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const path of keep) expect(await readFile(path, "utf8")).toBe("old");
+  });
+
+  it("keeps the Grok log recoverable if the installed build changes during removal", async () => {
+    const { selection, target, line, install, layout, handles } = await grokFixture();
+    await install("2a81857");
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging")) await install("1234567");
+      return { status: "idle", matches: [] };
+    });
+    await expect(cleanProviderFiles(selection)).rejects.toThrow(/version or revision/);
+    const [name] = (await readdir(layout.providerQuarantine)).filter((file) =>
+      file.endsWith(".json"),
+    );
+    const entry = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+    expect(entry.status).toBe("quarantined");
+    await executeUndoCommand({ ...selection, runId: entry.runId });
+    expect(await readFile(target, "utf8")).toBe(line);
+  });
 
   it("protects the newest Cursor launch, non-log content and editor state", async () => {
     const { options, old, idle } = await fixture();

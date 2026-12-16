@@ -92,6 +92,12 @@ export const providerFileRuleSchema = z
               rule.directory.join("/") !== directory ||
               rule.resourceKind !== kind)),
       ) ||
+      (rule.provider === "grok" &&
+        (rule.discovery.kind !== "exact" ||
+          rule.directory.join("/") !== "logs" ||
+          rule.resourceKind !== "agent-log-store" ||
+          !("name" in rule.match) ||
+          rule.match.name !== "instrumentation.log")) ||
       (rule.provider === "openclaw" && rule.discovery.kind !== "native") ||
       (rule.discovery.kind === "native" &&
         (rule.provider !== "openclaw" ||

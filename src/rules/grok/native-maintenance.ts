@@ -24,7 +24,7 @@ export function classifyOwnership(
     {
       code: "provider-owned-report-only",
       detail:
-        "Grok owns sessions, memory, logs, worktrees, plugins, credentials, configuration, and runtime assets; AgentRinse does not mutate them.",
+        "Grok owns sessions, memory, worktrees, plugins, credentials, configuration and runtime assets. Only its default instrumentation log has a separate file cleanup rule.",
     },
   ]);
 }

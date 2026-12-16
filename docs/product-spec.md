@@ -2387,7 +2387,9 @@ directory-level owner-root finding.
 - logs may be classified only after their content and retention contract are
   understood
 - version mismatch degrades the adapter to directory-level size reporting
-- no mutation in the initial adapter
+- only the default `logs/instrumentation.log` is eligible after 30 days and
+  an exact installed build match. Check the first structured event, reject custom
+  log destinations and revalidate the build before quarantine and purge.
 
 The inspected source runs memory GC during session initialization:
 
@@ -2399,10 +2401,10 @@ The inspected source runs memory GC during session initialization:
   is preserved
 
 This sweep has no tagged, user-invokable cleanup contract. AgentRinse reports
-the native behavior but does not invoke it, and every finding emits
+the native behavior but does not invoke it. Directory findings emit
 `grok-cleanup-owner-contract-unavailable`.
 
-Every finding exposes the version-probe contract, owner-executable binding
+Each directory finding exposes the version-probe contract, owner-executable binding
 status, installed-version status, parsed installed version, build revision and
 channel when available, source version, source commit, upstream source
 revision, inventory scope, native memory-GC contract, and mutation refusal.
@@ -3409,41 +3411,42 @@ Exit criteria:
 
 ## Default Policy Table
 
-| Resource                        | Default age | Action                | Risk        | Recovery        |
-| ------------------------------- | ----------: | --------------------- | ----------- | --------------- |
-| active worktree                 |         any | none                  | n/a         | protected       |
-| dirty worktree                  |         any | none                  | n/a         | protected       |
-| unpushed worktree               |         any | none                  | n/a         | protected       |
-| locked worktree                 |         any | none                  | n/a         | protected       |
-| inactive worktree artifacts     |          3d | remove artifacts      | safe        | rebuild         |
-| clean unreachable worktree      |         14d | quarantine            | recoverable | 7d undo         |
-| Codex/Claude sessions           |         any | report only           | n/a         | provider-owned  |
-| Cursor workspace/global state   |         any | report + native facts | n/a         | editor-owned    |
-| GitHub Copilot sessions         |         any | report only           | n/a         | provider-owned  |
-| Zed database/agent state        |         any | report only           | n/a         | editor-owned    |
-| Zed `Zed.log.old`               |         30d | quarantine            | recoverable | 7d undo         |
-| Hermes Agent rotated logs       |         30d | quarantine            | recoverable | 7d undo         |
-| Pi tool archives                |         30d | quarantine            | recoverable | 7d undo         |
-| Gemini CLI background logs      |         30d | quarantine            | recoverable | 7d undo         |
-| T3 Code rotated server traces   |         30d | quarantine            | recoverable | 7d undo         |
-| Cline CLI diagnostic logs       |         30d | quarantine            | recoverable | 7d undo         |
-| Qwen Code debug logs            |         30d | quarantine            | recoverable | 7d undo         |
-| Goose dated CLI logs            |         30d | quarantine            | recoverable | 7d undo         |
-| Crush rotated logs              |         30d | quarantine            | recoverable | 7d undo         |
-| Kimi Code rotated global logs   |         30d | quarantine            | recoverable | 7d undo         |
-| Cursor desktop main logs        |         30d | quarantine            | recoverable | 7d undo         |
-| OpenCode dated logs beyond 10   |         30d | quarantine            | recoverable | 7d undo         |
-| OpenCode DB/snapshots/live logs |         any | report + native facts | n/a         | provider-owned  |
-| Grok Build sessions/task state  |         any | report only           | n/a         | provider-owned  |
-| Codex logs DB free pages        |   threshold | report only           | n/a         | phase 4         |
-| dangling Docker image           |         any | report only           | n/a         | protected       |
-| Docker build cache              |          7d | report + owner facts  | n/a         | protected       |
-| unlabeled stopped container     |         any | report only           | n/a         | owner decision  |
-| labeled stopped container       |         14d | report only           | n/a         | future design   |
-| Docker network                  |         any | report only           | n/a         | protected       |
-| Docker volume                   |         any | report only           | n/a         | protected       |
-| old agent runtime               |         14d | report, later remove  | safe        | package manager |
-| Mole cleanup                    |         any | handoff               | external    | Mole-owned      |
+| Resource                                           | Default age | Action                | Risk        | Recovery        |
+| -------------------------------------------------- | ----------: | --------------------- | ----------- | --------------- |
+| active worktree                                    |         any | none                  | n/a         | protected       |
+| dirty worktree                                     |         any | none                  | n/a         | protected       |
+| unpushed worktree                                  |         any | none                  | n/a         | protected       |
+| locked worktree                                    |         any | none                  | n/a         | protected       |
+| inactive worktree artifacts                        |          3d | remove artifacts      | safe        | rebuild         |
+| clean unreachable worktree                         |         14d | quarantine            | recoverable | 7d undo         |
+| Codex/Claude sessions                              |         any | report only           | n/a         | provider-owned  |
+| Cursor workspace/global state                      |         any | report + native facts | n/a         | editor-owned    |
+| GitHub Copilot sessions                            |         any | report only           | n/a         | provider-owned  |
+| Zed database/agent state                           |         any | report only           | n/a         | editor-owned    |
+| Zed `Zed.log.old`                                  |         30d | quarantine            | recoverable | 7d undo         |
+| Hermes Agent rotated logs                          |         30d | quarantine            | recoverable | 7d undo         |
+| Pi tool archives                                   |         30d | quarantine            | recoverable | 7d undo         |
+| Gemini CLI background logs                         |         30d | quarantine            | recoverable | 7d undo         |
+| T3 Code rotated server traces                      |         30d | quarantine            | recoverable | 7d undo         |
+| Cline CLI diagnostic logs                          |         30d | quarantine            | recoverable | 7d undo         |
+| Qwen Code debug logs                               |         30d | quarantine            | recoverable | 7d undo         |
+| Goose dated CLI logs                               |         30d | quarantine            | recoverable | 7d undo         |
+| Crush rotated logs                                 |         30d | quarantine            | recoverable | 7d undo         |
+| Kimi Code rotated global logs                      |         30d | quarantine            | recoverable | 7d undo         |
+| Cursor desktop main logs                           |         30d | quarantine            | recoverable | 7d undo         |
+| Grok Build instrumentation log (verified revision) |         30d | quarantine            | recoverable | 7d undo         |
+| OpenCode dated logs beyond 10                      |         30d | quarantine            | recoverable | 7d undo         |
+| OpenCode DB/snapshots/live logs                    |         any | report + native facts | n/a         | provider-owned  |
+| Grok Build sessions/task state                     |         any | report only           | n/a         | provider-owned  |
+| Codex logs DB free pages                           |   threshold | report only           | n/a         | phase 4         |
+| dangling Docker image                              |         any | report only           | n/a         | protected       |
+| Docker build cache                                 |          7d | report + owner facts  | n/a         | protected       |
+| unlabeled stopped container                        |         any | report only           | n/a         | owner decision  |
+| labeled stopped container                          |         14d | report only           | n/a         | future design   |
+| Docker network                                     |         any | report only           | n/a         | protected       |
+| Docker volume                                      |         any | report only           | n/a         | protected       |
+| old agent runtime                                  |         14d | report, later remove  | safe        | package manager |
+| Mole cleanup                                       |         any | handoff               | external    | Mole-owned      |
 
 Defaults are intentionally conservative. Power comes from good root discovery,
 not aggressive age thresholds.

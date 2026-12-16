@@ -1,0 +1,26 @@
+{
+  "id": "grok.instrumentation-log",
+  "kind": "provider-file",
+  "provider": "grok",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "name": "instrumentation.log"
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Grok Build instrumentation log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine the default Grok Build instrumentation log after 30 days",
+  "subject": "Grok Build instrumentation log",
+  "rootCode": "grok-instrumentation-log-owner-contract",
+  "rootDetail": "The pinned Grok Build version writes structured instrumentation to logs/instrumentation.log. Custom log destinations stay protected.",
+  "tooRecentDetail": "The instrumentation log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "exact",
+    "includeBasename": true,
+    "inspectionFailed": "GROK_INSTRUMENTATION_LOG_INSPECTION_FAILED",
+    "rootUnsafe": "GROK_LOG_ROOT_UNSAFE",
+    "rootUnsafeMessage": "Grok Build cleanup requires a direct log directory."
+  }
+}
