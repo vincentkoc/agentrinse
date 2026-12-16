@@ -1,0 +1,15 @@
+{
+  "rule": "qwen.debug-log",
+  "accept": [
+    "debug/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
+    "debug/1a7d8631-a52e-4b8a-b083-fa4b13c9a2b1.txt"
+  ],
+  "reject": [
+    "debug/latest",
+    "debug/notes.txt",
+    "debug/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt.bak",
+    "projects/1a7d8631-a52e-4b8a-b083-fa4b13c9a2b1.txt",
+    "debug/nested/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
+    "debug/aaaaaaaa-aaaa-aaaa-bbbb-bbbbbbbbbbbb.md"
+  ]
+}

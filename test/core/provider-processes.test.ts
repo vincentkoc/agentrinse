@@ -118,6 +118,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Qwen Code owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("qwen", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/qwen --version",
+            "411 node /opt/lib/node_modules/@qwen-code/qwen-code/cli.js",
+            "412 qwen-code serve",
+            "420 node inspect.js /data/qwen/debug/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

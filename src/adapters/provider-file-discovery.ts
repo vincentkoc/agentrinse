@@ -9,6 +9,7 @@ import {
   resolveProviderFileOwnerRoot,
   type ProviderFileOwnerRootOptions,
 } from "../core/provider-file-policy.js";
+import { latestQwenLog } from "../rules/qwen/debug-log.js";
 import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
 import {
   fileRules,
@@ -81,7 +82,10 @@ export async function collectProviderFileRule(
         );
         return result;
       }
-      if ("openCodeDatedLog" in rule.match) {
+      if ("qwenDebugLog" in rule.match) {
+        const latest = await latestQwenLog(directory);
+        names = entries.filter((name) => name.toLowerCase() !== latest);
+      } else if ("openCodeDatedLog" in rule.match) {
         const floor = await openCodeLogFloor(directory, entries, context.now);
         if (!floor) return result;
         names = entries.filter((name) => name < floor);

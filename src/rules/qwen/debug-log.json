@@ -1,0 +1,27 @@
+{
+  "id": "qwen.debug-log",
+  "kind": "provider-file",
+  "provider": "qwen",
+  "ownerRoot": "provider-root",
+  "directory": ["debug"],
+  "match": {
+    "qwenDebugLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Qwen Code debug log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Qwen Code debug log after 30 days",
+  "subject": "Qwen Code debug logs",
+  "rootCode": "qwen-debug-log-owner-contract",
+  "rootDetail": "Qwen Code writes timestamped diagnostics to debug/<session UUID>.txt. The latest alias, project histories and workflow records stay protected.",
+  "tooRecentDetail": "The debug log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "QWEN_DEBUG_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "QWEN_DEBUG_LOG_ENUMERATION_FAILED",
+    "truncated": "QWEN_DEBUG_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Qwen Code debug log cleanup"
+  }
+}
