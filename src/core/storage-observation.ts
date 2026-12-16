@@ -27,6 +27,7 @@ export async function observeStoragePath(
   path: string,
   mounts: StorageMount[] | undefined,
   stat: NativeStat = inspect,
+  { observeLeafSymlink = false } = {},
 ): Promise<{ status: Coverage; stats?: BigIntStats }> {
   if (!mounts) return { status: "unavailable" };
   if (coveringMount(path, mounts)?.access !== "local") return { status: "mount-boundary" };
@@ -41,7 +42,8 @@ export async function observeStoragePath(
   try {
     for (const current of parts.reverse()) {
       const info = await stat(current);
-      if (info.isSymbolicLink()) return { status: "linked" };
+      if (info.isSymbolicLink() && !(observeLeafSymlink && current === path))
+        return { status: "linked" };
       if (current === path) return { status: "stat-only", stats: info };
       if (!info.isDirectory()) return { status: "unexpected-kind" };
     }

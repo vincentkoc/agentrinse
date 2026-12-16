@@ -16,7 +16,10 @@ it("gives each catalog rule a unique ID and each platform one literal path per l
     expect(new Set(paths).size).toBe(paths.length);
   }
   for (const rule of catalog.locations) {
-    if (rule.scope !== "direct") expect(rule.treeMeasurement).toBe(false);
+    if (rule.scope !== "direct" && rule.treeMeasurement) {
+      expect(rule.scope).toBe("retained");
+      expect(rule.selection).toBe("system");
+    }
     if (rule.selection === "system") expect(rule.scope).toBe("retained");
   }
 });
@@ -28,8 +31,8 @@ it("preserves the inspection method for every location in the storage audit", ()
   );
   const supplied = new Set(catalog.suppliedLocations.map((rule) => "@" + rule.id));
   const locations = Object.values(auditedLocations).flat();
-  expect(new Set(locations).size).toBe(151);
-  expect(locations).toHaveLength(151);
+  expect(new Set(locations).size).toBe(153);
+  expect(locations).toHaveLength(153);
 
   for (const [method, paths] of Object.entries(auditedLocations)) {
     for (const path of paths) {
@@ -40,9 +43,17 @@ it("preserves the inspection method for every location in the storage audit", ()
       const rule = fixed.get(path);
       expect(rule, path).toBeDefined();
       const selection =
-        method === "system" ? "system" : method === "sensitive" ? "explicit" : "default";
+        method === "system" || method === "systemTree"
+          ? "system"
+          : method === "sensitive"
+            ? "explicit"
+            : "default";
       const scope = method === "direct" || method === "tree" ? "direct" : "retained";
-      expect(rule, path).toMatchObject({ scope, selection, treeMeasurement: method === "tree" });
+      expect(rule, path).toMatchObject({
+        scope,
+        selection,
+        treeMeasurement: method === "tree" || method === "systemTree",
+      });
     }
   }
 });

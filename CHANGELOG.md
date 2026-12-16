@@ -10,18 +10,28 @@ The project follows semantic versioning after its first supported release.
 
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
+- `storage --go-build-cache <path>` inventories the standard layout of a selected task-local Go build cache from its immediate shard file metadata. Fuzz and executable directories stay opaque, and mixed or incomplete scans withhold byte totals.
+
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
+
+- `storage` reports metadata for immediate hash-named Rustup downloads under the default download directory.
 
 - `worktrees` and `git-inventory` flag verified linked checkouts older than 48 hours by directory birth time. The default managed roots include `~/GIT/_Worktrees` alongside nested Codex checkouts and configured roots. Age does not authorize cleanup.
 
 - `storage --open-unlinked <mountpoint>` reports a same-user lower bound for open unlinked regular files on a local macOS APFS volume. This reports logical bytes and leaves allocated and reclaimable bytes unknown.
 
-- `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
+- `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. The v3 census also counts immediate `node_modules` member types without following links or listing dependencies. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
+
+- macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
 
 ### Fixed
 
+- `storage --project <path> --rule project.unverified-transform --measure` now counts transforms in indexed Vitest directories, including caches with zero transforms at the root. The report keeps direct counts separate and flags incomplete scans.
+
+- `storage --family openclaw --measure` discovers Crabbox staging and both PR dependency namespaces before spending the shared entry budget on their recursive measurements.
 - `git-inventory` checks the exact maintenance lock path even after the shared entry budget is exhausted.
 - `storage --measure` inventories direct catalog locations before recursively measuring cache trees within the same entry budget.
+- `storage --family git` withholds changed temporary pack files and their observed hardlink aliases from per-owner and unique byte totals.
 - `git-inventory --pack-headers` reports temporary pack name coverage and header read attempts separately in text output.
 - Running commands that encounter `EPIPE` on stdout exit quietly with status 1 or their more specific failure status.
 - `worktrees`, `git-inventory` and `worktree-grades` report detached and attached HEADs for reverified linked checkouts, separately from checkout age and missing registrations.

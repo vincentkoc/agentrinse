@@ -40,7 +40,9 @@ export function executeStorageRulesCommand(json: boolean): string {
         (rule) =>
           `${rule.id}  --at ${rule.id}=<absolute-path>  retained  ${rule.owner}  ${rule.reason}` +
           (rule.id === projectTransformRule
-            ? "  --project <absolute-path> --rule " + rule.id + " --measure counts flat hash files"
+            ? "  --project <absolute-path> --rule " +
+              rule.id +
+              " --measure counts flat hash files and one level of indexed Vitest lanes"
             : ""),
       ),
       ...data.ownerEvidence.map(

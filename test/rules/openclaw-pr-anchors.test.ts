@@ -50,12 +50,13 @@ it("only selects the three direct mktemp shapes on an explicitly requested root"
   const result = await inventoryStorage(options, deps);
   expect(result.status).toBe("ok");
   expect(result.data).toMatchObject({
-    entriesInspected: 9,
+    entriesInspected: 10,
     areas: [],
     crabbox: [],
     prAnchors: {
       coverage: "direct-complete",
       layouts: { legacy: 1, legacyPid: 1, v3: 1 },
+      v3NodeModules: { directory: 0, symlink: 0, absent: 1, other: 0, unknown: 0 },
       directoryMtimeReview: { "older-than-48-hours": 1, "within-48-hours": 2 },
       liveHolders: "unverified",
       reclaimableBytes: null,
@@ -75,6 +76,78 @@ it("only selects the three direct mktemp shapes on an explicitly requested root"
   }
   const command = buildProgram().commands.find((c) => c.name() === "storage")!;
   expect(command.helpInformation()).toContain("--pr-anchor-root");
+});
+
+it("counts only the immediate v3 node_modules member type", async () => {
+  const { home, root, options } = await fixture();
+  const [physical, linked, other, , olderLayout] = await Promise.all([
+    anchor(root, v3),
+    anchor(root, "openclaw-pr-anchor-v3.43.abcdef"),
+    anchor(root, "openclaw-pr-anchor-v3.44.qwerty"),
+    anchor(root, "openclaw-pr-anchor-v3.45.asdfgh"),
+    anchor(root, legacy),
+  ]);
+  await mkdir(join(physical, "node_modules"));
+  await writeFile(join(physical, "node_modules/dependency-file"), "excluded dependency");
+  await symlink(join(home, "missing-donor"), join(linked, "node_modules"), "dir");
+  await writeFile(join(other, "node_modules"), "other member");
+  await mkdir(join(olderLayout, "node_modules"));
+
+  const result = await inventoryStorage(options, deps);
+  const counts = { directory: 1, symlink: 1, absent: 1, other: 1, unknown: 0 };
+  expect(result.status).toBe("ok");
+  expect(result.data.entriesInspected).toBe(9);
+  expect(result.data.prAnchors?.v3NodeModules).toEqual(counts);
+  expect(JSON.stringify(result.data.prAnchors)).not.toMatch(
+    /missing-donor|dependency-file|DX193Y/u,
+  );
+  expect(await executeStorageCommand(options, deps)).toContain(
+    "v3 node_modules directory 1  symlink 1  absent 1  other 1  unknown 0",
+  );
+  const measured = await inventoryStorage({ ...options, measure: true }, deps);
+  expect(measured.data.prAnchors?.v3NodeModules).toEqual(counts);
+  expect(measured.data.prAnchors?.measurement?.fileBytes).toMatchObject({
+    files: 5,
+    logicalBytes: "10",
+  });
+});
+
+it("charges one shared entry for each attempted v3 member lookup", async () => {
+  const { root, options } = await fixture();
+  await anchor(root, v3);
+  await anchor(root, "openclaw-pr-anchor-v3.43.abcdef");
+  for (const maximum of [2, 3, 4]) {
+    const observed = maximum - 2;
+    const result = await inventoryStorage({ ...options, maxEntries: String(maximum) }, deps);
+    expect(result.data.entriesInspected).toBe(maximum);
+    expect(result.status).toBe(observed === 2 ? "ok" : "degraded");
+    expect(result.data.prAnchors).toMatchObject({
+      coverage: observed === 2 ? "direct-complete" : "entry-limit",
+      layouts: { v3: 2 },
+      v3NodeModules: {
+        directory: 0,
+        symlink: 0,
+        absent: observed,
+        other: 0,
+        unknown: 2 - observed,
+      },
+    });
+  }
+});
+
+it("withholds the v3 counts when the member changes before revalidation", async () => {
+  const { root, options } = await fixture();
+  const dir = await anchor(root, v3);
+  await mkdir(join(dir, "node_modules"));
+  let observations = 0;
+  const result = await inventoryStorage(options, {
+    readMounts: async () => {
+      if (observations++ > 0) await rename(join(dir, "node_modules"), join(dir, "replacement"));
+      return deps.readMounts();
+    },
+  });
+  expect(result.data.prAnchors?.coverage).toBe("changed");
+  expect(result.data.prAnchors?.v3NodeModules).toBeUndefined();
 });
 
 it("reports only aggregate source metadata, deduplicating inodes across roots", async () => {
@@ -235,6 +308,16 @@ it("withholds Darwin anchor observations across aliased mount boundaries", async
       parseStorageMounts("darwin", `${local}\nmap on /System/Volumes/Data${dir} (autofs)`),
   });
   expect(direct.data.prAnchors?.coverage).toBe("mount-boundary");
+  const member = await inventoryStorage(options, {
+    platform: "darwin",
+    readMounts: async () =>
+      parseStorageMounts(
+        "darwin",
+        `${local}\nmap on /System/Volumes/Data${join(dir, "node_modules").toUpperCase()} (autofs)`,
+      ),
+  });
+  expect(member.data.prAnchors?.coverage).toBe("mount-boundary");
+  expect(member.data.prAnchors?.v3NodeModules).toBeUndefined();
 
   let probes = 0;
   const changed = await inventoryStorage(measure, {

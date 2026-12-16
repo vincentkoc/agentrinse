@@ -13,6 +13,7 @@ vi.mock("node:fs/promises", async (load) => ({
 const root = "/private/tmp";
 const name = "openclaw-pr-anchor-v3.42.ab9tQX";
 const child = root + "/" + name;
+const dependencyMember = child + "/node_modules";
 const options = { home: "/synthetic-home", prAnchorRoot: [root] };
 const table = "system on / (apfs, local, read-only)\ndata on /System/Volumes/Data (apfs, local)";
 const readMounts = async () => parseStorageMounts("darwin", table);
@@ -44,13 +45,17 @@ beforeEach(() => {
   paths.set(root, directory(3n, 0n, 0o1777n));
   paths.set(child, directory(4n, 1001n, 0o700n));
   fs.readFile.mockRejectedValue(Object.assign(new Error(), { code: "ENOENT" }));
-  fs.lstat.mockImplementation(async (path: string) => ({ ...paths.get(path) }));
+  fs.lstat.mockImplementation(async (path: string) => {
+    const metadata = paths.get(path);
+    if (!metadata) throw Object.assign(new Error(), { code: "ENOENT" });
+    return { ...metadata };
+  });
   fs.opendir.mockImplementation(async (path: string) => {
     if (path !== root) throw new Error("unexpected descent");
     const names = [
       "unrelated",
       ...[...paths.keys()]
-        .filter((p) => p.startsWith(root + "/"))
+        .filter((p) => p.startsWith(root + "/") && !p.slice(root.length + 1).includes("/"))
         .map((p) => p.slice(root.length + 1)),
     ];
     return {
@@ -69,6 +74,7 @@ afterEach(() => {
 it("counts only current-user direct anchors and never visits a payload or emits paths", async () => {
   const old = directory(5n, 1001n, 0o700n);
   old.mtimeNs--;
+  paths.set(dependencyMember, directory(8n, 1001n, 0o700n));
   paths.set(root + "/openclaw-pr-anchor.bC3dE4", old);
   paths.set(root + "/openclaw-pr-anchor.23.Xyz123", directory(6n, 1002n, 0o700n));
   paths.set(root + "/openclaw-pr-anchor.11.abc123", directory(7n, 1001n, 0o1700n));
@@ -80,11 +86,12 @@ it("counts only current-user direct anchors and never visits a payload or emits 
   const result = await inventoryStorage(options, deps);
   expect(result.data).toMatchObject({
     reportedMounts: [],
-    entriesInspected: 6,
+    entriesInspected: 7,
     prAnchors: {
       coverage: "direct-complete",
       excluded: 3,
       layouts: { legacy: 1, legacyPid: 0, v3: 1 },
+      v3NodeModules: { directory: 1, symlink: 0, absent: 0, other: 0, unknown: 0 },
       directoryMtimeReview: { "older-than-48-hours": 1, "within-48-hours": 1 },
       liveHolders: "unverified",
       reclaimableBytes: null,
@@ -103,6 +110,7 @@ it("counts only current-user direct anchors and never visits a payload or emits 
     prAnchors: { coverage: "entry-limit", layouts: { v3: 0 } },
   });
   expect(fs.opendir.mock.calls.every(([p]) => p === root)).toBe(true);
+  expect(fs.lstat).toHaveBeenCalledWith(dependencyMember, { bigint: true });
   expect(fs.lstat.mock.calls.every(([p]) => paths.has(p))).toBe(true);
 });
 

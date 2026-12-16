@@ -167,7 +167,7 @@ async function inspectReceipt(
   }
 }
 
-export async function collectCrabboxStorage(
+export async function discoverCrabboxStorage(
   root: string,
   mounts: StorageMount[] | undefined,
   budget: EntryBudget,
@@ -178,11 +178,10 @@ export async function collectCrabboxStorage(
   reviewAgeMinutes = defaultReviewAgeMinutes,
 ) {
   const scan = await directStorageEntries(root, mounts, budget);
-  const entries = [];
+  const staged: { entry: DirectEntry; observation: ReceiptObservation }[] = [];
   let otherEntries = 0,
     mirrorIndex = false,
-    receiptsOmitted = 0,
-    unverifiedEntries = 0;
+    receiptsOmitted = 0;
   for (const entry of scan.entries) {
     if (entry.name === "mirrors" && entry.stats.isDirectory()) {
       mirrorIndex = true;
@@ -199,47 +198,59 @@ export async function collectCrabboxStorage(
       continue;
     }
     if (validId) receiptBudget.remaining--;
-    let observation: ReceiptObservation = validId
+    const observation: ReceiptObservation = validId
       ? await inspectReceipt(entry, mounts!, now, reviewAgeMinutes)
       : { classification: "legacy-or-unidentified", receipt: "uninspected" };
-    let measurement;
-    if (measure && observation.fingerprint) {
-      measurement = await measureTree(entry.path, entry.stats, mounts!, budget);
-      const after = await inspectReceipt(entry, mounts!, now, reviewAgeMinutes);
-      if (after.fingerprint !== observation.fingerprint) {
-        observation = {
-          classification: "unverified-staging",
-          receipt: "changed-during-measurement",
-        };
-        measurement = undefined;
-      } else {
-        observation = after;
-      }
-    }
-    if (!observation.fingerprint) unverifiedEntries++;
-    const { fingerprint: _, ...evidence } = observation;
-    entries.push({
-      path: entry.path,
-      directoryMtimeReview: directoryMtimeReview(entry.stats, now, reviewAgeMinutes),
-      ...evidence,
-      ...(measure
-        ? { measurement: measurement ?? { extent: "unknown", reason: "unverified-receipt" } }
-        : {}),
-    });
+    staged.push({ entry, observation });
   }
-  return {
-    root,
-    coverage:
-      scan.coverage === "direct-complete" && (scan.excluded || unverifiedEntries || receiptsOmitted)
-        ? "direct-partial"
-        : scan.coverage,
-    entries,
-    reviewAgeMinutes,
-    mirrorIndex,
-    otherEntries,
-    receiptsOmitted,
-    unverifiedEntries,
-    excluded: scan.excluded,
-    reclaimableBytes: null,
+  return async () => {
+    const entries = [];
+    let unverifiedEntries = 0;
+    for (const { entry, observation: initial } of staged) {
+      let observation = initial;
+      let measurement;
+      if (measure && initial.fingerprint) {
+        // Discovery can wait while other lanes are listed. Rebind the receipt before entering it.
+        let current = await inspectReceipt(entry, mounts!, now, reviewAgeMinutes);
+        if (current.fingerprint === initial.fingerprint) {
+          measurement = await measureTree(entry.path, entry.stats, mounts!, budget);
+          current = await inspectReceipt(entry, mounts!, now, reviewAgeMinutes);
+          observation = current;
+        }
+        if (current.fingerprint !== initial.fingerprint) {
+          observation = {
+            classification: "unverified-staging",
+            receipt: "changed-during-measurement",
+          };
+          measurement = undefined;
+        }
+      }
+      if (!observation.fingerprint) unverifiedEntries++;
+      const { fingerprint: _, ...evidence } = observation;
+      entries.push({
+        path: entry.path,
+        directoryMtimeReview: directoryMtimeReview(entry.stats, now, reviewAgeMinutes),
+        ...evidence,
+        ...(measure
+          ? { measurement: measurement ?? { extent: "unknown", reason: "unverified-receipt" } }
+          : {}),
+      });
+    }
+    return {
+      root,
+      coverage:
+        scan.coverage === "direct-complete" &&
+        (scan.excluded || unverifiedEntries || receiptsOmitted)
+          ? "direct-partial"
+          : scan.coverage,
+      entries,
+      reviewAgeMinutes,
+      mirrorIndex,
+      otherEntries,
+      receiptsOmitted,
+      unverifiedEntries,
+      excluded: scan.excluded,
+      reclaimableBytes: null,
+    };
   };
 }

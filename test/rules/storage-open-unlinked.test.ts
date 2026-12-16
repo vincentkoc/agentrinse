@@ -95,7 +95,20 @@ it("keeps the new observation out of default storage output", async () => {
   const deps = { platform: "linux" as const, readMounts: async () => [] };
   expect((await inventoryStorage({ home }, deps)).data).not.toHaveProperty("openUnlinkedEvidence");
   expect((await inventoryStorage({ home, openUnlinked: home }, deps)).data).toMatchObject({
+    areas: [],
     openUnlinkedEvidence: { path: home, status: "unavailable", logicalBytes: null },
     reclaimableBytes: null,
   });
+});
+
+it("preserves explicit Go cache inventory alongside open unlinked files", async () => {
+  const root = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-combined-")));
+  const home = join(root, "home");
+  const options = { home, goBuildCache: join(root, "go-build"), openUnlinked: root };
+  const deps = { platform: "linux" as const, readMounts: async () => [] };
+  const result = await inventoryStorage(options, deps);
+  expect(result.data.areas.map((area) => area.rule)).toEqual(["go.build-task-local"]);
+  expect(result.data.openUnlinkedEvidence?.status).toBe("unavailable");
+  const volume = Array.from({ length: 63 }, (_, index) => join(root, String(index)));
+  await expect(inventoryStorage({ ...options, volume }, deps)).rejects.toThrow("At most 64");
 });
