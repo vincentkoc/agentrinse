@@ -4,6 +4,8 @@ import { chmod, lstat, mkdir, open, readFile, rename, rm } from "node:fs/promise
 import { dirname, join, win32 as windowsPath } from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { isMissing } from "../core/path-exists.js";
+
 const execFileAsync = promisify(execFile);
 const windowsPrivateDirectoriesEnvironmentVariable = "AGENTRINSE_PRIVATE_DIRECTORIES";
 const windowsPrivateDirectoriesMaxJsonLength = 16_384;
@@ -121,11 +123,7 @@ async function inspectPrivateDirectory(directory: string): Promise<boolean> {
   try {
     stats = await lstat(directory);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
+    if (isMissing(error)) {
       return false;
     }
     throw error;

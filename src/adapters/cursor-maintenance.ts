@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isMissing } from "../core/path-exists.js";
+
 const cursorOwnerCommandSchema = z.object({
   command: z.string().min(1),
   interface: z.literal("command-palette"),
@@ -112,11 +114,7 @@ export async function inspectCursorDatabaseParents(
         };
       }
     } catch (error) {
-      if (
-        error instanceof Error &&
-        "code" in error &&
-        (error as NodeJS.ErrnoException).code === "ENOENT"
-      ) {
+      if (isMissing(error)) {
         return { status: "missing" };
       }
       return {
@@ -149,11 +147,7 @@ export async function inspectCursorDatabaseCompanions(
           ...(measureBytes ? { measuredBytes: stats.size } : {}),
         };
       } catch (error) {
-        if (
-          error instanceof Error &&
-          "code" in error &&
-          (error as NodeJS.ErrnoException).code === "ENOENT"
-        ) {
+        if (isMissing(error)) {
           return { suffix, status: "missing" as const };
         }
         return {

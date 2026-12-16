@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import type { AuditContext, CollectionResult } from "../contracts/adapter.js";
 import { sha256 } from "../core/digest.js";
+import { isMissing } from "../core/path-exists.js";
 import { inspectProviderFile } from "../core/provider-file-identity.js";
 import {
   resolveProviderFileOwnerRoot,
@@ -30,10 +31,6 @@ type Dependencies = {
   inspect?: (path: string) => Promise<Stats>;
   openDirectory?: (path: string) => Promise<Directory>;
 };
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
 
 export async function collectProviderFileRule(
   context: AuditContext,
@@ -130,7 +127,7 @@ export async function collectProviderFileRule(
       throw new Error("Exact discovery requires a literal filename");
     }
   } catch (error) {
-    if (!hasCode(error, "ENOENT"))
+    if (!isMissing(error))
       warn(
         discovery.kind === "children"
           ? discovery.enumerationFailed
@@ -184,7 +181,7 @@ export async function collectProviderFileRule(
         },
       });
     } catch (error) {
-      if (!hasCode(error, "ENOENT")) warn(discovery.inspectionFailed, error);
+      if (!isMissing(error)) warn(discovery.inspectionFailed, error);
     }
   }
   return result;
