@@ -32,7 +32,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Changed
 
-- The README now walks through a cleanup preview, applying the reviewed plan and restoring a worktree. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
+- The README compares eight agent integrations and shows which cleanup actions you can undo. Expand the examples to apply a plan or restore a checkout. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
 
 ### Fixed
 
