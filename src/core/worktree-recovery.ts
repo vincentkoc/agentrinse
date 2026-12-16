@@ -6,6 +6,7 @@ import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { writeJsonAtomic } from "../state/json-file.js";
+import { pathExists } from "./path-exists.js";
 import { findGitOperations } from "./git-operation-state.js";
 import { measurePath, type Measurement, type MeasureOptions } from "./measure.js";
 import { findMountBoundaries, type MountBoundaryResult } from "./mount-boundaries.js";
@@ -49,32 +50,11 @@ export type PurgeWorktreeOptions = WorktreeRecoveryOptions & {
   revalidateProtection?: (entry: QuarantineEntry) => Promise<void>;
 };
 
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
 function isMissingGitRef(error: unknown): boolean {
   if (!(error instanceof Error) || !("code" in error)) {
     return false;
   }
   return (error as { code?: string | number }).code === 1;
-}
-
-export async function pathExists(
-  path: string,
-  inspect: (path: string) => Promise<Stats>,
-): Promise<boolean> {
-  try {
-    await inspect(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 export function branchRef(branch: string | undefined): string | undefined {

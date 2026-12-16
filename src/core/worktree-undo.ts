@@ -1,4 +1,5 @@
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
+import { pathExists } from "./path-exists.js";
 import { unlockOwnedWorktree } from "./worktree-lock.js";
 import {
   assertNoGitOperations,
@@ -6,7 +7,6 @@ import {
   deleteRecoveryRef,
   ensureRecoveryRef,
   isImmutableRecoveryProtection,
-  pathExists,
   persist,
   quarantineLockReason,
   registrationMatches,

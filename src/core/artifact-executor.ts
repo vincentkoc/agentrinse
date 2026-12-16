@@ -4,6 +4,7 @@ import { lstat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { hasCacheTag, requiresCacheTag } from "../rules/build/cache-tag.js";
+import { isMissing, pathExists } from "./path-exists.js";
 import { artifactMeasurementChanged, isArtifactAgentState } from "./artifact-measurement.js";
 import type { ArtifactRemoveAction } from "../contracts/action.js";
 import { inspectArtifactGitState } from "./artifact-git-state.js";
@@ -62,12 +63,6 @@ export function artifactIsolationPath(action: ArtifactRemoveAction, id: string):
   return join(dirname(action.target.path), `.agentrinse-${id}.tombstone`);
 }
 
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
 function matchesIdentity(stats: Stats, action: ArtifactRemoveAction): boolean {
   return matchesFilesystemObject(stats, action) && stats.mtimeMs === action.target.mtimeMs;
 }
@@ -79,21 +74,6 @@ function matchesFilesystemObject(stats: Stats, action: ArtifactRemoveAction): bo
     stats.dev === action.target.device &&
     stats.ino === action.target.inode
   );
-}
-
-async function pathExists(
-  path: string,
-  inspect: (path: string) => Promise<Stats>,
-): Promise<boolean> {
-  try {
-    await inspect(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 export async function executeArtifactRemove(

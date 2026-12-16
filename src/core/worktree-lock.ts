@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
+import { pathExists } from "./path-exists.js";
 import { renameNoReplace } from "./no-clobber-rename.js";
 
 export class WorktreeLockOwnershipError extends Error {
@@ -21,24 +22,6 @@ type LockPaths = {
   lockPath: string;
   claimPath: string;
 };
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 async function resolveLockPaths(options: OwnedWorktreeLock): Promise<LockPaths> {
   const reportedPath = (

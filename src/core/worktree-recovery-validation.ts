@@ -5,6 +5,7 @@ import {
   parseGitStatusPorcelainV2,
 } from "../adapters/git/status.js";
 import type { QuarantineEntry, QuarantineStatus } from "../contracts/quarantine.js";
+import { pathExists } from "./path-exists.js";
 import { reconcileOwnedWorktreeLockClaim } from "./worktree-lock.js";
 import {
   assertManifestPath,
@@ -14,7 +15,6 @@ import {
   branchRef,
   type LockExpectation,
   lockMatches,
-  pathExists,
   quarantineLockReason,
   readRecoveryRef,
   registrationMatches,
