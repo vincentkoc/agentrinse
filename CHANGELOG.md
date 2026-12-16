@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.4.0]
+
 ### Added
 
 - Clean up timestamped Deep Agents Code update logs in the OS cache, separate from profiles and thread logs.
@@ -74,11 +76,21 @@ The project follows semantic versioning after its first supported release.
 
 - Register an owner's database maintenance command in `ownerDatabaseHooks` to let it compact its own SQLite database. `audit --allow-owner-db-maintenance` proposes an experimental action. AgentRinse checks the command, file identity and free space itself, never opens the database and shows the owner's rollback command instead of running it.
 
+- `storage --project <path> --rule project.unverified-transform --measure` reports bounded metadata totals for flat hash-named files in a project's Vitest filesystem transform location. It creates no cleanup actions.
+
+- `git-inventory` reports bounded, observation-only `adminInspection` for selected protected admin-backlink registrations; an observed admin-slot `HEAD` does not identify or authorize the protected checkout.
+
 ### Changed
 
-- The README compares eight agent integrations and shows which cleanup actions you can undo. It also explains how to extend the rules and schedule cleanup with cron. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
+- Storage inventories accept an explicit entry budget of up to 1,000,000. The default remains 20,000.
+
+- Protected admin-backlink rows now enter existing registration counts and may join matching stdin lifecycle rows for display. Counter definitions are unchanged, but values can change. Allocator lifecycle/signoff fields remain non-authoritative; these rows remain retained and ineligible for native closeout or cleanup.
+
+- The README compares 24 agent integrations and shows which cleanup actions you can undo. It also explains how to extend the rules and schedule cleanup with cron. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
 
 ### Fixed
+
+- On Linux, provider cleanup now checks individual files with `lsof` when `/proc` is incomplete. Open files and files with unknown ownership stay protected.
 
 - `storage --project <path> --rule project.unverified-transform --measure` now counts transforms in indexed Vitest directories, including caches with zero transforms at the root. The report keeps direct counts separate and flags incomplete scans.
 
@@ -95,20 +107,6 @@ The project follows semantic versioning after its first supported release.
 - `worktrees` retains completed observations and skips additional root and registration probes after the discovery deadline.
 - Codex and Claude workspace metadata reads are bounded and cooperate with audit cancellation. Unproven metadata keeps cleanup protected.
 - Ownership and database handle checks now report unknown when `lsof` returns an `err` or `NOFD` descriptor or a process without file records. The report omits diagnostic names and unverified holders. Matching holders remain visible when `lsof` exits 1 with valid file records and no diagnostics.
-
-## [1.4.0]
-
-### Added
-
-- `storage --project <path> --rule project.unverified-transform --measure` reports bounded metadata totals for flat hash-named files in a project's Vitest filesystem transform location. It creates no cleanup actions.
-
-- `git-inventory` reports bounded, observation-only `adminInspection` for selected protected admin-backlink registrations; an observed admin-slot `HEAD` does not identify or authorize the protected checkout.
-
-### Changed
-
-- Storage inventories accept an explicit entry budget of up to 1,000,000. The default remains 20,000.
-
-- Protected admin-backlink rows now enter existing registration counts and may join matching stdin lifecycle rows for display. Counter definitions are unchanged, but values can change. Allocator lifecycle/signoff fields remain non-authoritative; these rows remain retained and ineligible for native closeout or cleanup.
 
 ## [1.3.0] - 2026-11-27
 

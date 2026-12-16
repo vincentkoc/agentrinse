@@ -41,8 +41,9 @@ provenance and avoids a long-lived publish secret.
 
 1. update `package.json`, `src/version.ts`, and `CHANGELOG.md`
 2. run `pnpm check`, `pnpm smoke`, and `pnpm pack:check`
-3. verify the packed tarball in Crabbox. For package smoke, set `TMPDIR` to a
-   private directory outside both the checkout and the runner's home.
+3. run [package smoke and manual E2E](development.md#manual-release-e2e)
+   on the same tarball in Crabbox. Set `TMPDIR` to a private directory
+   outside both the checkout and the runner's home.
 4. push the exact validated commit
 5. publish a GitHub release tagged `v<package-version>`
 6. verify the Release workflow, npm version, package contents, and CLI smoke
