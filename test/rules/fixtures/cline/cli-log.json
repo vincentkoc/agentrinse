@@ -1,0 +1,12 @@
+{
+  "rule": "cline.cli-log",
+  "accept": ["logs/cline.log"],
+  "reject": [
+    "logs/CLINE.log",
+    "logs/cline.log.1",
+    "logs/connectors/provider/cline.log",
+    "sessions/cline.log",
+    "db/sessions.db",
+    "cline.log"
+  ]
+}

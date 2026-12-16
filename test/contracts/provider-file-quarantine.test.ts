@@ -96,6 +96,7 @@ describe("provider-file quarantine contracts", () => {
       "pi:pi",
       "gemini:gemini",
       "t3:t3",
+      "cline:cline",
       "grok:grok",
       "openclaw:openclaw",
     ]);

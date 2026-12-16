@@ -36,6 +36,7 @@ async function fixture() {
     pi: { enabled: true, root: join(home, "pi") },
     gemini: { enabled: true, root: join(home, "gemini") },
     t3: { enabled: true, root: join(home, "t3") },
+    cline: { enabled: true, root: join(home, "cline") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -260,6 +261,17 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
 
   it.each([
     {
+      provider: "cline",
+      relativePath: "logs/cline.log",
+      neighbors: [
+        "logs/cline.log.1",
+        "logs/connectors/slack/cline.log",
+        "sessions/cline.log",
+        "db/sessions.db",
+        "logs/custom.log",
+      ],
+    },
+    {
       provider: "t3",
       relativePath: "userdata/logs/server.trace.ndjson.1",
       neighbors: [
@@ -294,6 +306,15 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
     },
   );
+
+  it("leaves Cline logs alone when a custom destination is configured", async () => {
+    const { options, old } = await fixture();
+    const log = await old(join(options.home, "cline", "logs", "cline.log"));
+    const other = await old(join(options.home, "custom.log"));
+    vi.stubEnv("CLINE_LOG_PATH", other);
+    expect((await cleanProviderFiles({ ...options, provider: "cline" })).run).toBeUndefined();
+    for (const file of [log, other]) expect(await readFile(file, "utf8")).toBe("old");
+  });
 
   it("keeps a numbered path configured as the active T3 Code trace", async () => {
     const { options, old } = await fixture();

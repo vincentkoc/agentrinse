@@ -53,6 +53,13 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "cline") {
+    const env = options.environment ?? process.env;
+    const data = resolveAbsoluteEnvironmentPath("CLINE_DATA_DIR", env.CLINE_DATA_DIR?.trim());
+    if (data) return data;
+    const dir = resolveAbsoluteEnvironmentPath("CLINE_DIR", env.CLINE_DIR?.trim());
+    if (dir) return join(dir, "data");
+  }
   if (spec.id === "gemini") {
     // GEMINI_CLI_HOME replaces the home directory, not the .gemini directory.
     const ownerHome = resolveAbsoluteEnvironmentPath(
