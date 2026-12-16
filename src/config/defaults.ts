@@ -29,6 +29,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     nanobot: { enabled: true },
     continue: { enabled: true },
     kilo: { enabled: true },
+    vibe: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

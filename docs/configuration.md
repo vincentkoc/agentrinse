@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, DeepSeek Harness, nanobot, Continue CLI, Kilo Code, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, DeepSeek Harness, nanobot, Continue CLI, Kilo Code, Mistral Vibe, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -217,6 +217,9 @@ Continue CLI uses `~/.continue` or `CONTINUE_GLOBAL_DIR`. Set
 
 Kilo Code uses `$XDG_DATA_HOME/kilo` or `~/.local/share/kilo`. Set
 `adapters.kilo.root` to select another Kilo data directory.
+
+Mistral Vibe uses `~/.vibe` or `VIBE_HOME`. Set `adapters.vibe.root`
+to select a different Vibe home.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

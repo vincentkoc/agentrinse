@@ -21,6 +21,7 @@ import { dshRuleset } from "../rules/dsh/inventory.js";
 import { nanobotRuleset } from "../rules/nanobot/inventory.js";
 import { continueRuleset } from "../rules/continue/inventory.js";
 import { kiloRuleset } from "../rules/kilo/inventory.js";
+import { vibeRuleset } from "../rules/vibe/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -46,6 +47,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   nanobot: nanobotRuleset,
   continue: continueRuleset,
   kilo: kiloRuleset,
+  vibe: vibeRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

@@ -1,0 +1,26 @@
+{
+  "id": "vibe.rotated-log",
+  "kind": "provider-file",
+  "provider": "vibe",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "name": "vibe.log.1"
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Mistral Vibe rotated log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Mistral Vibe rotated log after 30 days",
+  "subject": "Mistral Vibe rotated logs",
+  "rootCode": "vibe-rotated-log-owner-contract",
+  "rootDetail": "Vibe keeps one backup of its application log. Session data uses separate files in a nested directory.",
+  "tooRecentDetail": "The rotated log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "exact",
+    "includeBasename": true,
+    "inspectionFailed": "VIBE_ROTATED_LOG_INSPECTION_FAILED",
+    "rootUnsafe": "VIBE_LOG_ROOT_UNSAFE",
+    "rootUnsafeMessage": "Mistral Vibe cleanup requires a direct log directory."
+  }
+}

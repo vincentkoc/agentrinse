@@ -35,6 +35,7 @@ export const adapterIdSchema = z.enum([
   "nanobot",
   "continue",
   "kilo",
+  "vibe",
   "grok",
   "runtime",
   "git",

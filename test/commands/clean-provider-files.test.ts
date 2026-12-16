@@ -49,6 +49,7 @@ async function fixture() {
     nanobot: { enabled: true, root: join(home, "nanobot") },
     continue: { enabled: true, root: join(home, "continue") },
     kilo: { enabled: true, root: join(home, "kilo") },
+    vibe: { enabled: true, root: join(home, "vibe") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -464,6 +465,20 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "log/sub/2024-01-01T120000.log",
         "kilo.db",
         "storage/session/chat.json",
+      ],
+    },
+    {
+      provider: "vibe",
+      relativePath: "logs/vibe.log.1",
+      neighbors: [
+        "logs/vibe.log",
+        "logs/vibe.log.2",
+        "logs/vibe.log.01",
+        "logs/vibe.log.1.gz",
+        "logs/session/vibe.log.1",
+        "logs/session/chat/messages.jsonl",
+        "config.toml",
+        "projects.toml",
       ],
     },
     {
