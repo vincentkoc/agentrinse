@@ -1,12 +1,14 @@
 import { lstat } from "node:fs/promises";
 import { join, sep } from "node:path";
 
+import { parseLogTime } from "../log-time.js";
+
 export function cursorLaunchTime(folder: string): number | undefined {
   const parts = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)$/u.exec(folder);
   if (!parts) return undefined;
-  const iso = `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}.000Z`;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : undefined;
+  return parseLogTime(
+    `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}.000Z`,
+  );
 }
 
 export function cursorMainLogTime(relativePath: string): number | undefined {
@@ -23,9 +25,7 @@ export function hasCursorHeader(prefix: string): boolean {
       prefix,
     );
   if (!match) return false;
-  const iso = match[1] + "T" + match[2] + "Z";
-  const time = Date.parse(iso);
-  return Number.isFinite(time) && new Date(time).toISOString() === iso;
+  return parseLogTime(match[1] + "T" + match[2] + "Z") !== undefined;
 }
 
 // A symlink, empty folder or future timestamp cannot stand in for a newer

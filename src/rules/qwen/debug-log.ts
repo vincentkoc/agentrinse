@@ -1,6 +1,8 @@
 import { readlink } from "node:fs/promises";
 import { join } from "node:path";
 
+import { parseLogTime } from "../log-time.js";
+
 export function isQwenLog(name: string): boolean {
   return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.txt$/iu.test(name);
 }
@@ -10,8 +12,7 @@ export function hasQwenHeader(prefix: string): boolean {
     prefix,
   );
   if (!match) return false;
-  const time = Date.parse(match[1]!);
-  return Number.isFinite(time) && new Date(time).toISOString() === match[1];
+  return parseLogTime(match[1]!) !== undefined;
 }
 
 // The writer uses a direct relative symlink. Never follow the alias or

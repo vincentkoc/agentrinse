@@ -1,3 +1,5 @@
+import { parseLogTime } from "../log-time.js";
+
 // dsh escapes the colons in toISOString() and appends a randomUUID().
 export function dshReportTime(name: string) {
   const match =
@@ -5,7 +7,5 @@ export function dshReportTime(name: string) {
       name,
     );
   if (!match) return undefined;
-  const iso = match[1] + ":" + match[2] + ":" + match[3];
-  const time = Date.parse(iso);
-  return Number.isFinite(time) && new Date(time).toISOString() === iso ? time : undefined;
+  return parseLogTime(match[1] + ":" + match[2] + ":" + match[3]);
 }
