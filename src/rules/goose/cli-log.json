@@ -1,0 +1,27 @@
+{
+  "id": "goose.cli-log",
+  "kind": "provider-file",
+  "provider": "goose",
+  "ownerRoot": "provider-root",
+  "directory": ["logs", "cli"],
+  "match": {
+    "gooseDatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Goose dated CLI log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Goose dated CLI log after 30 days",
+  "subject": "Goose dated CLI logs",
+  "rootCode": "goose-cli-log-owner-contract",
+  "rootDetail": "Goose stores CLI logs in local date directories. The date in the generated filename must agree with its enclosing directory.",
+  "tooRecentDetail": "The dated CLI log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "GOOSE_CLI_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "GOOSE_CLI_LOG_ENUMERATION_FAILED",
+    "truncated": "GOOSE_CLI_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Goose dated CLI log cleanup"
+  }
+}

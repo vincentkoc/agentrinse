@@ -190,6 +190,7 @@ function scopedConfig(
     "t3",
     "cline",
     "qwen",
+    "goose",
     "grok",
     "runtime",
     "docker",

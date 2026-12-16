@@ -13,6 +13,7 @@ import { geminiRuleset } from "../rules/gemini/inventory.js";
 import { t3Ruleset } from "../rules/t3/inventory.js";
 import { clineRuleset } from "../rules/cline/inventory.js";
 import { qwenRuleset } from "../rules/qwen/inventory.js";
+import { gooseRuleset } from "../rules/goose/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -30,6 +31,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   t3: t3Ruleset,
   cline: clineRuleset,
   qwen: qwenRuleset,
+  goose: gooseRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

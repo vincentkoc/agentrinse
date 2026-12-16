@@ -38,6 +38,7 @@ async function fixture() {
     t3: { enabled: true, root: join(home, "t3") },
     cline: { enabled: true, root: join(home, "cline") },
     qwen: { enabled: true, root: join(home, "qwen") },
+    goose: { enabled: true, root: join(home, "goose") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -284,6 +285,18 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       ],
     },
     {
+      provider: "goose",
+      relativePath: "logs/cli/2024-01-01/20240101_135425.log",
+      neighbors: [
+        "logs/cli/2024-01-01/20240101_232200-mcp-dev.log",
+        "logs/cli/2024-01-01/notes.log",
+        "logs/server/2024-01-01/20240101_135425.log",
+        "logs/cli/2024-01-01/20240102_130000.log",
+        "logs/cli/2024-01-01/sub/20240101_135425.log",
+        "sessions/session.jsonl",
+      ],
+    },
+    {
       provider: "t3",
       relativePath: "userdata/logs/server.trace.ndjson.1",
       neighbors: [
@@ -319,6 +332,27 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
     },
   );
+
+  it("shares the Goose entry budget across days and skips linked day folders", async () => {
+    const { options, old, update } = await fixture();
+    const selection = { ...options, provider: "goose" };
+    const cli = join(options.home, "goose", "logs", "cli");
+    const first = await old(join(cli, "2024-01-01", "20240101_000000.log"));
+    const second = await old(join(cli, "2024-01-02", "20240102_010000.log"));
+    await update({ audit: { maxEntries: 3 } });
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    for (const path of [first, second]) expect(await readFile(path, "utf8")).toBe("old");
+    await update();
+    const other = await old(join(options.home, "outside", "20240103_010000.log"));
+    await symlink(dirname(other), join(cli, "2024-01-03"));
+    const preview = await cleanProviderFiles({ ...selection, apply: false, yes: false });
+    expect(
+      JSON.parse(preview.output)
+        .data.preview.map((entry: { path: string }) => entry.path)
+        .sort(),
+    ).toEqual([first, second]);
+    expect(await readFile(other, "utf8")).toBe("old");
+  });
 
   it("retains the Qwen latest target and refuses unexpected aliases or malformed headers", async () => {
     const { options, old } = await fixture();

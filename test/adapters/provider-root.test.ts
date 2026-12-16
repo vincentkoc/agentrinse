@@ -4,6 +4,27 @@ import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("resolves the Goose state directory separately from data and configuration", () => {
+    const spec = PROVIDER_SPECS.goose;
+    const environment = { GOOSE_PATH_ROOT: "/fixture/other", XDG_STATE_HOME: "/fixture/state" };
+    const home = "/fixture/home";
+    expect(resolveProviderRoot(spec, home, { environment: {} })).toBe(
+      "/fixture/home/.local/state/goose",
+    );
+    expect(
+      resolveProviderRoot(spec, home, {
+        environment: { XDG_STATE_HOME: environment.XDG_STATE_HOME },
+      }),
+    ).toBe("/fixture/state/goose");
+    expect(resolveProviderRoot(spec, home, { environment })).toBe("/fixture/other/state");
+    expect(resolveProviderRoot(spec, home, { environment, root: "/fixture/selected" })).toBe(
+      "/fixture/selected",
+    );
+    expect(() =>
+      resolveProviderRoot(spec, home, { environment: { GOOSE_PATH_ROOT: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("uses Qwen's runtime override before its global home", () => {
     const spec = PROVIDER_SPECS.qwen;
     const environment = { QWEN_HOME: "/fixture/other", QWEN_RUNTIME_DIR: "/fixture/runtime" };
