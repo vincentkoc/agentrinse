@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { isMissing } from "../../core/path-exists.js";
 import { collectProjectCaches, classifyProjectCache } from "../../rules/build/project-cache.js";
 import { hasCacheTag, requiresCacheTag } from "../../rules/build/cache-tag.js";
 import { artifactDecisionBeforeHolderProbe } from "../../rules/build/inspection.js";
@@ -39,12 +40,6 @@ const ARTIFACT_PROTECTION_ROOTS = new Set([
 
 export type ProcessProbe = (path: string) => Promise<ProcessOwnershipResult>;
 export type MountProbe = (path: string) => Promise<MountBoundaryResult>;
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 function rootEvidence(context: AuditContext, code: string, detail: string): RootEvidence {
   return {

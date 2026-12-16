@@ -2,6 +2,7 @@ import { constants, type Stats } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
+import { isMissing } from "../core/path-exists.js";
 import type { AuditContext } from "../contracts/adapter.js";
 import type { Diagnostic } from "../contracts/diagnostic.js";
 import { sha256 } from "../core/digest.js";
@@ -16,12 +17,6 @@ const MAX_METADATA_BYTES = 4 * 1024 * 1024;
 const METADATA_READ_CHUNK_BYTES = 64 * 1024;
 
 type JsonObject = Record<string, unknown>;
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);

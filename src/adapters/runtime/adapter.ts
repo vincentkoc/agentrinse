@@ -1,3 +1,4 @@
+import { isMissing } from "../../core/path-exists.js";
 import { RUNTIMES } from "../../rules/runtime/tools.js";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
@@ -23,12 +24,6 @@ export type RuntimeAdapterOptions = {
   platform?: NodeJS.Platform;
   runVersion?: RuntimeVersionRunner;
 };
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 function isUnavailableExecutable(error: unknown): boolean {
   return (

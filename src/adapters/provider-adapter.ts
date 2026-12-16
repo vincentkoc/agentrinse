@@ -1,3 +1,4 @@
+import { isMissing } from "../core/path-exists.js";
 import type { ProviderRules } from "../config/rule-options.js";
 import { collectProviderFiles } from "./provider-file-discovery.js";
 import { lstat } from "node:fs/promises";
@@ -60,12 +61,6 @@ export type ProviderAdapterOptions = {
   ) => Promise<CodexDatabaseInspection>;
   runGrokVersion?: GrokVersionRunner;
 };
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 export class ProviderAuditAdapter implements AuditAdapter {
   readonly id: string;
