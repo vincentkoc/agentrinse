@@ -24,7 +24,7 @@ async function fixture() {
 async function anchor(root: string, name: string) {
   const dir = join(root, name);
   await mkdir(dir, { mode: 0o700 });
-  await mkdir(join(dir, "scripts"));
+  await mkdir(join(dir, "scripts"), { mode: 0o700 });
   await writeFile(join(dir, "scripts/pr"), "pr", { mode: 0o700 });
   const recent = new Date(Date.now() - 60_000);
   await utimes(dir, recent, recent);
@@ -153,11 +153,11 @@ it("withholds the v3 counts when the member changes before revalidation", async 
 it("reports only aggregate source metadata, deduplicating inodes across roots", async () => {
   const { home, root } = await fixture();
   const second = join(home, "elsewhere");
-  await mkdir(second);
+  await mkdir(second, { mode: 0o700 });
   const a = await anchor(root, legacy);
   const b = await anchor(second, v3);
-  await mkdir(join(a, "src"));
-  await writeFile(join(a, "src/private-file"), "123");
+  await mkdir(join(a, "src"), { mode: 0o700 });
+  await writeFile(join(a, "src/private-file"), "123", { mode: 0o600 });
   await link(join(a, "src/private-file"), join(b, "scripts/copy"));
   await writeFile(join(a, "package.json"), "not read");
   for (const hidden of ["node_modules", "src/sessions", "src/.git", "scripts/node_modules"]) {

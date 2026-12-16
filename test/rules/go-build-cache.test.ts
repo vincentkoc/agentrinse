@@ -1,4 +1,4 @@
-import { link, mkdir, realpath, rename, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, realpath, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -13,17 +13,23 @@ const deps = { platform: "darwin" as const, readMounts: async () => mounts };
 const action = "00" + "a".repeat(62) + "-a";
 const output = "fa" + "b".repeat(62) + "-d";
 
+// These fixtures represent trusted entries even on hosts with a group-writable umask.
+const cacheDirectory = (path: string) => mkdir(path, { mode: 0o700 });
+const cacheFile = (path: string, data: string) => writeFile(path, data, { mode: 0o600 });
+
 async function fixture() {
   const root = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-go-cache-")));
   const home = join(root, "home");
   const cache = join(root, "task build cache");
   await mkdir(home);
-  await mkdir(cache);
+  await cacheDirectory(cache);
   await Promise.all(
-    Array.from({ length: 256 }, (_, i) => mkdir(join(cache, i.toString(16).padStart(2, "0")))),
+    Array.from({ length: 256 }, (_, i) =>
+      cacheDirectory(join(cache, i.toString(16).padStart(2, "0"))),
+    ),
   );
-  await writeFile(join(cache, "README"), "native control contents excluded");
-  await writeFile(join(cache, "trim.txt"), "123");
+  await cacheFile(join(cache, "README"), "native control contents excluded");
+  await cacheFile(join(cache, "trim.txt"), "123");
   return { cache, home, options: { home, goBuildCache: cache } };
 }
 
@@ -37,9 +43,9 @@ it("reports only the explicit Go cache's regular shard files and recognizes the 
     coverage: "tree-complete",
     measurement: { extent: "complete", fileBytes: { files: 0, logicalBytes: "0" } },
   });
-  await writeFile(join(cache, "00", action), "entry");
-  await writeFile(join(cache, "fa", output), "artifact");
-  await writeFile(join(cache, "log.txt"), "excluded log");
+  await cacheFile(join(cache, "00", action), "entry");
+  await cacheFile(join(cache, "fa", output), "artifact");
+  await cacheFile(join(cache, "log.txt"), "excluded log");
   const loaded = await inventoryStorage(options, deps);
   expect(loaded.data.entriesInspected).toBe(261);
   expect(loaded.data.reclaimableBytes).toBeNull();
@@ -67,11 +73,11 @@ it("reports only the explicit Go cache's regular shard files and recognizes the 
 it("keeps fuzz entries and native executable directories opaque", async () => {
   const { cache, options } = await fixture();
   const executable = join(cache, "fa", output);
-  await mkdir(executable);
-  await mkdir(join(cache, "fuzz"));
+  await cacheDirectory(executable);
+  await cacheDirectory(join(cache, "fuzz"));
   await writeFile(join(executable, "opaque-executable"), "ignored");
-  await writeFile(join(cache, "fuzz", "opaque-reproducer"), "ignored");
-  await writeFile(join(cache, "00", action), "entry");
+  await cacheFile(join(cache, "fuzz", "opaque-reproducer"), "ignored");
+  await cacheFile(join(cache, "00", action), "entry");
   const result = await inventoryStorage(options, deps);
   expect(result.status).toBe("degraded");
   expect(result.data.entriesInspected).toBe(261);
@@ -82,9 +88,20 @@ it("keeps fuzz entries and native executable directories opaque", async () => {
   expect(JSON.stringify(result)).not.toMatch(/opaque-executable|opaque-reproducer/u);
 });
 
+it.skipIf(process.platform === "win32")("withholds group-writable shard files", async () => {
+  const { cache, options } = await fixture();
+  const entry = join(cache, "00", action);
+  await cacheFile(entry, "entry");
+  await chmod(entry, 0o660);
+  expect((await inventoryStorage(options, deps)).data.areas[0]?.measurement).toEqual({
+    extent: "unknown",
+    reason: "unexpected-kind",
+  });
+});
+
 it("withholds mixed shapes, links, and incomplete entry-budget observations", async () => {
   const { cache, options } = await fixture();
-  await writeFile(join(cache, "00", action), "entry");
+  await cacheFile(join(cache, "00", action), "entry");
   const exhausted = await inventoryStorage({ ...options, maxEntries: "258" }, deps);
   expect(exhausted.data.entriesInspected).toBe(258);
   expect(exhausted.data.areas[0]).toMatchObject({
@@ -109,7 +126,7 @@ it("withholds mixed shapes, links, and incomplete entry-budget observations", as
   for (const [file, create] of [
     [invalidFile, (path: string) => symlink(renamed, path, "dir")],
     [invalidFile, (path: string) => link(join(cache, "00", action), path)],
-    [join(cache, "fa", action), (path: string) => writeFile(path, "wrong shard")],
+    [join(cache, "fa", action), (path: string) => cacheFile(path, "wrong shard")],
   ] as const) {
     await create(file);
     expect((await inventoryStorage(options, deps)).data.areas[0]?.measurement).toEqual({
@@ -147,7 +164,7 @@ it("checks protected paths before probing and withholds observations on mount or
     readMounts: async () => {
       if (++reads === 2) {
         await rename(join(cache, "00"), cache + " old shard");
-        await mkdir(join(cache, "00"));
+        await cacheDirectory(join(cache, "00"));
       }
       return mounts;
     },
