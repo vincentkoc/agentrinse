@@ -1,0 +1,27 @@
+{
+  "id": "cursor.main-log",
+  "kind": "provider-file",
+  "provider": "cursor",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "cursorMainLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Cursor desktop main log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Cursor desktop main log after 30 days",
+  "subject": "Cursor desktop main logs",
+  "rootCode": "cursor-main-log-owner-contract",
+  "rootDetail": "Cursor writes main.log directly under a timestamped launch folder. The newest launch stays protected.",
+  "tooRecentDetail": "The desktop main log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "CURSOR_MAIN_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "CURSOR_MAIN_LOG_ENUMERATION_FAILED",
+    "truncated": "CURSOR_MAIN_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Cursor desktop main log cleanup"
+  }
+}

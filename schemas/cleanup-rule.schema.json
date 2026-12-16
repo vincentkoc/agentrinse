@@ -170,6 +170,17 @@
             {
               "type": "object",
               "properties": {
+                "cursorMainLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["cursorMainLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
                 "t3ServerTrace": {
                   "type": "boolean",
                   "const": true

@@ -10,7 +10,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | <img width="22" src="client-openai.jpg" alt="" /> [Codex](https://github.com/openai/codex)                     | Sessions, worktrees and SQLite databases                         | [Compact supported databases offline](automation.md#compact-an-offline-codex-database)                                        |
 | <img width="22" src="client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)      | Sessions, workspace roots, logs and caches                       | Clean up old debug logs and the changelog cache                                                                               |
-| <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspace state and the global database                          | Read-only                                                                                                                     |
+| <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspaces, global database and logs                             | Clean up old desktop logs                                                                                                     |
 | <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Local sessions and process logs                                  | Clean up old process logs                                                                                                     |
 | <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state and application logs                                 | Clean up the rotated log `Zed.log.old`                                                                                        |
 | <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and logs                                  | Clean up dated CLI logs, keeping the newest ten                                                                               |
@@ -102,8 +102,13 @@ does not make workspace storage disposable.
 AgentRinse inventories the exact global
 `User/globalStorage/state.vscdb` file and reports the byte size and file type
 of its `.backup`, `-wal`, and `-shm` companions without following symlinks or
-opening SQLite. Workspace storage and editor logs remain directory-level
-report-only resources.
+opening SQLite. Workspace storage remains protected.
+
+After quitting Cursor, preview `agentrinse clean --remove-provider-files cursor`.
+Cursor writes a [desktop log](https://forum.cursor.com/t/title-cursor-reaches-98gb-memory-with-6-parallel-background-agents-macos-memory-pressure-system-freeze-16gb-mac/168061)
+under `logs/YYYYMMDDTHHMMSS/main.log`. AgentRinse checks the log header,
+launch timestamp and last write. It keeps the newest launch and files from
+the last 30 days. It leaves folders, window logs and extension logs intact.
 
 Cursor staff guidance current on 2026-07-13 documents two command-palette
 operations:

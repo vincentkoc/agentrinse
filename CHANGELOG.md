@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up old Cursor desktop logs while keeping the latest launch, all workspace files and chat databases.
+
 - Kimi Code users can clear old global log rotations while keeping current logs and session files.
 
 - Clean up old rotated logs for a single Crush project. The current log and project database stay in place.

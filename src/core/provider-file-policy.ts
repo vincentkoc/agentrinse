@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
+import { newestCursorLaunch } from "../rules/cursor/main-log.js";
 import { latestQwenLog } from "../rules/qwen/debug-log.js";
 import { resolveProviderRoot } from "../adapters/provider-root.js";
 import { hasOpenClawJournal } from "../adapters/openclaw-database.js";
@@ -100,6 +101,15 @@ export async function authorizeProviderFileAction(
       throw new Error("Qwen log root changed");
     if ((await latestQwenLog(directory)) === basename(action.target.relativePath).toLowerCase())
       throw new Error("Qwen's latest debug log is protected");
+  }
+  if ("cursorMainLog" in policy.match) {
+    const directory = join(physicalRoot, ...policy.directory);
+    if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())
+      throw new Error("Cursor log root changed");
+    const names = await readNames(directory, config.audit.maxEntries);
+    const newest = names && (await newestCursorLaunch(directory, names, now));
+    if (!newest || basename(dirname(action.target.relativePath)) >= newest)
+      throw new Error("Cursor requires a newer launch log");
   }
   if ("openCodeDatedLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);

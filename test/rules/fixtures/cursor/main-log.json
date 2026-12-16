@@ -1,0 +1,15 @@
+{
+  "rule": "cursor.main-log",
+  "accept": ["logs/20240229T082601/main.log", "logs/20240101T120000/main.log"],
+  "reject": [
+    "logs/20240229T082601/window1/main.log",
+    "logs/20240229T082601/sharedprocess.log",
+    "logs/20240230T080000/main.log",
+    "User/globalStorage/state.vscdb",
+    "User/workspaceStorage/fixture/state.vscdb",
+    "logs/main.log",
+    "logs/20240201T246000/main.log",
+    "logs/20240201T090000/MAIN.log",
+    "logs/20240229T082601/main.log.old"
+  ]
+}

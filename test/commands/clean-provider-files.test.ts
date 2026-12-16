@@ -41,6 +41,7 @@ async function fixture() {
     goose: { enabled: true, root: join(home, "goose") },
     crush: { enabled: true, root: join(home, "crush") },
     kimi: { enabled: true, root: join(home, "kimi") },
+    cursor: { enabled: true, root: join(home, "cursor") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -361,6 +362,65 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     },
   );
 
+  it("protects the newest Cursor launch, non-log content and editor state", async () => {
+    const { options, old, idle } = await fixture();
+    const selection = { ...options, provider: "cursor" };
+    const root = join(options.home, "cursor");
+    const line = "2024-02-29 08:26:01.123 [info] startup";
+    const target = await old(join(root, "logs/20240229T082601/main.log"), line);
+    const alias = join(root, "logs", "20240403T000000");
+    const outside = await old(join(options.home, "outside", "main.log"), line);
+    await symlink(dirname(outside), alias);
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await rename(alias, join(root, "logs", "20240215T000000"));
+    const keep = await Promise.all(
+      [
+        "logs/20240315T090000/main.log",
+        "logs/20240229T082601/window1/main.log",
+        "logs/20240229T082601/sharedprocess.log",
+        "logs/20240230T080000/main.log",
+        "User/globalStorage/state.vscdb",
+        "User/workspaceStorage/fixture/state.vscdb",
+      ].map((path) => old(join(root, path), line)),
+    );
+    const unrelated = await old(join(root, "logs", "20240120T000000", "main.log"));
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    expect(await readFile(unrelated, "utf8")).toBe("old");
+    await rename(unrelated, unrelated + ".saved");
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    idle.mockResolvedValue({ status: "idle", pids: [] });
+    const result = await cleanProviderFiles(selection);
+    expect(JSON.parse(result.output).data.removed).toEqual([target]);
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of [...keep, outside]) expect(await readFile(file, "utf8")).toBe(line);
+    expect(await readFile(unrelated + ".saved", "utf8")).toBe("old");
+  });
+
+  it("requires a newer Cursor launch again at permanent removal", async () => {
+    const { options, old, handles, layout } = await fixture();
+    const root = join(options.home, "cursor");
+    const line = "2024-02-29 08:26:01.123 [info] startup";
+    const target = await old(join(root, "logs/20240229T082601/main.log"), line);
+    const latest = await old(join(root, "logs/20240315T090000/main.log"), line);
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging")) await rename(dirname(latest), join(root, "moved"));
+      return { status: "idle", matches: [] };
+    });
+    await expect(cleanProviderFiles({ ...options, provider: "cursor" })).rejects.toThrow(
+      /newer launch/,
+    );
+    const [name] = (await readdir(layout.providerQuarantine)).filter((file) =>
+      file.endsWith(".json"),
+    );
+    const entry = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+    expect(entry.status).toBe("quarantined");
+    await executeUndoCommand({ ...options, runId: entry.runId });
+    expect(await readFile(target, "utf8")).toBe(line);
+  });
+
   it("shares the Goose entry budget across days and skips linked day folders", async () => {
     const { options, old, update } = await fixture();
     const selection = { ...options, provider: "goose" };
@@ -513,7 +573,7 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         ),
       ).rejects.toThrow(/without --repo|only one provider/);
     }
-    for (const provider of ["zed,claude", "cursor", "all", ""])
+    for (const provider of ["zed,claude", "missing", "all", ""])
       await expect(cleanProviderFiles({ ...options, provider })).rejects.toThrow(/one provider/);
   });
 });

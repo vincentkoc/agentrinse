@@ -9,6 +9,7 @@ import {
   resolveProviderFileOwnerRoot,
   type ProviderFileOwnerRootOptions,
 } from "../core/provider-file-policy.js";
+import { cursorLaunchTime, newestCursorLaunch } from "../rules/cursor/main-log.js";
 import { latestQwenLog } from "../rules/qwen/debug-log.js";
 import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
 import {
@@ -82,7 +83,17 @@ export async function collectProviderFileRule(
         );
         return result;
       }
-      if ("gooseDatedLog" in rule.match) {
+      if ("cursorMainLog" in rule.match) {
+        const newest = await newestCursorLaunch(directory, entries, context.now);
+        if (!newest) return result;
+        names = [];
+        for (const launch of entries) {
+          context.signal?.throwIfAborted();
+          if (launch >= newest || cursorLaunchTime(launch) === undefined) continue;
+          if ((await inspect(join(directory, launch))).isDirectory())
+            names.push(join(launch, "main.log"));
+        }
+      } else if ("gooseDatedLog" in rule.match) {
         // Share the entry budget across day directories. Never recurse into
         // log contents or authorize removal of an entire directory.
         names = [];
