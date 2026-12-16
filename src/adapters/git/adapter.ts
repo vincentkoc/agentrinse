@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { isMissing, pathExists as defaultPathExists } from "../../core/path-exists.js";
 import { DEFAULT_WORKTREE_RETENTION } from "../../config/defaults.js";
 import type { AgentRinseConfig } from "../../config/schema.js";
 import type {
@@ -73,24 +74,6 @@ const DEFAULT_OPTIONS: GitWorktreeOptions = {
 // `git ls-files -z --stage` and `-z -v` scale with the index: about 100 bytes per tracked file.
 // 4 MiB failed whole-repository inspection at roughly 40k files.
 export const GIT_OUTPUT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
-async function defaultPathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 function lines(input: string): string[] {
   return input

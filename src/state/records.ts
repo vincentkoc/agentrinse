@@ -3,13 +3,8 @@ import { isAbsolute, resolve } from "node:path";
 
 import type { ZodType } from "zod";
 
+import { isMissing } from "../core/path-exists.js";
 import { readJsonFile } from "./json-file.js";
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 export async function listJsonRecords<T>(directory: string, schema: ZodType<T>): Promise<T[]> {
   return (await listJsonRecordFiles(directory, schema)).map((record) => record.value);

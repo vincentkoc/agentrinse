@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { isMissing } from "../core/path-exists.js";
 import { DEFAULT_CONFIG } from "./defaults.js";
 import { resolveConfigPath, type ConfigEnvironment } from "./path.js";
 import { agentRinseConfigSchema, type AgentRinseConfig } from "./schema.js";
@@ -37,12 +38,6 @@ export async function loadConfig(path?: string): Promise<AgentRinseConfig> {
       ...parsed.plan,
     },
   };
-}
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
 }
 
 export async function loadConfigForHome(

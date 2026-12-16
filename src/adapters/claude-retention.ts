@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isMissing } from "../core/path-exists.js";
 import type { Diagnostic } from "../contracts/diagnostic.js";
 
 const MAX_SETTINGS_BYTES = 1024 * 1024;
@@ -48,12 +49,6 @@ const DEFAULT_DEPENDENCIES: ClaudeRetentionDependencies = {
 };
 
 const NATIVE_RETENTION_PATHS = new Set(["projects", "debug", "paste-cache", "image-cache"]);
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
 
 function stableStats(before: Stats, after: Stats): boolean {
   return (
