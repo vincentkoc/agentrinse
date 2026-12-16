@@ -215,6 +215,38 @@ and diagnostics. Each `clean --apply --yes` invocation creates a fresh plan.
 It uses the same lock, journal and checks as `agentrinse apply`. An empty
 selection creates neither a lock nor a run journal.
 
+## Remove files from one provider
+
+Close the app first. Use `agentrinse clean --help` to check that your build
+includes `--remove-provider-files`. Preview the exact paths and sizes, then
+review the fresh list again at the prompt.
+
+```sh
+agentrinse clean --remove-provider-files zed
+agentrinse clean --remove-provider-files zed --apply
+```
+
+**Confirmation is permanent.** For a recovery window, use a regular
+[recoverable plan](recovery.md#restore-a-provider-file) instead.
+
+| Provider   | Eligible after 30 days                                |
+| ---------- | ----------------------------------------------------- |
+| `zed`      | The single rotated log `Zed.log.old`                  |
+| `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`   |
+| `openclaw` | Generated shell snapshots when the adapter is enabled |
+
+Each invocation selects one enabled provider with registered file rules.
+Disabled rules, stricter age limits, pins and live activity still apply.
+Leave out `--profile`, `--repo`, `--remove-finished-worktrees` and `--max-risk`.
+
+For unattended use, add `--apply --yes --json` only after reviewing the rule
+and its scope. The preview goes to stderr. Read `data.removed` and
+`data.reclaimedBytes` from the JSON result on stdout. A nonzero exit means
+you should inspect the diagnostics and run before trying again.
+If any file fails staging, no file in the run is purged. During purge,
+completed removals are permanent. Use `agentrinse undo RUN_ID` for files
+still in quarantine. Earlier runs are never selected.
+
 ## Remove finished worktrees
 
 This option is available on `main`. Check `agentrinse clean --help` for

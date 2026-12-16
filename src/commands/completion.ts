@@ -1,4 +1,6 @@
 import { PROVIDER_IDS } from "../adapters/provider-specs.js";
+import { fileRules } from "../rules/file-rule.js";
+const fileProviders = [...new Set(fileRules.map((rule) => rule.provider))].join(" ");
 
 const completionShells = ["bash", "zsh", "fish"] as const;
 export type CompletionShell = (typeof completionShells)[number];
@@ -48,7 +50,13 @@ _agentrinse_completion() {
     return
   fi
 
+  if [[ "\${command}" == "clean" && "\${previous}" == "--remove-provider-files" ]]; then
+    COMPREPLY=( $(compgen -W "${fileProviders}" -- "\${current}") )
+    return
+  fi
+
   case "\${command}" in
+    clean) COMPREPLY=( $(compgen -W "--help --home --config --state-dir --profile --repo --remove-finished-worktrees --remove-provider-files --apply --yes --max-risk --json" -- "\${current}") ) ;;
     audit) COMPREPLY=( $(compgen -W "--help --home --config --json --ndjson --redact --output --state-dir --no-state --providers --quick --phase-timeout --allow-offline-vacuum" -- "\${current}") ) ;;
     completion) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.completion.join(" ")}" -- "\${current}") ) ;;
     config) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.config.join(" ")}" -- "\${current}") ) ;;
@@ -76,6 +84,7 @@ ${COMMANDS.map((command) => `    '${command}:${command}'`).join("\n")}
   fi
 
   case "\${words[2]}" in
+    clean) _arguments '--remove-provider-files[permanently remove eligible files on apply]:provider:(${fileProviders})' '*:argument:_files' ;;
     audit) _arguments '--no-state[do not persist audit state]' '--providers[comma-separated provider IDs]:providers:(${PROVIDER_IDS.join(" ")})' '--quick[bounded provider inventory without size measurement]' '--phase-timeout[cooperative per-phase quick inventory cutoff]:duration:' '*:argument:_files' ;;
     completion) _values 'shell' ${SUBCOMMANDS.completion.join(" ")} ;;
     config) _values 'config command' ${SUBCOMMANDS.config.join(" ")} ;;
@@ -106,6 +115,7 @@ function fishCompletion(): string {
     }
   }
   lines.push(
+    `complete -c agentrinse -n '__fish_seen_subcommand_from clean' -l remove-provider-files -r -a '${fileProviders}' -d 'Permanently remove eligible files on apply'`,
     "complete -c agentrinse -n '__fish_seen_subcommand_from audit' -l no-state -d 'Do not persist audit state'",
   );
   lines.push(

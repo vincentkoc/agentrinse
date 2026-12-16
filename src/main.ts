@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { executeAuditCommand } from "./commands/audit.js";
 import { renderAdapters } from "./commands/adapters.js";
 import { executeApplyCommand } from "./commands/apply.js";
+import { cleanProviderFiles } from "./commands/clean-provider-files.js";
 import { cleanCommandExitCode, executeCleanCommand } from "./commands/clean.js";
 import {
   executeConfigInitCommand,
@@ -345,7 +346,15 @@ export function buildProgram(): Command {
 
   program
     .command("clean")
-    .description("Audit and plan repository-scoped agent cleanup.")
+    .description("Preview or apply repository cleanup or remove files from one provider.")
+    .option(
+      "--remove-provider-files <id>",
+      "preview eligible logs and caches for one provider. With --apply, permanently remove them",
+      (value: string, prior?: string) => {
+        if (prior !== undefined) throw new Error("Choose only one provider");
+        return value;
+      },
+    )
     .option("--profile <name>", "cleanup profile")
     .option(
       "--remove-finished-worktrees",
@@ -368,6 +377,7 @@ export function buildProgram(): Command {
     .action(
       async (options: {
         profile?: string;
+        removeProviderFiles?: string;
         removeFinishedWorktrees: boolean;
         repo: string[];
         home?: string;
@@ -378,6 +388,16 @@ export function buildProgram(): Command {
         yes: boolean;
         json: boolean;
       }) => {
+        if (
+          options.removeProviderFiles !== undefined &&
+          (options.profile !== undefined ||
+            options.removeFinishedWorktrees ||
+            options.maxRisk !== undefined ||
+            options.repo.length)
+        )
+          throw new Error(
+            "Use --remove-provider-files without --repo, --profile, --remove-finished-worktrees or --max-risk",
+          );
         if (options.removeFinishedWorktrees && options.profile !== undefined)
           throw new Error("Use --remove-finished-worktrees with --repo and omit --profile");
         const profile = options.removeFinishedWorktrees ? "fleet" : (options.profile ?? "closeout");
@@ -399,16 +419,18 @@ export function buildProgram(): Command {
             signal: controller.signal,
           };
           const result =
-            profile === "fleet"
-              ? await executeCleanCommand({
-                  ...input,
-                  profile: "fleet",
-                  repos: options.repo,
-                })
-              : await executeCleanCommand({
-                  ...input,
-                  profile: "closeout",
-                });
+            options.removeProviderFiles !== undefined
+              ? await cleanProviderFiles({ ...input, provider: options.removeProviderFiles })
+              : profile === "fleet"
+                ? await executeCleanCommand({
+                    ...input,
+                    profile: "fleet",
+                    repos: options.repo,
+                  })
+                : await executeCleanCommand({
+                    ...input,
+                    profile: "closeout",
+                  });
           process.stdout.write(result.output);
           const exitCode = cleanCommandExitCode(result);
           if (exitCode !== undefined) {

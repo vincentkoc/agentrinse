@@ -10,6 +10,8 @@ The project follows semantic versioning after its first supported release.
 
 - `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.
 
+- `clean --remove-provider-files <id>` previews one provider’s eligible logs and caches. Confirm `--apply` to free the space immediately. Earlier backups stay in place.
+
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
 - `storage --go-build-cache <path>` inventories the standard layout of a selected task-local Go build cache from its immediate shard file metadata. Fuzz and executable directories stay opaque, and mixed or incomplete scans withhold byte totals.
