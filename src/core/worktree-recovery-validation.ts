@@ -1,4 +1,4 @@
-import { pushedWorktreeStatus } from "../adapters/git/refs.js";
+import { branchRef, pushedWorktreeStatus } from "../adapters/git/refs.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import {
   countStatusSuppressedIndexEntries,
@@ -12,7 +12,6 @@ import {
   assertNoGitOperations,
   assertSupportedPlatform,
   assertTargetRegistrationLock,
-  branchRef,
   type LockExpectation,
   lockMatches,
   quarantineLockReason,

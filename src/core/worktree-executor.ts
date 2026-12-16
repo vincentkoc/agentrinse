@@ -10,7 +10,7 @@ import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
 } from "../adapters/git/status.js";
-import { pushedWorktreeStatus } from "../adapters/git/refs.js";
+import { branchRef, pushedWorktreeStatus } from "../adapters/git/refs.js";
 import type { WorktreeQuarantineAction } from "../contracts/action.js";
 import {
   quarantineEntryIdSchema,
@@ -103,13 +103,6 @@ function matchesFilesystemIdentity(stats: Stats, action: WorktreeQuarantineActio
     stats.ino === action.target.inode &&
     stats.mtimeMs === action.target.mtimeMs
   );
-}
-
-function branchRef(branch: string | undefined): string | undefined {
-  if (branch === undefined) {
-    return undefined;
-  }
-  return branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
 }
 
 function cleanStatusMatches(output: string, action: WorktreeQuarantineAction): boolean {

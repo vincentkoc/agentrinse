@@ -33,7 +33,7 @@ import { shouldDeferProcessOwnership } from "../../rules/git/registration.js";
 import { worktreeGit } from "./inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "./porcelain.js";
 import type { FinishCheck, Completion } from "./finished.js";
-import { headActivity, isPushedHead, matchingGitRefPins } from "./refs.js";
+import { branchRef, headActivity, isPushedHead, matchingGitRefPins, upstreamRef } from "./refs.js";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
@@ -80,20 +80,6 @@ function lines(input: string): string[] {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-}
-
-function branchRef(branch: string | undefined): string | undefined {
-  if (branch === undefined) {
-    return undefined;
-  }
-  return branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
-}
-
-function upstreamRef(upstream: string | undefined): string | undefined {
-  if (upstream === undefined) {
-    return undefined;
-  }
-  return upstream.startsWith("refs/") ? upstream : `refs/remotes/${upstream}`;
 }
 
 export class GitWorktreeAuditAdapter implements AuditAdapter {
@@ -700,8 +686,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
 
   private actionFor(resource: ResourceSnapshot): WorktreeQuarantineAction {
     const facts = resource.facts;
-    const branch =
-      typeof facts.branch === "string" ? (branchRef(facts.branch) ?? facts.branch) : undefined;
+    const branch = typeof facts.branch === "string" ? branchRef(facts.branch) : undefined;
     const target = {
       path: resource.resource.path!,
       repositoryCommonDir: String(facts.repositoryCommonDir),

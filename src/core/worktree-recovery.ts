@@ -57,13 +57,6 @@ function isMissingGitRef(error: unknown): boolean {
   return (error as { code?: string | number }).code === 1;
 }
 
-export function branchRef(branch: string | undefined): string | undefined {
-  if (branch === undefined) {
-    return undefined;
-  }
-  return branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
-}
-
 export function assertManifestPath(entry: QuarantineEntry, options: WorktreeRecoveryOptions): void {
   const expected = resolve(options.quarantineDirectory, `${entry.entryId}.json`);
   if (resolve(options.manifestPath) !== expected) {
