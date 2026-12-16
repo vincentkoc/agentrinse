@@ -26,6 +26,7 @@ import { crabboxStagingRule, prDependenciesRule } from "../rules/openclaw/lane-c
 import { loadConfigForHome } from "../config/load.js";
 import { storageFamilies } from "../config/rule-options.js";
 import { isPathInside } from "../core/safety.js";
+import { collectGoBuildCache } from "../rules/storage/go-build-cache.js";
 
 export type StorageOptions = {
   home: string;
@@ -38,6 +39,7 @@ export type StorageOptions = {
   repo?: string[];
   crabboxRoot?: string[];
   prAnchorRoot?: string[];
+  goBuildCache?: string;
   volume?: string[];
   nativeVolume?: string[];
   maxEntries?: string;
@@ -65,6 +67,7 @@ export async function inventoryStorage(
     !options.at?.length &&
     !options.project?.length &&
     !options.prAnchorRoot?.length &&
+    options.goBuildCache === undefined &&
     !options.system;
   const families = nativeOnly ? ["mounts"] : (options.family ?? []);
   const allowed: readonly string[] = storageFamilies;
@@ -85,7 +88,13 @@ export async function inventoryStorage(
     explicitLocations: selectedLocations,
   } = selectStorageLocations(options, home, catalog);
   const anchorRoots = [...new Set((options.prAnchorRoot ?? []).map(literal))];
-  const explicitLocations = configuredRuleScope || selectedLocations || anchorRoots.length > 0;
+  const goBuildCache =
+    options.goBuildCache === undefined ? undefined : literal(options.goBuildCache);
+  const explicitLocations =
+    configuredRuleScope ||
+    selectedLocations ||
+    anchorRoots.length > 0 ||
+    goBuildCache !== undefined;
   const refresh = () => (deps.readMounts ?? readStorageMounts)(platform);
   const retained = [...new Set((options.retainedRoot ?? []).map(literal))];
   const volumes = [...new Set((options.volume ?? []).map(literal))];
@@ -101,7 +110,8 @@ export async function inventoryStorage(
     volumes.length +
     repos.length +
     anchorRoots.length +
-    staging.length;
+    staging.length +
+    Number(goBuildCache !== undefined);
   if (pathCount > 64) throw new Error("At most 64 explicit storage paths are supported");
   // Keep the shared parent out of every collector that can descend into a payload.
   const publicTemp = platform === "darwin" && anchorRoots.includes(darwinPublicTemp);
@@ -110,15 +120,15 @@ export async function inventoryStorage(
   if (publicTemp && (pathCount !== 1 || selectedLocations || options.measure))
     throw new Error("Select the shared temporary directory alone without --measure");
   // Apply opaque descriptors even if their family wasn't selected for reporting.
-  const anchorKey = (path: string) => (platform === "darwin" ? darwinAnchorPathKey(path) : path);
-  if (anchorRoots.length) {
+  const pathKey = (path: string) => (platform === "darwin" ? darwinAnchorPathKey(path) : path);
+  if (anchorRoots.length || goBuildCache) {
     const opaque = [
       ...catalog.filter((location) => location.scope !== "direct").map((location) => location.path),
       ...supplied.map((area) => area.path),
       ...projectAreas.map((area) => area.path),
       ...retained,
-    ].map(anchorKey);
-    for (const root of anchorRoots.map(anchorKey)) {
+    ].map(pathKey);
+    for (const root of [...anchorRoots, ...(goBuildCache ? [goBuildCache] : [])].map(pathKey)) {
       if (
         root.split("/").includes(".config") ||
         opaque.some((path) => isPathInside(path, root) || isPathInside(root, path))
@@ -126,7 +136,22 @@ export async function inventoryStorage(
         throw new Error("Select a temporary directory outside retained storage");
     }
   }
-  for (const path of [...repos, ...staging, ...anchorRoots]) {
+  if (goBuildCache) {
+    const root = pathKey(goBuildCache);
+    const moduleCache = pathKey(join(home, "go/pkg/mod"));
+    if (
+      !["darwin", "linux"].includes(platform) ||
+      (platform === "darwin" && isDarwinAnchorAlias(goBuildCache)) ||
+      root === pathKey(darwinPublicTemp) ||
+      root === pathKey(tmpdir()) ||
+      isPathInside(root, pathKey(home)) ||
+      isPathInside(root, moduleCache) ||
+      isPathInside(moduleCache, root)
+    )
+      throw new Error("Select a physical task-local Go build cache outside protected storage");
+  }
+  const temporaryRoots = [...staging, ...anchorRoots, ...(goBuildCache ? [goBuildCache] : [])];
+  for (const path of [...repos, ...temporaryRoots]) {
     if (
       isPathInside(path, home) ||
       (path === tmpdir() && (repos.includes(path) || staging.includes(path))) ||
@@ -152,7 +177,7 @@ export async function inventoryStorage(
     )
       throw new Error("Protected owner location");
   }
-  for (const path of [...staging, ...anchorRoots]) {
+  for (const path of temporaryRoots) {
     if (
       path.split("/").some(protectedStorageName) ||
       [
@@ -256,6 +281,8 @@ export async function inventoryStorage(
     }
   }
   const areas: AreaReport[] = [];
+  if (goBuildCache && selected("developer"))
+    areas.push(await collectGoBuildCache(goBuildCache, mounts, budget, refresh, pathKey));
   for (const observation of catalogAreas)
     areas.push(typeof observation === "function" ? await observation() : observation);
   for (const { project, ...retainedArea } of projectAreas) {
@@ -314,7 +341,7 @@ export async function inventoryStorage(
     mounts?.filter(
       (m) =>
         (m.extentSharing === "possible" || m.access === "network" || m.access === "automount") &&
-        !anchorRoots.some((root) => isPathInside(anchorKey(root), anchorKey(m.path))),
+        !anchorRoots.some((root) => isPathInside(pathKey(root), pathKey(m.path))),
     ) ?? [];
   const partial =
     (prAnchors &&
@@ -370,6 +397,7 @@ export async function executeStorageCommand(options: StorageOptions, deps: Depen
   const policy = config.storage;
   const explicitScope =
     options.system ||
+    options.goBuildCache !== undefined ||
     [
       options.rule,
       options.family,

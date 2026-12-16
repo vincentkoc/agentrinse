@@ -139,6 +139,7 @@ export function buildProgram(): Command {
       collectOption,
       [],
     )
+    .option("--go-build-cache <path>", "measure one explicit standard Go build cache by metadata")
     .option(
       "--retained-root <path>",
       "observe one explicit protected location without listing it; repeatable",
