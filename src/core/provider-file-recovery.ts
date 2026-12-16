@@ -38,6 +38,7 @@ export type ProviderFileRecoveryOptions = {
   manifestPath: string;
   quarantineDirectory: string;
   allowUnexpired?: boolean;
+  authorizePurge?: () => Promise<void>;
   dependencies?: ProviderFileRecoveryDependencies;
 };
 
@@ -351,6 +352,7 @@ async function assertOffline(
   entry: ProviderFileQuarantineEntry,
   path: string,
   dependencies: ProviderFileRecoveryDependencies,
+  ownsDescriptor = false,
 ): Promise<void> {
   const processes = await (dependencies.inspectProcesses ?? inspectProviderProcesses)(
     entry.target.provider,
@@ -363,6 +365,13 @@ async function assertOffline(
     );
   }
   const handles = await (dependencies.inspectOpenHandles ?? findProcessesUsingFile)(path);
+  if (
+    handles.status === "busy" &&
+    ownsDescriptor &&
+    handles.matches.length > 0 &&
+    handles.matches.every((match) => match.pid === process.pid)
+  )
+    return;
   if (handles.status !== "idle") {
     throw new Error(
       handles.status === "busy"
@@ -505,6 +514,7 @@ export async function purgeProviderFileQuarantine(
   const alreadyIsolated = await pathExists(purgeIsolationPath);
   const payloadPath = alreadyIsolated ? purgeIsolationPath : entry.quarantinePath;
   await assertOffline(entry, payloadPath, dependencies);
+  await options.authorizePurge?.();
   const payloadHandle = await openValidatedFile(
     payloadPath,
     options.quarantineDirectory,
@@ -535,6 +545,18 @@ export async function purgeProviderFileQuarantine(
           dependencies.platform ?? process.platform,
         );
       }
+      let authorizationError: unknown;
+      if (options.authorizePurge) {
+        // We own the pinned read and write handles until truncation. Refuse any
+        // other holder, and return a refused claim to ordinary undo.
+        try {
+          await payloadHandle.parent.sync();
+          await assertOffline(entry, purgeIsolationPath, dependencies, true);
+          await options.authorizePurge();
+        } catch (error) {
+          authorizationError = error ?? new Error("Provider-file removal authorization failed");
+        }
+      }
       const isolatedHandle = await openPinnedProviderFile(
         purgeIsolationPath,
         options.quarantineDirectory,
@@ -542,6 +564,7 @@ export async function purgeProviderFileQuarantine(
       const isolatedStats = await isolatedHandle?.stat().catch(() => undefined);
       await isolatedHandle?.close().catch(() => undefined);
       if (
+        authorizationError !== undefined ||
         isolatedStats === undefined ||
         !providerFileStatsMatch(isolatedStats, entry.target, true) ||
         !providerFileStatsMatch(await payloadHandle.stat(), entry.target, true)
@@ -565,15 +588,25 @@ export async function purgeProviderFileQuarantine(
         }
         if (rollbackError !== undefined) {
           throw new AggregateError(
-            [new Error("provider-file purge claimed an unexpected inode"), rollbackError],
+            [
+              authorizationError ?? new Error("provider-file purge claimed an unexpected inode"),
+              rollbackError,
+            ],
             "provider-file purge claim rollback failed",
           );
+        }
+        if (authorizationError !== undefined) {
+          await persist(
+            { ...entry, status: "quarantined", quarantineIdentity: entry.quarantineIdentity! },
+            options,
+          );
+          throw authorizationError;
         }
         throw new Error(
           "provider-file purge pathname changed before the atomic claim; the unexpected inode was restored",
         );
       }
-      await payloadHandle.parent.sync();
+      if (!options.authorizePurge) await payloadHandle.parent.sync();
     }
     await (dependencies.truncateHandle ?? ((handle: PinnedFile) => handle.truncate(0)))(
       writableHandle,
