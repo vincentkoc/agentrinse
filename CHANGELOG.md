@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Hermes Agent users can preview and remove numbered log backups after 30 days. Current logs and sessions stay in place.
+
 - Copilot CLI process logs can now enter recoverable cleanup after 30 days. Session history, extension logs and recent files stay in place.
 
 - `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.

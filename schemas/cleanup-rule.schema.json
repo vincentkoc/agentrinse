@@ -14,7 +14,7 @@
         },
         "provider": {
           "type": "string",
-          "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+          "enum": ["claude", "cursor", "copilot", "zed", "opencode", "hermes", "grok", "openclaw"]
         },
         "ownerRoot": {
           "type": "string",
@@ -71,6 +71,17 @@
                 }
               },
               "required": ["copilotProcessLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "hermesRotatedLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["hermesRotatedLog"],
               "additionalProperties": false
             },
             {

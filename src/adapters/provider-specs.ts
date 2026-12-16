@@ -7,6 +7,7 @@ import { cursorRuleset } from "../rules/cursor/inventory.js";
 import { copilotRuleset } from "../rules/copilot/inventory.js";
 import { zedRuleset } from "../rules/zed/inventory.js";
 import { opencodeRuleset } from "../rules/opencode/inventory.js";
+import { hermesRuleset } from "../rules/hermes/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -18,6 +19,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   copilot: copilotRuleset,
   zed: zedRuleset,
   opencode: opencodeRuleset,
+  hermes: hermesRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

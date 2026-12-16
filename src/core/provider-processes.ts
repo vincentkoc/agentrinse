@@ -48,6 +48,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|\s)(?:\S*[/\\])?opencode(?:2|-desktop|-cli)?(?:\.cjs|\.exe)?(?:\s|$)/iu,
     /OpenCode\.app[/\\]Contents[/\\]MacOS[/\\]/iu,
   ],
+  hermes: [
+    /(?:^|\s)(?:\S*[/\\])?hermes(?:-agent)?(?:\.exe)?(?:\s|$)/iu,
+    /(?:^|[\s/\\])hermes_cli(?:[./\\]|\s|$)/iu,
+    /[/\\]hermes-agent[/\\](?:gateway[/\\]run|cli)\.py(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

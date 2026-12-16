@@ -1,0 +1,17 @@
+{
+  "rule": "hermes.rotated-log",
+  "accept": ["logs/agent.log.1", "logs/errors.log.2", "logs/gateway.log.3", "logs/gui.log.5"],
+  "reject": [
+    "logs/agent.log",
+    "logs/agent.log.01",
+    "logs/errors.log.3",
+    "logs/agent.log.4",
+    "logs/gui.log.6",
+    "logs/agent.log.1.gz",
+    "logs/gateway.log.0",
+    "logs/AGENT.log.1",
+    "logs/sub/agent.log.1",
+    "sessions/gui.log.1",
+    "logs/other.log.1"
+  ]
+}

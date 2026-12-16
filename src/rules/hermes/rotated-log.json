@@ -1,0 +1,27 @@
+{
+  "id": "hermes.rotated-log",
+  "kind": "provider-file",
+  "provider": "hermes",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "hermesRotatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Hermes Agent rotated log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a rotated Hermes Agent log after 30 days",
+  "subject": "Hermes Agent rotated logs",
+  "rootCode": "hermes-rotated-log-owner-contract",
+  "rootDetail": "Hermes Agent rotates agent, errors, gateway and GUI logs into numbered backups under logs. Current log names are reserved.",
+  "tooRecentDetail": "The rotated log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "HERMES_ROTATED_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "HERMES_LOG_ENUMERATION_FAILED",
+    "truncated": "HERMES_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Hermes log cleanup"
+  }
+}
