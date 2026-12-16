@@ -3,15 +3,16 @@ import rule0 from "./claude/changelog-cache.json" with { type: "json" };
 import rule1 from "./claude/debug-log.json" with { type: "json" };
 import rule2 from "./cline/cli-log.json" with { type: "json" };
 import rule3 from "./copilot/process-log.json" with { type: "json" };
-import rule4 from "./gemini/background-log.json" with { type: "json" };
-import rule5 from "./goose/cli-log.json" with { type: "json" };
-import rule6 from "./hermes/rotated-log.json" with { type: "json" };
-import rule7 from "./openclaw/shell-snapshot.json" with { type: "json" };
-import rule8 from "./opencode/dated-log.json" with { type: "json" };
-import rule9 from "./pi/tool-archive.json" with { type: "json" };
-import rule10 from "./qwen/debug-log.json" with { type: "json" };
-import rule11 from "./t3/server-trace.json" with { type: "json" };
-import rule12 from "./zed/rotated-log.json" with { type: "json" };
+import rule4 from "./crush/dated-log.json" with { type: "json" };
+import rule5 from "./gemini/background-log.json" with { type: "json" };
+import rule6 from "./goose/cli-log.json" with { type: "json" };
+import rule7 from "./hermes/rotated-log.json" with { type: "json" };
+import rule8 from "./openclaw/shell-snapshot.json" with { type: "json" };
+import rule9 from "./opencode/dated-log.json" with { type: "json" };
+import rule10 from "./pi/tool-archive.json" with { type: "json" };
+import rule11 from "./qwen/debug-log.json" with { type: "json" };
+import rule12 from "./t3/server-trace.json" with { type: "json" };
+import rule13 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -28,6 +29,7 @@ export const fileRuleDefinitions = [
   rule10,
   rule11,
   rule12,
+  rule13,
 ];
 // oxfmt-ignore
 export const artifactNames = [

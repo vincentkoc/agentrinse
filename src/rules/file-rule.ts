@@ -2,6 +2,7 @@ import { basename, sep } from "node:path";
 
 import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { gooseLogTime } from "./goose/dated-log.js";
+import { crushLogTime } from "./crush/dated-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
@@ -44,6 +45,8 @@ export function providerFileActivity(
 ) {
   if ("gooseDatedLog" in rule.match)
     return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
+  if ("crushDatedLog" in rule.match)
+    return Math.max(crushLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
   if ("openCodeDatedLog" in rule.match)
     return Math.max(openCodeLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
   if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
@@ -57,6 +60,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
   if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("gooseDatedLog" in match) return false; // Requires a matching parent date.
+  if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)
@@ -76,7 +80,8 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
     const name = a.name.toLowerCase();
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
-    if ("openCodeDatedLog" in b) return matchesName(b, name.replace("t", "T"));
+    if ("crushDatedLog" in b || "openCodeDatedLog" in b)
+      return matchesName(b, name.replace("t", "T"));
     if (!("sha256Suffix" in b)) return matchesName(b, name);
     return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }

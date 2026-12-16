@@ -28,6 +28,7 @@ export const adapterIdSchema = z.enum([
   "cline",
   "qwen",
   "goose",
+  "crush",
   "grok",
   "runtime",
   "git",

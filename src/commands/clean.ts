@@ -191,6 +191,7 @@ function scopedConfig(
     "cline",
     "qwen",
     "goose",
+    "crush",
     "grok",
     "runtime",
     "docker",
