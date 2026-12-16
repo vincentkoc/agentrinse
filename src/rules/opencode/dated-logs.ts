@@ -1,11 +1,11 @@
+import { parseLogTime } from "../log-time.js";
+
 // OpenCode v1.4.4 packages/opencode/src/util/log.ts writes the UTC timestamp
 // without colons or fractional seconds. Reject normalized dates like February 30.
 export function openCodeLogTime(name: string): number | undefined {
   const parts = /^(\d{4}-\d\d-\d\dT)(\d\d)(\d\d)(\d\d)\.log$/u.exec(name);
   if (!parts) return undefined;
-  const iso = `${parts[1]}${parts[2]}:${parts[3]}:${parts[4]}.000Z`;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) && new Date(ms).toISOString() === iso ? ms : undefined;
+  return parseLogTime(`${parts[1]}${parts[2]}:${parts[3]}:${parts[4]}.000Z`);
 }
 
 // OpenCode keeps the newest ten by name. The cutoff must also work
