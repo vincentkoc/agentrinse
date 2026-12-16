@@ -30,6 +30,10 @@ The project follows semantic versioning after its first supported release.
 
 - macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
 
+### Changed
+
+- The README now walks through a cleanup preview, applying the reviewed plan and restoring a worktree. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
+
 ### Fixed
 
 - `storage --project <path> --rule project.unverified-transform --measure` now counts transforms in indexed Vitest directories, including caches with zero transforms at the root. The report keeps direct counts separate and flags incomplete scans.

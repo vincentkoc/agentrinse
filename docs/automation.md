@@ -86,6 +86,25 @@ not expose network and FFI permission controls still require OS containment:
 use `sandbox-exec` on macOS or `bwrap` with seccomp on Linux and WSL. The
 launcher owns that containment; AgentRinse does not weaken or emulate it.
 
+### Quick provider checks
+
+Use `--quick` to check specific providers without measuring directory sizes
+or saving state. Choose JSON or NDJSON.
+
+```sh
+agentrinse audit --quick --providers codex,claude --ndjson
+agentrinse audit --quick --providers cursor --phase-timeout 30s --json
+```
+
+Each probe, collection and classification phase gets ten seconds by default.
+A timeout marks the report partial. AgentRinse ignores late results and
+leaves incomplete findings without actions or reclaim estimates.
+
+Quick checks still read Codex and Claude workspace metadata, up to 4 MiB
+per file. Missing, invalid, changed or oversized metadata can leave
+ownership unknown. To skip provider profiles entirely, use
+`agentrinse worktrees --json`.
+
 ## Redacted Reports
 
 Redaction is available only with audit JSON or NDJSON:
@@ -148,12 +167,13 @@ agentrinse clean --profile closeout
 agentrinse clean --profile closeout --json
 ```
 
-The current worktree is always a root. A dry run persists the exact audit,
-plan, and derived scoped config. The printed config path can be supplied if
-the persisted plan is applied separately:
+AgentRinse protects the current worktree. The preview saves the audit,
+plan and configuration for this repository. To apply the reviewed plan, use
+the printed paths and the same risk ceiling. For the default `safe` ceiling,
+set `PLAN` and `CONFIG` to those paths before running this command.
 
-```bash
-agentrinse apply --plan <plan-path> --config <config-path> --yes
+```sh
+agentrinse apply --plan "$PLAN" --config "$CONFIG" --max-risk safe --yes
 ```
 
 For a fresh one-command apply of existing `safe` artifact actions:
@@ -165,6 +185,10 @@ agentrinse clean --profile closeout --apply --yes --max-risk safe --json
 
 The profile does not infer that work is complete. Call it only after the task
 has landed, been handed off, or otherwise reached a terminal state.
+
+On macOS, if you have [Mole](https://github.com/tw93/Mole) installed,
+closeout suggests `mo purge --dry-run` and `mo clean --dry-run`. AgentRinse
+leaves both commands for you to run.
 
 ## Fleet Profile
 
@@ -187,30 +211,86 @@ deduplicated by the physical Git common directory.
 The fleet summary reports repository count, risk ceiling, candidate and
 selected actions, exclusions by risk, candidates by risk, candidate and
 selected quarantine bytes, unknown findings, the five most frequent blockers,
-and diagnostics. `--apply --yes` uses the same persisted immutable plan,
-global lock, journal, revalidation, and executors as `agentrinse apply`. If no
-actions are selected, no apply lock or run journal is created.
+and diagnostics. Each `clean --apply --yes` invocation creates a fresh plan.
+It uses the same lock, journal and checks as `agentrinse apply`. An empty
+selection creates neither a lock nor a run journal.
 
-Recoverable worktree selection must be explicit:
+## Remove finished worktrees
 
-```bash
-agentrinse clean --profile closeout --max-risk recoverable
-agentrinse clean --profile closeout --max-risk recoverable --apply --yes --json
+This option is available on `main`. Check `agentrinse clean --help` for
+`--remove-finished-worktrees` before using it with an installed release.
+
+**For GitHub.com remotes, even a preview contacts GitHub.** The command
+sends repository and branch names to the GitHub API. It uses `GH_TOKEN` if set.
+Read access to metadata and pull requests is sufficient. For local quarantine
+without a GitHub lookup, use the closeout or fleet profile.
+
+On macOS or Linux, preview one or more repositories by absolute path.
+
+```sh
+agentrinse clean --remove-finished-worktrees --repo "$PWD"
 ```
 
-For `artifacts.remove`, `expectedReclaimBytes` in the plan and `reclaimedBytes` in the run journal count logical file lengths. Physical space recovered depends on allocated blocks and sharing. A sparse file may occupy fewer blocks than its logical size, and a copy-on-write clone may keep blocks allocated after removal. Mixed-action totals include these logical artifact bytes.
+A merged PR must match the exact source repository, branch and commit.
+Squash merges count. An open PR, a closed PR without a merge, a pushed
+branch alone or an incomplete lookup keeps the checkout.
 
-Machine output separates `reclaimedBytes` from `quarantinedBytes`. A
-quarantined worktree has zero immediate reclaim until a separate purge.
+AgentRinse checks the tracked branch. Without an upstream it can use the
+local branch name if there is exactly one remote. It skips ambiguous sources,
+different fetch and push repositories, and unsupported remotes. It never
+fetches history. The usual [quarantine checks](safety.md#recoverable-worktree-boundary)
+still apply. Ignored files and Git flags that hide changes block removal.
 
-Undo and purge machine modes also require explicit authorization:
+**Applying this command permanently removes the selected checkouts.**
+It keeps branches and earlier quarantines. Review the new preview at
+the prompt before you confirm.
+
+```sh
+agentrinse clean --remove-finished-worktrees --repo "$PWD" --apply
+```
+
+Repeat `--repo` for additional repositories. For unattended use, `--apply --yes`
+skips the prompt. With `--json`, apply writes the preview to stderr and the
+final result to `data.removal` on stdout.
+
+## Compact an offline Codex database
+
+This workflow is experimental. Quit every Codex CLI and desktop process
+before you start. Keep Codex closed through verification and any undo.
+
+```sh
+agentrinse audit --allow-offline-vacuum --output audit.json
+agentrinse plan --audit audit.json --max-risk experimental --output plan.json
+agentrinse show plan ./plan.json
+```
+
+Check every action in the plan. A supported database needs at least 512 MiB
+of free pages representing at least 25% of the file. Apply only if you
+accept all selected actions.
+
+```sh
+agentrinse apply --plan plan.json --max-risk experimental
+```
+
+AgentRinse keeps the original for [recovery](recovery.md#restore-an-offline-codex-vacuum).
+The run records `retainedBackupBytes` and reports zero space reclaimed for
+that copy until you purge it. The default retention period is seven days.
+
+## Read cleanup totals and manage recovery
+
+For `artifacts.remove`, the plan’s `expectedReclaimBytes` and the journal’s
+`reclaimedBytes` count logical file lengths. Sparse files and shared blocks
+can make the actual disk space you recover smaller. This also applies to
+mixed plans.
+
+Read `quarantinedBytes` separately. A quarantined worktree frees no space
+until you purge it.
+
+Choose one of the following commands. Undo restores recoverable items.
+Both purge commands permanently remove the selected backups.
 
 ```bash
 agentrinse undo <run-id> --yes --json
 agentrinse purge --expired --apply --yes --json
 agentrinse purge --run <run-id> --apply --yes --json
 ```
-
-On macOS, an installed Mole binary adds two external suggestions:
-`mo purge --dry-run` and `mo clean --dry-run`. AgentRinse does not execute or
-parse either command.
