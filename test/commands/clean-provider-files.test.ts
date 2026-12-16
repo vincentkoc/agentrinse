@@ -1,4 +1,13 @@
-import { mkdir, readFile, realpath, utimes, writeFile, symlink, readdir } from "node:fs/promises";
+import {
+  rename,
+  mkdir,
+  readFile,
+  realpath,
+  utimes,
+  writeFile,
+  symlink,
+  readdir,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +30,7 @@ async function fixture() {
     zed: { enabled: true, root: join(home, "zed") },
     claude: { enabled: true, root: join(home, "claude") },
     openclaw: { enabled: true, root: join(home, "openclaw") },
+    opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
     writeFile(config, JSON.stringify({ schemaVersion: 1, adapters, ...extra }));
@@ -117,6 +127,31 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     const original = restored.entries[0]!.originalPath;
     expect([debug, changelog]).toContain(original);
     expect(await readFile(original, "utf8")).toBe("old");
+  });
+
+  it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {
+    const { options, old, handles, layout } = await fixture();
+    const directory = join(options.home, "opencode", "log");
+    const candidate = await old(join(directory, "2024-01-01T120000.log"));
+    for (let i = 0; i < 10; i++) await old(join(directory, `2025-01-01T12000${i}.log`));
+    const server = await old(join(directory, "opencode.log"));
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging"))
+        await rename(join(directory, "2025-01-01T120009.log"), join(directory, "retired.log"));
+      return { status: "idle", matches: [] };
+    });
+    await expect(cleanProviderFiles({ ...options, provider: "opencode" })).rejects.toThrow(
+      /ten newer dated logs/,
+    );
+    const [name] = await readdir(layout.providerQuarantine).then((names) =>
+      names.filter((n) => n.endsWith(".json")),
+    );
+    const saved = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+    expect(saved.status).toBe("quarantined");
+    await executeUndoCommand({ ...options, runId: saved.runId });
+    expect(await readFile(candidate, "utf8")).toBe("old");
+    expect(await readFile(server, "utf8")).toBe("old");
+    expect((await cleanProviderFiles({ ...options, provider: "opencode" })).run).toBeUndefined();
   });
 
   it("rolls a claimed file back for undo if the rule changes just before truncation", async () => {

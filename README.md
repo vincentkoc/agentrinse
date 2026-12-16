@@ -27,7 +27,7 @@ agentrinse clean --profile closeout --max-risk recoverable
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees    | Clean up old shell snapshots                                                                                                         |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory, logs         | Read-only                                                                                                                            |
 
-Preview one client’s files with `agentrinse clean --remove-provider-files zed`. Replace `zed` with `claude`, `copilot` or `openclaw`. Add `--apply` to confirm permanent removal.
+Preview one client’s files with `agentrinse clean --remove-provider-files zed`. Replace `zed` with `claude`, `copilot`, `opencode` or `openclaw`. Add `--apply` to confirm permanent removal.
 
 ## cleanup and recovery
 

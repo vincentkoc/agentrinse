@@ -234,6 +234,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `copilot`  | Direct CLI process logs with a matching timestamp and PID |
 | `zed`      | The single rotated log `Zed.log.old`                      |
 | `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`       |
+| `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 
 Each invocation selects one enabled provider with registered file rules.
