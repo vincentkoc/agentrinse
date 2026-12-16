@@ -29,6 +29,10 @@ function targetPath(options: ConfigCommandOptions): string {
   );
 }
 
+function loadProfile(options: ConfigCommandOptions) {
+  return loadConfigForHome(options.home, options.config, options.environment ?? process.env);
+}
+
 export function executeConfigPathCommand(options: ConfigCommandOptions): ConfigCommandResult {
   const path = targetPath(options);
   return { path, output: `${path}\n` };
@@ -49,11 +53,7 @@ export async function executeConfigInitCommand(
 export async function executeConfigShowCommand(
   options: ConfigCommandOptions,
 ): Promise<ConfigCommandResult> {
-  const loaded = await loadConfigForHome(
-    options.home,
-    options.config,
-    options.environment ?? process.env,
-  );
+  const loaded = await loadProfile(options);
   return {
     path: loaded.path,
     config: loaded.config,
@@ -78,19 +78,11 @@ export async function executeConfigRenderCommand(
   options: ConfigCommandOptions,
   assignments: readonly string[],
 ): Promise<string> {
-  const { config } = await loadConfigForHome(
-    options.home,
-    options.config,
-    options.environment ?? process.env,
-  );
+  const { config } = await loadProfile(options);
   return JSON.stringify(renderConfig(config, assignments), null, 2) + "\n";
 }
 
 export async function executeConfigPolicyCommand(options: ConfigCommandOptions): Promise<string> {
-  const { config } = await loadConfigForHome(
-    options.home,
-    options.config,
-    options.environment ?? process.env,
-  );
+  const { config } = await loadProfile(options);
   return JSON.stringify(policyCatalog(config), null, 2) + "\n";
 }

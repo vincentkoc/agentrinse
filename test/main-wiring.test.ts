@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   doctor: vi.fn(),
   configPath: vi.fn(),
   configInit: vi.fn(),
+  configRender: vi.fn(),
+  configPolicy: vi.fn(),
   configShow: vi.fn(),
   configValidate: vi.fn(),
   history: vi.fn(),
@@ -35,6 +37,8 @@ vi.mock("../src/commands/doctor.js", () => ({ executeDoctorCommand: mocks.doctor
 vi.mock("../src/commands/config.js", () => ({
   executeConfigPathCommand: mocks.configPath,
   executeConfigInitCommand: mocks.configInit,
+  executeConfigRenderCommand: mocks.configRender,
+  executeConfigPolicyCommand: mocks.configPolicy,
   executeConfigShowCommand: mocks.configShow,
   executeConfigValidateCommand: mocks.configValidate,
 }));
@@ -222,6 +226,36 @@ describe("informational commands", () => {
 });
 
 describe("config", () => {
+  it("passes render overrides in order and keeps them separate from profile selection", async () => {
+    mocks.configRender.mockResolvedValue("rendered\n");
+    const first = "/worktrees/minAgeMinutes=4320";
+    const last = "/worktrees/minAgeMinutes=5760";
+    await run(
+      "config",
+      "render",
+      "--home",
+      HOME,
+      "--config",
+      "/c.json",
+      "--set",
+      first,
+      "--set",
+      last,
+    );
+    expect(mocks.configRender).toHaveBeenCalledWith({ home: HOME, config: "/c.json" }, [
+      first,
+      last,
+    ]);
+    expect(stdout.join("")).toBe("rendered\n");
+  });
+
+  it("resolves the default home for policy output", async () => {
+    mocks.configPolicy.mockResolvedValue("policy\n");
+    await run("config", "policy");
+    expect(mocks.configPolicy).toHaveBeenCalledWith({ home: homedir(), config: undefined });
+    expect(stdout.join("")).toBe("policy\n");
+  });
+
   it.each([
     ["path", mocks.configPath],
     ["init", mocks.configInit],
