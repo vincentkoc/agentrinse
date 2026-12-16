@@ -44,7 +44,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /zed-editor/iu,
     /Zed\.app[/\\]Contents[/\\]MacOS[/\\]zed/iu,
   ],
-  opencode: [/(?:^|\s)(?:\S*[/\\])?opencode(?:\.exe)?(?:\s|$)/iu],
+  opencode: [
+    /(?:^|\s)(?:\S*[/\\])?opencode(?:2|-desktop|-cli)?(?:\.cjs|\.exe)?(?:\s|$)/iu,
+    /OpenCode\.app[/\\]Contents[/\\]MacOS[/\\]/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

@@ -21,6 +21,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ suffix: extension }),
       z.strictObject({ sha256Suffix: extension }),
       z.strictObject({ copilotProcessLog: z.literal(true) }),
+      z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),
     discovery: z.discriminatedUnion("kind", [
       z.strictObject({
@@ -58,11 +59,11 @@ export const providerFileRuleSchema = z
       !rule.id.startsWith(rule.provider + ".") ||
       (rule.ownerRoot === "zed-log-root" && rule.provider !== "zed") ||
       (rule.discovery.kind === "exact" && !("name" in rule.match)) ||
-      ("copilotProcessLog" in rule.match && rule.provider !== "copilot") ||
-      (rule.provider === "copilot" &&
-        (!("copilotProcessLog" in rule.match) ||
-          rule.directory.length !== 1 ||
-          rule.directory[0] !== "logs" ||
+      "openCodeDatedLog" in rule.match !== (rule.provider === "opencode") ||
+      "copilotProcessLog" in rule.match !== (rule.provider === "copilot") ||
+      ((rule.provider === "copilot" || rule.provider === "opencode") &&
+        (rule.directory.length !== 1 ||
+          rule.directory[0] !== (rule.provider === "copilot" ? "logs" : "log") ||
           rule.discovery.kind !== "children" ||
           rule.resourceKind !== "agent-log-store")) ||
       (rule.provider === "openclaw" && rule.discovery.kind !== "native") ||

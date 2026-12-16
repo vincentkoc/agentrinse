@@ -1,0 +1,17 @@
+{
+  "rule": "opencode.dated-log",
+  "accept": ["log/2026-01-02T030405.log", "log/2024-02-29T230059.log"],
+  "reject": [
+    "log/2026-02-29T030405.log",
+    "log/2026-01-02T240000.log",
+    "log/2026-01-02t030405.log",
+    "log/2026-01-02T030405.log.bak",
+    "log/2026-01-02T030405.LOG",
+    "log/2026-01-02T030405Z.log",
+    "log/dev.log",
+    "log/opencode.log",
+    "log/opencode-local.log",
+    "log/sub/2026-01-02T030405.log",
+    "snapshot/2026-01-02T030405.log"
+  ]
+}

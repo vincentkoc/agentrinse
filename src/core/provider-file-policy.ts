@@ -1,5 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { resolveProviderRoot } from "../adapters/provider-root.js";
 import { hasOpenClawJournal } from "../adapters/openclaw-database.js";
@@ -7,6 +7,7 @@ import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js
 import { validateRecoveryWindow } from "../config/action-policy.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import type { ProviderFileQuarantineAction } from "../contracts/action.js";
+import { readNames, openCodeLogFloor } from "./provider-file-names.js";
 import { matchProviderFilePolicy, type ProviderFileRule } from "../rules/file-rule.js";
 
 export type ProviderFileOwnerRootOptions = {
@@ -79,6 +80,15 @@ export async function authorizeProviderFileAction(
   }
   if (action.target.ownerRoot !== physicalRoot) {
     throw new Error(`provider-file target is outside the configured ${action.adapter} root`);
+  }
+  if ("openCodeDatedLog" in policy.match) {
+    const directory = join(physicalRoot, ...policy.directory);
+    if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())
+      throw new Error("OpenCode log root changed");
+    const names = await readNames(directory, config.audit.maxEntries);
+    const floor = names && (await openCodeLogFloor(directory, names, now));
+    if (!floor || basename(action.target.relativePath) >= floor)
+      throw new Error("OpenCode requires ten newer dated logs");
   }
   const refusal = validateRecoveryWindow(action, policy, now, config.providerRules);
   if (refusal !== undefined) {

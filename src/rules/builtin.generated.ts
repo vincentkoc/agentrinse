@@ -3,7 +3,8 @@ import rule0 from "./claude/changelog-cache.json" with { type: "json" };
 import rule1 from "./claude/debug-log.json" with { type: "json" };
 import rule2 from "./copilot/process-log.json" with { type: "json" };
 import rule3 from "./openclaw/shell-snapshot.json" with { type: "json" };
-import rule4 from "./zed/rotated-log.json" with { type: "json" };
+import rule4 from "./opencode/dated-log.json" with { type: "json" };
+import rule5 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -12,6 +13,7 @@ export const fileRuleDefinitions = [
   rule2,
   rule3,
   rule4,
+  rule5,
 ];
 // oxfmt-ignore
 export const artifactNames = [

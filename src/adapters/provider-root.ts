@@ -53,6 +53,13 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "opencode") {
+    const dataHome = resolveAbsoluteEnvironmentPath(
+      "XDG_DATA_HOME",
+      (options.environment ?? process.env).XDG_DATA_HOME,
+    );
+    if (dataHome !== undefined) return join(dataHome, "opencode");
+  }
   if (
     spec.id === "zed" &&
     (options.platform ?? process.platform) !== "darwin" &&

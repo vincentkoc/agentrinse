@@ -26,7 +26,8 @@ export function classifyOwnership(
     },
     {
       code: "provider-owned-report-only",
-      detail: "OpenCode owns this maintenance path; AgentRinse does not mutate the resource.",
+      detail:
+        "OpenCode owns snapshots and shared server logs. Only separately classified dated CLI logs can qualify for cleanup.",
     },
   ]);
 }

@@ -46,6 +46,21 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [211, 212] });
   });
 
+  it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
+    expect(
+      await inspectProviderProcesses("opencode", {
+        runPs: async () =>
+          [
+            "501 /opt/bin/opencode serve",
+            "502 node /opt/packages/cli/bin/opencode2.cjs",
+            "503 /Applications/OpenCode.app/Contents/MacOS/OpenCode",
+            "504 opencode-desktop",
+            "505 node inspect.js /data/opencode/log/opencode.log",
+          ].join("\n"),
+      }),
+    ).toEqual({ status: "busy", pids: [501, 502, 503, 504] });
+  });
+
   it("fails closed on incomplete process evidence", async () => {
     await expect(
       inspectProviderProcesses("opencode", {
