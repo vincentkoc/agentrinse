@@ -1,25 +1,23 @@
-# Adapter Matrix
+# What can AgentRinse change?
 
-Provider and Docker adapters are read-only except for versioned Codex database
-maintenance and recoverable quarantine of exact Claude debug logs and changelog
-caches, the stale Zed rotated log, and generated OpenClaw shell snapshots. Artifact cleanup is scoped to
-explicitly configured rebuildable directories. The Git adapter can emit one
-recoverable whole-worktree action when every safety gate is proven.
+AgentRinse keeps sessions, transcripts, credentials and configuration.
+The table lists the cleanup options for each tool. A read-only entry means
+the tool handles its own cleanup.
 
-| Adapter        | Current capability                                        | Protected state |
-| -------------- | --------------------------------------------------------- | --------------- |
-| Codex          | sessions, worktrees, four SQLite DBs, offline compaction  | conditional     |
-| Claude         | sessions, caches, native retention, exact file quarantine | conditional     |
-| Cursor         | workspace state, exact global DB, native maintenance      | all             |
-| GitHub Copilot | CLI sessions, logs, native maintenance guidance           | all             |
-| Zed            | user-data root and exact rotated-log quarantine           | conditional     |
-| OpenCode       | database, logs, snapshots, native maintenance guidance    | all             |
-| OpenClaw       | sessions, memory, worktrees, logs, shell cache quarantine | conditional     |
-| Grok Build     | version-gated owner root and native memory GC guidance    | all             |
-| Runtime        | opt-in selected executable and Claude native versions     | all             |
-| Git            | worktree audit and recoverable linked-worktree quarantine | conditional     |
-| Docker         | opt-in structured image/container/Buildx cache inventory  | all             |
-| Artifacts      | exact configured rebuildable directories                  | conditional     |
+| Tool                                                                                                           | What AgentRinse checks                                           | Available cleanup                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| <img width="22" src="client-openai.jpg" alt="" /> [Codex](https://github.com/openai/codex)                     | Sessions, worktrees and SQLite databases                         | [Compact supported databases offline](automation.md#compact-an-offline-codex-database)                                        |
+| <img width="22" src="client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)      | Sessions, workspace roots, logs and caches                       | Quarantine old debug logs and the changelog cache                                                                             |
+| <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspace state and the global database                          | Read-only                                                                                                                     |
+| <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Local sessions and process logs                                  | Read-only                                                                                                                     |
+| <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state and application logs                                 | Quarantine the rotated log `Zed.log.old`                                                                                      |
+| <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and server logs                           | Read-only                                                                                                                     |
+| <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches (opt-in)            | Quarantine old generated shell snapshots                                                                                      |
+| <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
+| Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
+| Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
+| Docker                                                                                                         | Images, containers and Buildx cache (opt-in)                     | Read-only                                                                                                                     |
+| Runtimes                                                                                                       | Selected executable and Claude versions (opt-in)                 | Read-only                                                                                                                     |
 
 ## Artifact Rules
 

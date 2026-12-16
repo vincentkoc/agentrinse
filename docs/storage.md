@@ -96,7 +96,7 @@ Pass one or more durable repository roots explicitly. For example, `agentrinse s
 
 The report separates ordinary packs, indexes, sidecars, `tmp_pack_*` names, `tmp_idx_*` names and other names starting with `tmp`. Names alone do not establish that an operation ended or a file is disposable. Per-repository figures count observed names. Global figures count each device/inode once, including hardlinked files across owners. Conflicting names with stable metadata use an ambiguous group. The inventory rechecks temporary names after listing. When a file changes, the unique totals omit its inode and the per-repository totals omit each observed alias. If Git replaces a pack directory during that check, its listed names are withheld, while stable ordinary aliases independently observed in other owners still count. Check `changedFilesOmitted` for the number of omitted inodes and `changedNamesOmitted` for the affected names in each repository. Allocated bytes can include shared extents. [Git repository layout](https://git-scm.com/docs/gitrepository-layout)
 
-Use `agentrinse worktrees --repo /work/projects/one --project-roots` to correlate registrations with the owner's `.worktrees` and `.claude/worktrees` containers. Add `--root` for each additional container, such as a managed worktree root or a temporary test directory. A missing registration, standalone checkout or stale-looking directory still requires its owner's decision.
+To match checkouts with Git registrations or inspect temporary packs, see [Git worktrees and storage](worktrees.md).
 
 ## OpenClaw Crabbox staging
 
