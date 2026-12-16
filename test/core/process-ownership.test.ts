@@ -3,7 +3,7 @@ import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createProcessOwnershipProbe,
@@ -86,45 +86,35 @@ describe("findProcessesUsingPath", () => {
     expect(result).toEqual({ status: "idle", matches: [] });
   });
 
-  it("uses lsof when hardened procfs blocks a same-user process scan", async () => {
-    const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
-    const procRoot = join(root, "proc");
-    const processRoot = join(procRoot, "303");
-    const target = join(root, "project", "build");
-    await mkdir(join(processRoot, "fd"), { recursive: true });
-    await mkdir(target, { recursive: true });
-    await writeFile(join(processRoot, "status"), "Name:\tfixture\nUid:\t501\t501\t501\t501\n");
-    await writeFile(join(processRoot, "cwd"), "not a symlink");
+  it.each([
+    ["directory", findProcessesUsingPath, "+D"],
+    ["file", findProcessesUsingFile, "--"],
+  ] as const)(
+    "keeps the %s selection when Linux falls back to lsof",
+    async (_, inspect, selector) => {
+      const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
+      const procRoot = join(root, "proc");
+      const processRoot = join(procRoot, "303");
+      const target = join(root, "target");
+      await mkdir(processRoot, { recursive: true });
+      await writeFile(join(processRoot, "status"), "Name:\tfixture\nUid:\t501\t501\t501\t501\n");
+      await writeFile(join(processRoot, "cwd"), "not a symlink");
 
-    const result = await findProcessesUsingPath(target, {
-      platform: "linux",
-      procRoot,
-      uid: 501,
-      runLsof: async () => ({ stdout: "", stderr: "" }),
-    });
+      const probe = async (stdout: string, stderr = "") => {
+        const runLsof = vi.fn(async () => ({ stdout, stderr }));
+        const result = await inspect(target, { platform: "linux", procRoot, uid: 501, runLsof });
+        expect(runLsof).toHaveBeenCalledWith(target, ["-nP", "-F0pcfn", selector, target]);
+        return result;
+      };
 
-    expect(result).toEqual({ status: "idle", matches: [] });
-  });
-
-  it("keeps Linux process ownership unknown when lsof fallback is incomplete", async () => {
-    const root = createFixtureDirectory(join(tmpdir(), "agentrinse-proc-"));
-    const procRoot = join(root, "proc");
-    const processRoot = join(procRoot, "404");
-    const target = join(root, "project", "build");
-    await mkdir(join(processRoot, "fd"), { recursive: true });
-    await mkdir(target, { recursive: true });
-    await writeFile(join(processRoot, "status"), "Name:\tfixture\nUid:\t501\t501\t501\t501\n");
-    await writeFile(join(processRoot, "cwd"), "not a symlink");
-
-    const result = await findProcessesUsingPath(target, {
-      platform: "linux",
-      procRoot,
-      uid: 501,
-      runLsof: async () => ({ stdout: "", stderr: "permission denied" }),
-    });
-
-    expect(result).toMatchObject({ status: "unknown" });
-  });
+      expect(await probe("")).toEqual({ status: "idle", matches: [] });
+      expect(await probe("p42\0\nf4\0n" + target + "\0\n")).toEqual({
+        status: "busy",
+        matches: [{ pid: 42, source: "fd", path: target }],
+      });
+      expect(await probe("", "permission denied")).toMatchObject({ status: "unknown" });
+    },
+  );
 
   it("fails closed on unsupported platforms", async () => {
     const result = await findProcessesUsingPath("/tmp/fixture", {

@@ -133,6 +133,7 @@ async function readProcessUid(statusPath: string): Promise<number | undefined> {
 async function inspectLinux(
   target: string,
   options: ProcessOwnershipOptions,
+  exactFile: boolean,
 ): Promise<ProcessOwnershipResult> {
   const procRoot = options.procRoot ?? "/proc";
   const uid = options.uid ?? process.getuid?.();
@@ -198,7 +199,8 @@ async function inspectLinux(
     return { status: "busy", matches };
   }
   if (incomplete) {
-    return inspectWithLsof(target, options);
+    // lsof +D requires a directory. Preserve the caller’s file selection on fallback.
+    return inspectWithLsof(target, options, exactFile);
   }
   return { status: "idle", matches: [] };
 }
@@ -206,7 +208,7 @@ async function inspectLinux(
 async function inspectWithLsof(
   target: string,
   options: ProcessOwnershipOptions,
-  exact = false,
+  exact: boolean,
 ): Promise<ProcessOwnershipResult> {
   return ownershipFromLsofInspection(target, await collectLsofInspection(target, exact, options));
 }
@@ -323,16 +325,17 @@ export function createProcessOwnershipProbe(
   };
 }
 
-export async function findProcessesUsingPath(
+async function inspectOwnership(
   target: string,
-  options: ProcessOwnershipOptions = {},
+  options: ProcessOwnershipOptions,
+  exactFile: boolean,
 ): Promise<ProcessOwnershipResult> {
   const platform = options.platform ?? process.platform;
   if (platform === "linux") {
-    return inspectLinux(resolve(target), options);
+    return inspectLinux(resolve(target), options, exactFile);
   }
   if (platform === "darwin") {
-    return inspectWithLsof(resolve(target), options);
+    return inspectWithLsof(resolve(target), options, exactFile);
   }
   return {
     status: "unknown",
@@ -342,21 +345,16 @@ export async function findProcessesUsingPath(
   };
 }
 
-export async function findProcessesUsingFile(
+export function findProcessesUsingPath(
   target: string,
   options: ProcessOwnershipOptions = {},
 ): Promise<ProcessOwnershipResult> {
-  const platform = options.platform ?? process.platform;
-  if (platform === "linux") {
-    return inspectLinux(resolve(target), options);
-  }
-  if (platform === "darwin") {
-    return inspectWithLsof(resolve(target), options, true);
-  }
-  return {
-    status: "unknown",
-    matches: [],
-    reason: `process ownership is unsupported on ${platform}`,
-    scope: "host",
-  };
+  return inspectOwnership(target, options, false);
+}
+
+export function findProcessesUsingFile(
+  target: string,
+  options: ProcessOwnershipOptions = {},
+): Promise<ProcessOwnershipResult> {
+  return inspectOwnership(target, options, true);
 }

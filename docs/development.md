@@ -50,8 +50,29 @@ It never reads data from `$HOME`.
 - worktree tests must use disposable repositories and must never target a
   developer checkout
 
-## Remote Proof
+## Manual release E2E
 
-Use a fresh Crabbox for packaged destructive scenarios. Install the packed
-tarball like a user, construct only synthetic resources, exercise preview and
-apply through the CLI, collect the run journal, and destroy the lease.
+Run these commands on a fresh Linux Crabbox with Node 24, Git, SQLite and
+`lsof`. Use a private temporary directory outside the checkout and runner
+home. The E2E suite inspects real processes, so an active provider can block
+cleanup. Run it on an idle box.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+npm pack
+package="agentrinse-$(node -p "require('./package.json').version").tgz"
+pnpm smoke:package -- "$package"
+pnpm e2e -- "$package"
+```
+
+Both commands install the same tarball in separate temporary prefixes. The
+package smoke covers quarantine, undo and purge. The E2E suite checks six
+providers with synthetic homes, including consent, cleanup scope, repeat
+runs, open log files and journal records. It also changes a planned build, swaps in a
+symlink and holds a file open in another process. Only the unchanged,
+idle build should be removed.
+
+`pnpm e2e` without a path builds and packs the checkout. Record the printed
+SHA-256 with the result and release the box. This suite runs separately
+from `pnpm check` and CI.

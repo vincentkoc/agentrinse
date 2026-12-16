@@ -44,6 +44,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "pnpm rules:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm schemas:check",
+    "e2e": "pnpm build && node scripts/e2e.mjs",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint src test",

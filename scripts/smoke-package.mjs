@@ -2,44 +2,16 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile, realpath } from "node:fs/promises";
+import { installPackage } from "./install-package.mjs";
 import { createScriptFixture } from "./owned-fixture.mjs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const root = await realpath(createScriptFixture(join(tmpdir(), "agentrinse-package-smoke-")));
-const packageRoot = join(root, "package");
-const installRoot = join(root, "install");
 const requestedTarball = process.argv.slice(2).find((argument) => argument !== "--");
-
-let tarball;
-if (requestedTarball) {
-  tarball = resolve(requestedTarball);
-} else {
-  await mkdir(packageRoot);
-  const packed = await execFileAsync("npm", ["pack", "--json", "--pack-destination", packageRoot], {
-    cwd: process.cwd(),
-  });
-  const result = JSON.parse(packed.stdout);
-  const filename = result[0]?.filename;
-  if (typeof filename !== "string") {
-    throw new Error("npm pack did not report a package filename");
-  }
-  tarball = join(packageRoot, filename);
-}
-
-await readFile(tarball);
-await execFileAsync(
-  "npm",
-  ["install", "--prefix", installRoot, "--ignore-scripts", "--no-audit", "--no-fund", tarball],
-  { cwd: root },
-);
-
-const executable =
-  process.platform === "win32"
-    ? join(installRoot, "node_modules", ".bin", "agentrinse.cmd")
-    : join(installRoot, "node_modules", ".bin", "agentrinse");
+const { tarball, installRoot, executable } = await installPackage(root, requestedTarball);
 const skill = await readFile(
   join(installRoot, "node_modules", "agentrinse", "skills", "agentrinse", "SKILL.md"),
   "utf8",
