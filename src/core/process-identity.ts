@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 
+import { errorCode } from "./error-code.js";
+
 const execFileAsync = promisify(execFile);
 
 type RunProcessCommand = (
@@ -20,12 +22,6 @@ export type ProcessIdentityInspection =
   | { status: "alive"; identity: string }
   | { status: "dead" }
   | { status: "unknown"; reason: string };
-
-function errorCode(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error
-    ? String((error as NodeJS.ErrnoException).code)
-    : undefined;
-}
 
 export function probePid(pid: number): "alive" | "dead" | "unknown" {
   try {

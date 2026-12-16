@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, opendir, readlink } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import type { Stats } from "node:fs";
+import { isErrno } from "./error-code.js";
 import type { DirectoryChangeProof } from "./directory-change-proof.js";
 
 const VCS_METADATA_NAMES = new Set([".git", ".hg", ".svn", ".jj"]);
@@ -46,7 +47,7 @@ async function closeDirectory(directory: DirectoryReader): Promise<void> {
   try {
     await directory.close();
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ERR_DIR_CLOSED")) {
+    if (!isErrno(error, "ERR_DIR_CLOSED")) {
       throw error;
     }
   }

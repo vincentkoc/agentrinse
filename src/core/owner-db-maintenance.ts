@@ -7,6 +7,7 @@ import {
   ownerDatabaseReportSchema,
   type OwnerDatabaseReport,
 } from "../contracts/owner-db-maintenance.js";
+import { errorCode } from "./error-code.js";
 import { sha256Json } from "./digest.js";
 
 export const OWNER_HOOK_MAX_STDOUT_BYTES = 1024 * 1024;
@@ -150,12 +151,6 @@ export const execFileOwnerHookRunner: OwnerHookRunner = (file, args, options) =>
 async function defaultAvailableBytes(path: string): Promise<number> {
   const stats = await statfs(path);
   return Number(stats.bavail) * Number(stats.bsize);
-}
-
-function errorCode(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error
-    ? String((error as NodeJS.ErrnoException).code)
-    : undefined;
 }
 
 async function optionalLstat(

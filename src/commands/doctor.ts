@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ZodType } from "zod";
 
+import { errorCode } from "../core/error-code.js";
 import { resolveProviderRoot } from "../adapters/provider-root.js";
 import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js";
 import { DEFAULT_CONFIG } from "../config/defaults.js";
@@ -59,12 +60,6 @@ async function defaultRunCommand(command: string, args: string[]): Promise<Comma
     timeout: 5_000,
   });
   return { stdout: result.stdout, stderr: result.stderr };
-}
-
-function errorCode(error: unknown): string | undefined {
-  return error instanceof Error && "code" in error
-    ? String((error as NodeJS.ErrnoException).code)
-    : undefined;
 }
 
 function errorMessage(error: unknown): string {
