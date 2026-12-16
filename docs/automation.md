@@ -229,11 +229,12 @@ agentrinse clean --remove-provider-files zed --apply
 **Confirmation is permanent.** For a recovery window, use a regular
 [recoverable plan](recovery.md#restore-a-provider-file) instead.
 
-| Provider   | Eligible after 30 days                                |
-| ---------- | ----------------------------------------------------- |
-| `zed`      | The single rotated log `Zed.log.old`                  |
-| `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`   |
-| `openclaw` | Generated shell snapshots when the adapter is enabled |
+| Provider   | Eligible after 30 days                                    |
+| ---------- | --------------------------------------------------------- |
+| `copilot`  | Direct CLI process logs with a matching timestamp and PID |
+| `zed`      | The single rotated log `Zed.log.old`                      |
+| `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`       |
+| `openclaw` | Generated shell snapshots when the adapter is enabled     |
 
 Each invocation selects one enabled provider with registered file rules.
 Disabled rules, stricter age limits, pins and live activity still apply.

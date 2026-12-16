@@ -16,6 +16,8 @@ export function renderAdapters(): string {
         return `${id} recoverable  ${spec.displayName} (${rules.map((rule) => rule.id).join(", ")})`;
       }),
     "",
+    "Preview permanent file cleanup with agentrinse clean --remove-provider-files <id>.",
+    "",
     "git        audit-only  Git worktrees (explicit root)",
     "runtime    audit-only  Installed agent runtimes",
     "docker     audit-only  Docker images, containers, and Buildx cache (opt-in)",
