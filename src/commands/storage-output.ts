@@ -34,7 +34,14 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           "Volume " + v.path + "  " + (v.coveringMount?.filesystem ?? "unknown") + " (mount table)",
       ),
       ...(view.nativeVolumeEvidence ?? []).map(formatNativeVolume),
-      ...view.gitPacks.repositories.map((r) => "Git pack store  " + r.coverage + "  " + r.path),
+      ...view.gitPacks.repositories.map(
+        (r) =>
+          "Git pack store  " +
+          r.coverage +
+          "  " +
+          r.path +
+          (r.changedNamesOmitted ? `  (${r.changedNamesOmitted} changed names omitted)` : ""),
+      ),
       ...Object.entries(view.gitPacks.byKind).map(
         ([kind, g]) =>
           "Git " +
@@ -141,7 +148,7 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
             : `  ${a.directDirectories} direct directories, ${a.excluded} excluded`) +
           (a.directExtent === "lower-bound" ? "  lower bound" : "") +
           (a.fileBytes
-            ? "  " +
+            ? (a.measurement?.lanes ? "  flat files only  " : "  ") +
               a.fileBytes.logicalBytes +
               " logical / " +
               a.fileBytes.allocatedBytes +
@@ -154,8 +161,13 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           (a) =>
             "Measured " +
             a.rule +
-            "  " +
+            (a.measurement?.lanes
+              ? `  combined including flat files  ${a.measurement.lanes.complete}/${a.measurement.lanes.matched} lanes complete  `
+              : "  ") +
             a.measurement!.extent +
+            (a.measurement?.lanes && a.measurement.reason
+              ? " (" + a.measurement.reason + ")"
+              : "") +
             "  " +
             (a.measurement!.fileBytes
               ? a.measurement!.fileBytes!.logicalBytes +

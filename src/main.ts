@@ -153,7 +153,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--measure",
-      "measure eligible catalog cache trees or explicitly selected OpenClaw lane caches",
+      "measure eligible catalog trees or explicitly selected OpenClaw lane caches",
       false,
     )
     .option(
