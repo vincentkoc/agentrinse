@@ -2,6 +2,16 @@ import type { GitStatusFacts } from "./status.js";
 
 export type RepositoryGitRunner = (args: string[]) => Promise<string>;
 
+export function branchRef(branch: string | undefined): string | undefined {
+  return branch === undefined || branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
+}
+
+export function upstreamRef(upstream: string | undefined): string | undefined {
+  return upstream === undefined || upstream.startsWith("refs/")
+    ? upstream
+    : `refs/remotes/${upstream}`;
+}
+
 async function gitRefExists(runGit: RepositoryGitRunner, gitRef: string): Promise<boolean> {
   const refs = (await runGit(["for-each-ref", "--format=%(refname)", "--", gitRef]))
     .split(/\r?\n/u)
@@ -61,12 +71,10 @@ export async function isPushedHead(
   if (!input.remoteConfigured || input.detached) {
     return false;
   }
-  if (input.upstream === undefined) {
+  const upstream = upstreamRef(input.upstream);
+  if (upstream === undefined) {
     return reachableFromRemote(runGit, input.head);
   }
-  const upstream = input.upstream.startsWith("refs/")
-    ? input.upstream
-    : `refs/remotes/${input.upstream}`;
   return (
     upstream.startsWith("refs/remotes/") &&
     input.ahead === 0 &&

@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { isPushedHead, matchingGitRefPins } from "../../src/adapters/git/refs.js";
+import {
+  branchRef,
+  isPushedHead,
+  matchingGitRefPins,
+  upstreamRef,
+} from "../../src/adapters/git/refs.js";
 
 describe("bounded Git ref inspection", () => {
+  it("qualifies short names and preserves explicit namespaces and missing refs", () => {
+    expect(branchRef("topic/main")).toBe("refs/heads/topic/main");
+    expect(upstreamRef("origin/main")).toBe("refs/remotes/origin/main");
+    for (const ref of [undefined, "refs/heads/main", "refs/remotes/origin/main", "refs/tags/v1"]) {
+      expect(branchRef(ref)).toBe(ref);
+      expect(upstreamRef(ref)).toBe(ref);
+    }
+  });
+
   it("proves remote reachability without enumerating containing refs", async () => {
     const commands: string[][] = [];
     const reachable = await isPushedHead(
