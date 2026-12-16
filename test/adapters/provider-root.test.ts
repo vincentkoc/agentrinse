@@ -2,12 +2,26 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("only uses a generic environment override when the caller supplies it", () => {
+    vi.stubEnv("KIMI_CODE_HOME", "/fixture/ambient");
+    try {
+      expect(resolveProviderRoot(PROVIDER_SPECS.kimi, "/fixture/home")).toBe(
+        "/fixture/home/.kimi-code",
+      );
+      expect(
+        resolveProviderRoot(PROVIDER_SPECS.kimi, "/fixture/home", { environment: process.env }),
+      ).toBe("/fixture/ambient");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses the Kimi Code home independently of legacy Kimi locations", () => {
     const spec = PROVIDER_SPECS.kimi;
     const home = "/fixture/home";
