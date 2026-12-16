@@ -13,7 +13,12 @@ import { artifactNameSchema } from "../../src/contracts/action.js";
 import type { Finding } from "../../src/contracts/finding.js";
 import type { ResourceSnapshot } from "../../src/contracts/resource.js";
 import { createCleanupPlan } from "../../src/core/plan.js";
-import { fileRules, matchesRulePath, registerFileRules } from "../../src/rules/file-rule.js";
+import {
+  fileRules,
+  matchesRulePath,
+  providerFileActivity,
+  registerFileRules,
+} from "../../src/rules/file-rule.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const fixtureSchema = z.strictObject({
@@ -66,6 +71,18 @@ function planned(finding: Finding, enabled = true, overrides: Partial<typeof DEF
     now,
   ).actions;
 }
+
+describe("log activity", () => {
+  it("requires a valid name and uses the later of file and log time", () => {
+    const rule = fileRules.find((rule) => "copilotProcessLog" in rule.match)!;
+    const relativePath = join("logs", "process-1700000000000-42.log");
+    expect(providerFileActivity(rule, { relativePath, mtimeMs: 0 })).toBe(1_700_000_000_000);
+    expect(providerFileActivity(rule, { relativePath, mtimeMs: 1_800_000_000_000 })).toBe(
+      1_800_000_000_000,
+    );
+    expect(providerFileActivity(rule, { relativePath: "invalid.log", mtimeMs: 0 })).toBe(Infinity);
+  });
+});
 
 describe("built-in rule fixtures", () => {
   it("pairs every rule with one fixture of the same owner and ID", () => {
