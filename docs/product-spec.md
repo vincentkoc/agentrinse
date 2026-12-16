@@ -3441,6 +3441,7 @@ Exit criteria:
 | Continue CLI numbered logs                         |         30d | quarantine            | recoverable | 7d undo         |
 | Kilo Code dated CLI logs                           |         30d | quarantine            | recoverable | 7d undo         |
 | Mistral Vibe rotated logs                          |         30d | quarantine            | recoverable | 7d undo         |
+| Deep Agents Code update logs                       |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10                      |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs                    |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state                     |         any | report only           | n/a         | provider-owned  |

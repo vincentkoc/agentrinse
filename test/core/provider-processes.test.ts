@@ -257,6 +257,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413, 414] });
   });
 
+  it("recognizes Deep Agents Code owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("deepagents", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/deepagents-code",
+            "411 dcode update",
+            "412 python -m deepagents_code",
+            "420 node inspect.js /data/deepagents/update_logs/20240229-143011-update.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

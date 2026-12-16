@@ -1,0 +1,27 @@
+{
+  "id": "deepagents.update-log",
+  "kind": "provider-file",
+  "provider": "deepagents",
+  "ownerRoot": "provider-root",
+  "directory": ["update_logs"],
+  "match": {
+    "deepAgentsUpdateLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Deep Agents Code update log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Deep Agents Code update log after 30 days",
+  "subject": "Deep Agents Code update logs",
+  "rootCode": "deepagents-update-log-owner-contract",
+  "rootDetail": "The Deep Agents Code updater writes UTC timestamps under update_logs in its OS cache. The installer and per-thread debug logs have different owners.",
+  "tooRecentDetail": "The update log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "DEEPAGENTS_UPDATE_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "DEEPAGENTS_UPDATE_LOG_ENUMERATION_FAILED",
+    "truncated": "DEEPAGENTS_UPDATE_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Deep Agents Code update log cleanup"
+  }
+}

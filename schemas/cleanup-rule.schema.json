@@ -35,6 +35,7 @@
             "continue",
             "kilo",
             "vibe",
+            "deepagents",
             "grok",
             "openclaw"
           ]
@@ -237,6 +238,17 @@
                 }
               },
               "required": ["kiloDatedLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "deepAgentsUpdateLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["deepAgentsUpdateLog"],
               "additionalProperties": false
             },
             {

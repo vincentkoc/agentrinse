@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     continue: { enabled: true },
     kilo: { enabled: true },
     vibe: { enabled: true },
+    deepagents: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

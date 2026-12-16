@@ -1,0 +1,14 @@
+{
+  "rule": "deepagents.update-log",
+  "accept": ["update_logs/20240229-143011-update.log", "update_logs/20240101-000000-update.log"],
+  "reject": [
+    "update_logs/20240230-143011-update.log",
+    "update_logs/20240229-240000-update.log",
+    "update_logs/20240229-143011-update.log.1",
+    "update_logs/20240229-143011.log",
+    "update_logs/nested/20240229-143012-update.log",
+    "update_logs/custom.log",
+    "install.log",
+    "threads/session.log"
+  ]
+}

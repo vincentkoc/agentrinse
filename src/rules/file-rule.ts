@@ -7,6 +7,7 @@ import { gooseLogTime } from "./goose/dated-log.js";
 import { crushLogTime } from "./crush/dated-log.js";
 import { dshReportTime } from "./dsh/startup-report.js";
 import { hasContinueHeader } from "./continue/cli-log.js";
+import { deepAgentsUpdateTime } from "./deepagents/update-log.js";
 import { ompLog } from "./omp/process-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
@@ -61,6 +62,11 @@ export function providerFileActivity(
     return Math.max(cursorMainLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("dshStartupReport" in rule.match)
     return Math.max(dshReportTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
+  if ("deepAgentsUpdateLog" in rule.match)
+    return Math.max(
+      deepAgentsUpdateTime(basename(target.relativePath)) ?? Infinity,
+      target.mtimeMs,
+    );
   if ("ompProcessLog" in rule.match)
     return Math.max(ompLog(basename(target.relativePath))?.dayEnd ?? Infinity, target.mtimeMs);
   if ("gooseDatedLog" in rule.match)
@@ -86,6 +92,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("dshStartupReport" in match) return dshReportTime(name) !== undefined;
   if ("nanobotRotation" in match) return /^gateway(?:\.[a-f0-9]{16})?\.log\.[1-5]$/u.test(name);
   if ("continueCliLog" in match) return /^cn[1-9]\d{0,8}\.log$/u.test(name);
+  if ("deepAgentsUpdateLog" in match) return deepAgentsUpdateTime(name) !== undefined;
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

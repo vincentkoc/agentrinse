@@ -112,6 +112,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|\s)(?:\S*[/\\])?vibe(?:-acp|-rs|-app-server)?(?:\.exe)?(?:\s|$)/iu,
     /(?:^|\s)-m\s+vibe(?:\.\w+)*(?:\s|$)/iu,
   ],
+  deepagents: [
+    /(?:^|\s)(?:\S*[/\\])?(?:deepagents-code|dcode)(?:\.exe)?(?:\s|$)/iu,
+    /(?:^|\s)-m\s+deepagents_code(?:\.\w+)*(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

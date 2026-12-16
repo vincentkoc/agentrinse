@@ -60,6 +60,16 @@ export function resolveProviderRoot(
       options.environment ?? process.env,
       options.platform ?? process.platform,
     );
+  if (spec.id === "deepagents") {
+    const platform = options.platform ?? process.platform;
+    const env = options.environment ?? process.env;
+    // The updater ignores relative XDG paths and uses the OS cache even for custom profiles.
+    if (platform === "win32") {
+      const data = resolveAbsoluteEnvironmentPath("LOCALAPPDATA", env.LOCALAPPDATA);
+      if (data) return join(data, "deepagents-code");
+    } else if (platform !== "darwin" && env.XDG_CACHE_HOME && isAbsolute(env.XDG_CACHE_HOME))
+      return join(env.XDG_CACHE_HOME, "deepagents-code");
+  }
   if (spec.id === "goose") {
     const env = options.environment ?? process.env;
     const root = resolveAbsoluteEnvironmentPath("GOOSE_PATH_ROOT", env.GOOSE_PATH_ROOT);

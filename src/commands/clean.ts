@@ -199,6 +199,7 @@ function scopedConfig(
     "continue",
     "kilo",
     "vibe",
+    "deepagents",
     "grok",
     "runtime",
     "docker",
