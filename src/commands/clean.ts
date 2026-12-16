@@ -13,7 +13,7 @@ import { createAuditAdapters, type AuditAdapterRegistryOptions } from "../adapte
 import { confirmApply } from "./apply.js";
 import { confirmMutation } from "./confirmation.js";
 import { loadConfigForHome } from "../config/load.js";
-import type { AgentRinseConfig } from "../config/schema.js";
+import { adapterIdSchema, type AgentRinseConfig } from "../config/schema.js";
 import { actionRiskSchema, type ActionRisk, type PlannedAction } from "../contracts/action.js";
 import type { Diagnostic } from "../contracts/diagnostic.js";
 import type { CleanupPlan } from "../contracts/plan.js";
@@ -179,31 +179,9 @@ function scopedConfig(
   worktreesOnly = false,
 ): AgentRinseConfig {
   const scoped = structuredClone(config);
-  for (const id of [
-    "cursor",
-    "copilot",
-    "zed",
-    "opencode",
-    "hermes",
-    "pi",
-    "gemini",
-    "t3",
-    "cline",
-    "qwen",
-    "goose",
-    "crush",
-    "kimi",
-    "omp",
-    "dsh",
-    "nanobot",
-    "continue",
-    "kilo",
-    "vibe",
-    "deepagents",
-    "grok",
-    "runtime",
-    "docker",
-  ] as const) {
+  // Keep configured reachability sources and scope Git to the selected repository.
+  for (const id of adapterIdSchema.options) {
+    if (id === "codex" || id === "claude" || id === "openclaw" || id === "git") continue;
     scoped.adapters[id] = { enabled: false };
   }
   scoped.adapters.git = { enabled: true, root: gitRoot };
