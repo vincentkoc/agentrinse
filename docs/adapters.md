@@ -26,6 +26,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)               | Global logs and session storage                                  | Clean up rotated global logs                                                                                                  |
 | <img width="22" src="client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                     | Process logs for the selected profile                            | Clean up logs from exited processes                                                                                           |
 | <img width="22" src="client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Startup diagnostics in the Harness home                          | Clean up old failure reports                                                                                                  |
+| <img width="22" src="client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                     | Gateway logs in the selected home                                | Clean up rotated gateway logs                                                                                                 |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)               | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                                | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                      | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -257,6 +258,14 @@ AgentRinse checks the UTC timestamp and version 4 UUID in the name under
 `logs` and the warning at the start of the file. Both the report and its
 last write must be at least 30 days old. Other logs, session exports and
 configuration stay in place.
+
+### nanobot
+
+nanobot [records background gateway output](https://github.com/HKUDS/nanobot/blob/v0.5.1/nanobot/gateway/runtime.py#L181-L195)
+in `logs/gateway.log`, sometimes with a 16-character instance ID before `.log`.
+Stop the gateway before cleaning up its [five default rotations](https://github.com/HKUDS/nanobot/blob/v0.5.1/nanobot/utils/rotating_output.py#L149-L179)
+older than 30 days. Current logs, launchd output, workspace memory and
+session history stay in place.
 
 ### OpenCode
 

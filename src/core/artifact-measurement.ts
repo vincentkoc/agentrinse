@@ -18,6 +18,7 @@ const agentStateRoots = new Set([
   ".kimi-code",
   ".omp",
   ".dsh",
+  ".nanobot",
   ".grok",
   ".openclaw",
   ".opencode",

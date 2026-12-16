@@ -232,6 +232,7 @@ describe("built-in rule fixtures", () => {
     for (const id of [
       "omp.process-log",
       "dsh.startup-report",
+      "nanobot.gateway-rotation",
       "t3.server-trace",
       "gemini.background-log",
       "pi.tool-archive",

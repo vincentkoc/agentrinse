@@ -1,0 +1,18 @@
+{
+  "rule": "nanobot.gateway-rotation",
+  "accept": ["logs/gateway.log.1", "logs/gateway.abcd1234abcd1234.log.5"],
+  "reject": [
+    "logs/gateway.log",
+    "logs/gateway.abcd1234abcd1234.log",
+    "logs/gateway.log.6",
+    "logs/gateway.abcd.log.1",
+    "logs/gateway.log.01",
+    "logs/nanobot.launchd.log",
+    "logs/agent.log.1",
+    "workspace/sessions/chat.jsonl",
+    "workspace/memory/history.jsonl",
+    "logs/sub/gateway.log.1",
+    "logs/gateway.log.0",
+    "logs/gateway.0123456789abcdef0.log.2"
+  ]
+}

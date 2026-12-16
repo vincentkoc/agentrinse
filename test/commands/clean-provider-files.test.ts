@@ -46,6 +46,7 @@ async function fixture() {
     grok: { enabled: true, root: join(home, "grok") },
     omp: { enabled: true, root: join(home, "omp") },
     dsh: { enabled: true, root: join(home, "dsh") },
+    nanobot: { enabled: true, root: join(home, "nanobot") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -394,6 +395,21 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "logs/nested/startup-2024-02-29T10-15-48.012Z-7a3dc37c-c8a4-46ed-8299-10f44792079c.log",
         "sessions/example.jsonl",
         "config.yaml",
+      ],
+    },
+    {
+      provider: "nanobot",
+      relativePath: "logs/gateway.log.1",
+      neighbors: [
+        "logs/gateway.log",
+        "logs/gateway.abcd1234abcd1234.log",
+        "logs/gateway.log.6",
+        "logs/gateway.abcd.log.1",
+        "logs/gateway.log.01",
+        "logs/nanobot.launchd.log",
+        "logs/agent.log.1",
+        "workspace/sessions/chat.jsonl",
+        "workspace/memory/history.jsonl",
       ],
     },
     {

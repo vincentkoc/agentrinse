@@ -195,6 +195,7 @@ function scopedConfig(
     "kimi",
     "omp",
     "dsh",
+    "nanobot",
     "grok",
     "runtime",
     "docker",

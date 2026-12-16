@@ -99,6 +99,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /@deepseek-ai[/\\]dsh(?:-desktop)?[/\\]/iu,
     /DeepSeek Harness\.app[/\\]Contents[/\\]/iu,
   ],
+  nanobot: [
+    /(?:^|\s)(?:\S*[/\\])?nanobot(?:\.exe)?(?:\s|$)/iu,
+    /(?:^|\s)-m\s+nanobot(?:\.\w+)*(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

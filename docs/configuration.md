@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, DeepSeek Harness, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, DeepSeek Harness, nanobot, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -208,6 +208,9 @@ that contains `logs` for a custom installation.
 
 DeepSeek Harness uses `adapters.dsh.root`, then an absolute `DSH_HOME`,
 then `~/.dsh`. Use the home directory containing `logs`.
+
+nanobot uses `~/.nanobot`. For a custom instance, set `adapters.nanobot.root`
+to its `--home` directory or the directory containing its selected configuration.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

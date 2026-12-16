@@ -1,0 +1,27 @@
+{
+  "id": "nanobot.gateway-rotation",
+  "kind": "provider-file",
+  "provider": "nanobot",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "nanobotRotation": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "nanobot rotated gateway log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a nanobot rotated gateway log after 30 days",
+  "subject": "nanobot rotated gateway logs",
+  "rootCode": "nanobot-gateway-rotation-owner-contract",
+  "rootDetail": "nanobot rotates the background gateway's output into five numbered files by default. Workspace or configuration selectors can add a 16-character hexadecimal identifier.",
+  "tooRecentDetail": "The rotated gateway log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "NANOBOT_GATEWAY_ROTATION_INSPECTION_FAILED",
+    "enumerationFailed": "NANOBOT_GATEWAY_ROTATION_ENUMERATION_FAILED",
+    "truncated": "NANOBOT_GATEWAY_ROTATION_ENUMERATION_TRUNCATED",
+    "limitLabel": "nanobot rotated gateway log cleanup"
+  }
+}
