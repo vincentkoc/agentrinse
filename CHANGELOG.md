@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Qwen Code users can clear old debug logs while keeping the latest log and project histories.
+
 - Clean up Cline CLI’s default diagnostic log after 30 days. Custom log paths and session history stay protected.
 
 - T3 Code users can clear rotated server traces after 30 days. Active traces, provider events and terminal history stay protected.

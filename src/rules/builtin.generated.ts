@@ -8,8 +8,9 @@ import rule5 from "./hermes/rotated-log.json" with { type: "json" };
 import rule6 from "./openclaw/shell-snapshot.json" with { type: "json" };
 import rule7 from "./opencode/dated-log.json" with { type: "json" };
 import rule8 from "./pi/tool-archive.json" with { type: "json" };
-import rule9 from "./t3/server-trace.json" with { type: "json" };
-import rule10 from "./zed/rotated-log.json" with { type: "json" };
+import rule9 from "./qwen/debug-log.json" with { type: "json" };
+import rule10 from "./t3/server-trace.json" with { type: "json" };
+import rule11 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -24,6 +25,7 @@ export const fileRuleDefinitions = [
   rule8,
   rule9,
   rule10,
+  rule11,
 ];
 // oxfmt-ignore
 export const artifactNames = [

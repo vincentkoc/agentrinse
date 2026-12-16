@@ -25,6 +25,7 @@
             "gemini",
             "t3",
             "cline",
+            "qwen",
             "grok",
             "openclaw"
           ]
@@ -117,6 +118,17 @@
                 }
               },
               "required": ["geminiBackgroundLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "qwenDebugLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["qwenDebugLog"],
               "additionalProperties": false
             },
             {

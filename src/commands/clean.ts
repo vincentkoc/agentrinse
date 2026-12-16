@@ -189,6 +189,7 @@ function scopedConfig(
     "gemini",
     "t3",
     "cline",
+    "qwen",
     "grok",
     "runtime",
     "docker",

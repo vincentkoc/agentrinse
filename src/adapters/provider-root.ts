@@ -53,6 +53,13 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "qwen") {
+    const env = options.environment ?? process.env;
+    const root =
+      resolveAbsoluteEnvironmentPath("QWEN_RUNTIME_DIR", env.QWEN_RUNTIME_DIR) ??
+      resolveAbsoluteEnvironmentPath("QWEN_HOME", env.QWEN_HOME);
+    if (root) return root;
+  }
   if (spec.id === "cline") {
     const env = options.environment ?? process.env;
     const data = resolveAbsoluteEnvironmentPath("CLINE_DATA_DIR", env.CLINE_DATA_DIR?.trim());

@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
+import { latestQwenLog } from "../rules/qwen/debug-log.js";
 import { resolveProviderRoot } from "../adapters/provider-root.js";
 import { hasOpenClawJournal } from "../adapters/openclaw-database.js";
 import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js";
@@ -92,6 +93,13 @@ export async function authorizeProviderFileAction(
     !geminiLogInactive(basename(action.target.relativePath))
   ) {
     throw new Error("Gemini CLI background process must be confirmed inactive");
+  }
+  if ("qwenDebugLog" in policy.match) {
+    const directory = join(physicalRoot, ...policy.directory);
+    if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())
+      throw new Error("Qwen log root changed");
+    if ((await latestQwenLog(directory)) === basename(action.target.relativePath).toLowerCase())
+      throw new Error("Qwen's latest debug log is protected");
   }
   if ("openCodeDatedLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);

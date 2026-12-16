@@ -37,6 +37,7 @@ async function fixture() {
     gemini: { enabled: true, root: join(home, "gemini") },
     t3: { enabled: true, root: join(home, "t3") },
     cline: { enabled: true, root: join(home, "cline") },
+    qwen: { enabled: true, root: join(home, "qwen") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -272,6 +273,17 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
       ],
     },
     {
+      provider: "qwen",
+      relativePath: "debug/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
+      neighbors: [
+        "debug/notes.txt",
+        "debug/backup/3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt",
+        "projects/example/chats/session.jsonl",
+        "settings.json",
+        "workflows/runs/journal.jsonl",
+      ],
+    },
+    {
       provider: "t3",
       relativePath: "userdata/logs/server.trace.ndjson.1",
       neighbors: [
@@ -288,24 +300,43 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     async ({ provider, relativePath, neighbors }) => {
       const { options, old, idle } = await fixture();
       const root = join(options.home, provider);
-      const target = await old(join(root, relativePath));
+      const payload = provider === "qwen" ? "2026-01-23T06:58:02.011Z [DEBUG] startup" : "old";
+      const target = await old(join(root, relativePath), payload);
       const keep = await Promise.all(neighbors.map((path) => old(join(root, path))));
       const selection = { ...options, provider };
       idle.mockResolvedValue({ status: "busy", pids: [123] });
       expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
         "PROVIDER_ACTIVE",
       );
-      expect(await readFile(target, "utf8")).toBe("old");
+      expect(await readFile(target, "utf8")).toBe(payload);
       idle.mockResolvedValue({ status: "idle", pids: [] });
       const result = await cleanProviderFiles(selection);
       expect(JSON.parse(result.output).data).toMatchObject({
         removed: [target],
-        reclaimedBytes: 3,
+        reclaimedBytes: Buffer.byteLength(payload),
       });
       await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
       for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
     },
   );
+
+  it("retains the Qwen latest target and refuses unexpected aliases or malformed headers", async () => {
+    const { options, old } = await fixture();
+    const selection = { ...options, provider: "qwen" };
+    const logs = join(options.home, "qwen", "debug");
+    const name = "3ac474e7-b6bb-407e-b15e-d04afcdcb477.txt";
+    const log = await old(join(logs, name), "2026-01-23T06:58:02.011Z [INFO] startup");
+    const latest = join(logs, "latest");
+    await symlink(name, latest);
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await rename(latest, join(logs, "old-link"));
+    await symlink("../other", latest);
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    await rename(latest, join(logs, "other-link"));
+    await old(log, "notes");
+    expect((await cleanProviderFiles(selection)).run).toBeUndefined();
+    expect(await readFile(log, "utf8")).toBe("notes");
+  });
 
   it("leaves Cline logs alone when a custom destination is configured", async () => {
     const { options, old } = await fixture();

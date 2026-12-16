@@ -1,5 +1,6 @@
 import { basename, sep } from "node:path";
 
+import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
@@ -27,6 +28,9 @@ type NameMatch = ProviderFileRule["match"];
 const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
 
 export function providerFilePrefix(rule: ProviderFileRule) {
+  // Only validate source headers during discovery and revalidation. A
+  // completed purge is identified by an intentionally empty marker.
+  if ("qwenDebugLog" in rule.match) return { length: 36, matches: hasQwenHeader };
   // Pi's installer downloads gzip-compressed tarballs. Check the signature
   // on the pinned file descriptor during both discovery and revalidation.
   return "piToolArchive" in rule.match ? Buffer.from([0x1f, 0x8b, 0x08]) : rule.contentPrefix;
@@ -47,6 +51,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

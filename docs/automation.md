@@ -239,6 +239,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `gemini`   | Background process logs with an inactive PID              |
 | `t3`       | Numbered T3 Code server trace backups                     |
 | `cline`    | Default `logs/cline.log` only                             |
+| `qwen`     | UUID debug logs except the `latest` target                |
 | `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 

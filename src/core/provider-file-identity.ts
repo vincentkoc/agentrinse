@@ -42,7 +42,7 @@ export async function inspectProviderFile<T extends ProviderMutationId>(
   path: string,
   ownerRoot: string,
   provider: T,
-  contentPrefix?: string | Buffer,
+  contentPrefix?: string | Buffer | { length: number; matches: (prefix: string) => boolean },
 ): Promise<ProviderFileIdentity & { provider: T }> {
   const handle = await openPinnedProviderFile(path, ownerRoot);
   let after: Stats;
@@ -60,9 +60,10 @@ export async function inspectProviderFile<T extends ProviderMutationId>(
         typeof contentPrefix === "string" ? Buffer.from(contentPrefix) : contentPrefix;
       const prefix = Buffer.alloc(expected.length);
       const { bytesRead } = await handle.read(prefix, 0, prefix.length, 0);
-      if (bytesRead !== expected.length || !prefix.equals(expected)) {
-        throw new Error("The file lacks the owner's generated-file header.");
-      }
+      const matches = Buffer.isBuffer(expected)
+        ? bytesRead === expected.length && prefix.equals(expected)
+        : expected.matches(prefix.subarray(0, bytesRead).toString("utf8"));
+      if (!matches) throw new Error("The file lacks the owner's generated-file header.");
     }
     contentSha256 = await hashFileDescriptor(handle, before.size);
     after = await handle.stat();

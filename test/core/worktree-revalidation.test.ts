@@ -146,6 +146,7 @@ describe("revalidateWorktreeQuarantine", () => {
       "gemini",
       "t3",
       "cline",
+      "qwen",
       "grok",
     ] as const) {
       config.adapters[adapter] = { enabled: false };

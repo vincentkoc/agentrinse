@@ -4,6 +4,22 @@ import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("uses Qwen's runtime override before its global home", () => {
+    const spec = PROVIDER_SPECS.qwen;
+    const environment = { QWEN_HOME: "/fixture/other", QWEN_RUNTIME_DIR: "/fixture/runtime" };
+    const home = "/fixture/home";
+    expect(
+      resolveProviderRoot(spec, home, { environment: { QWEN_HOME: environment.QWEN_HOME } }),
+    ).toBe("/fixture/other");
+    expect(resolveProviderRoot(spec, home, { environment })).toBe("/fixture/runtime");
+    expect(resolveProviderRoot(spec, home, { environment, root: "/fixture/selected" })).toBe(
+      "/fixture/selected",
+    );
+    expect(() =>
+      resolveProviderRoot(spec, home, { environment: { QWEN_RUNTIME_DIR: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("distinguishes the Cline home from the data directory", () => {
     const spec = PROVIDER_SPECS.cline;
     const environment = { CLINE_DIR: "/fixture/other", CLINE_DATA_DIR: "/fixture/data" };
