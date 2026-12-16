@@ -103,6 +103,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|\s)(?:\S*[/\\])?nanobot(?:\.exe)?(?:\s|$)/iu,
     /(?:^|\s)-m\s+nanobot(?:\.\w+)*(?:\s|$)/iu,
   ],
+  continue: [
+    /(?:^|\s)(?:\S*[/\\])?cn(?:\.exe)?(?:\s|$)/iu,
+    /(?:^|\s)(?:\S*[/\\])?@continuedev[/\\]cli[/\\]dist[/\\]cn\.js(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

@@ -47,6 +47,7 @@ async function fixture() {
     omp: { enabled: true, root: join(home, "omp") },
     dsh: { enabled: true, root: join(home, "dsh") },
     nanobot: { enabled: true, root: join(home, "nanobot") },
+    continue: { enabled: true, root: join(home, "continue") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -252,6 +253,20 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     expect(await readFile(target, "utf8")).toBe("manual notes");
   });
 
+  it("leaves numbered Continue files with invalid headers alone", async () => {
+    const { options, old } = await fixture();
+    const logs = join(options.home, "continue", "logs");
+    const files = await Promise.all(
+      [
+        "personal notes",
+        "2024-02-31 11:13:24.423 [e42f0ab3] [info]: startup",
+        "2024-01-23 11:13:24.423 [unknown] [info]: startup",
+      ].map((content, index) => old(join(logs, `cn${index + 1}.log`), content)),
+    );
+    expect((await cleanProviderFiles({ ...options, provider: "continue" })).run).toBeUndefined();
+    for (const file of files) expect((await readFile(file)).length).toBeGreaterThan(0);
+  });
+
   it("keeps oh-my-pi logs when a PID is live or becomes unverifiable during removal", async () => {
     const { options, old, handles, layout } = await fixture();
     const target = await old(join(options.home, "omp", "logs/omp.2024-02-29.4000001.log"));
@@ -410,6 +425,20 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "logs/agent.log.1",
         "workspace/sessions/chat.jsonl",
         "workspace/memory/history.jsonl",
+      ],
+    },
+    {
+      payload: "2024-01-23 11:13:24.423 [e42f0ab3] [info]: startup",
+      provider: "continue",
+      relativePath: "logs/cn1.log",
+      neighbors: [
+        "logs/cn.log",
+        "logs/cn0.log",
+        "logs/cn01.log",
+        "logs/cn1.log.gz",
+        "logs/nested/cn1.log",
+        "sessions/example.json",
+        "config.yaml",
       ],
     },
     {

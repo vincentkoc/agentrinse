@@ -27,6 +27,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                     | Process logs for the selected profile                            | Clean up logs from exited processes                                                                                           |
 | <img width="22" src="client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Startup diagnostics in the Harness home                          | Clean up old failure reports                                                                                                  |
 | <img width="22" src="client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                     | Gateway logs in the selected home                                | Clean up rotated gateway logs                                                                                                 |
+| <img width="22" src="client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)        | Logs under the Continue home                                     | Clean up numbered CLI logs                                                                                                    |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)               | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                                | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                      | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -266,6 +267,14 @@ in `logs/gateway.log`, sometimes with a 16-character instance ID before `.log`.
 Stop the gateway before cleaning up its [five default rotations](https://github.com/HKUDS/nanobot/blob/v0.5.1/nanobot/utils/rotating_output.py#L149-L179)
 older than 30 days. Current logs, launchd output, workspace memory and
 session history stay in place.
+
+### Continue CLI
+
+Quit `cn` before cleanup. Continue CLI [writes logs](https://github.com/continuedev/continue/blob/v2.0.0-vscode/extensions/cli/src/util/logger.ts#L73-L117)
+under `logs/`. [Winston](https://github.com/winstonjs/winston/blob/v3.17.0/lib/winston/transports/file.js#L612-L686)
+can keep writing to a numbered file. AgentRinse checks the timestamp, session ID
+and level at the start of files like `cn1.log` after 30 days without writes.
+It leaves `cn.log`, configuration and sessions alone.
 
 ### OpenCode
 

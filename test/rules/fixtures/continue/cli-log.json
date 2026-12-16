@@ -1,0 +1,13 @@
+{
+  "rule": "continue.cli-log",
+  "accept": ["logs/cn1.log", "logs/cn17.log"],
+  "reject": [
+    "logs/cn.log",
+    "logs/cn0.log",
+    "logs/cn01.log",
+    "logs/cn1.log.gz",
+    "logs/nested/cn1.log",
+    "sessions/example.json",
+    "config.yaml"
+  ]
+}

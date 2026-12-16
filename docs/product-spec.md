@@ -3438,6 +3438,7 @@ Exit criteria:
 | oh-my-pi process logs                              |         30d | quarantine            | recoverable | 7d undo         |
 | DeepSeek Harness startup reports                   |         30d | quarantine            | recoverable | 7d undo         |
 | nanobot rotated gateway logs                       |         30d | quarantine            | recoverable | 7d undo         |
+| Continue CLI numbered logs                         |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10                      |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs                    |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state                     |         any | report only           | n/a         | provider-owned  |

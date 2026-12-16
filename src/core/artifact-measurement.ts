@@ -19,6 +19,7 @@ const agentStateRoots = new Set([
   ".omp",
   ".dsh",
   ".nanobot",
+  ".continue",
   ".grok",
   ".openclaw",
   ".opencode",

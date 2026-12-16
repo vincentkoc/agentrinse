@@ -6,6 +6,7 @@ import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { gooseLogTime } from "./goose/dated-log.js";
 import { crushLogTime } from "./crush/dated-log.js";
 import { dshReportTime } from "./dsh/startup-report.js";
+import { hasContinueHeader } from "./continue/cli-log.js";
 import { ompLog } from "./omp/process-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
@@ -38,6 +39,7 @@ const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
 export function providerFilePrefix(rule: ProviderFileRule) {
   // Only validate source headers during discovery and revalidation. A
   // completed purge is identified by an intentionally empty marker.
+  if ("continueCliLog" in rule.match) return { length: 48, matches: hasContinueHeader };
   if (rule.provider === "grok") return grokInstrumentationPrefix;
   if ("cursorMainLog" in rule.match) return { length: 34, matches: hasCursorHeader };
   if ("qwenDebugLog" in rule.match) return { length: 36, matches: hasQwenHeader };
@@ -78,6 +80,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("ompProcessLog" in match) return ompLog(name) !== undefined;
   if ("dshStartupReport" in match) return dshReportTime(name) !== undefined;
   if ("nanobotRotation" in match) return /^gateway(?:\.[a-f0-9]{16})?\.log\.[1-5]$/u.test(name);
+  if ("continueCliLog" in match) return /^cn[1-9]\d{0,8}\.log$/u.test(name);
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

@@ -196,6 +196,7 @@ function scopedConfig(
     "omp",
     "dsh",
     "nanobot",
+    "continue",
     "grok",
     "runtime",
     "docker",

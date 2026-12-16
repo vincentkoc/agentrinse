@@ -126,6 +126,7 @@ export const providerMutationIdSchema = z.enum([
   "omp",
   "dsh",
   "nanobot",
+  "continue",
   "grok",
   "openclaw",
 ]);
@@ -185,6 +186,7 @@ export const providerFileQuarantineActionSchema = z.discriminatedUnion("adapter"
   providerFileQuarantineActionFor("omp"),
   providerFileQuarantineActionFor("dsh"),
   providerFileQuarantineActionFor("nanobot"),
+  providerFileQuarantineActionFor("continue"),
   providerFileQuarantineActionFor("grok"),
   providerFileQuarantineActionFor("openclaw"),
 ]);

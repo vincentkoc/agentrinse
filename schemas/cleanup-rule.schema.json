@@ -32,6 +32,7 @@
             "omp",
             "dsh",
             "nanobot",
+            "continue",
             "grok",
             "openclaw"
           ]
@@ -212,6 +213,17 @@
                 }
               },
               "required": ["nanobotRotation"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "continueCliLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["continueCliLog"],
               "additionalProperties": false
             },
             {

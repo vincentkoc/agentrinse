@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up old numbered Continue CLI logs with a verified timestamp, session ID and level.
+
 - Clean up nanobot gateway log rotations, including those for individual workspace instances.
 
 - Remove old DeepSeek Harness startup failure reports after checking their timestamp, UUID and generated warning.
