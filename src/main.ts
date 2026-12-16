@@ -668,53 +668,26 @@ export function buildProgram(): Command {
 
   const show = program.command("show").description("Inspect persisted AgentRinse records.");
 
-  show
-    .command("run <run-id-or-path>")
-    .description("Show one cleanup run.")
-    .option("--home <path>", "home directory used for state resolution")
-    .option("--state-dir <path>", "override the AgentRinse state directory")
-    .option("--json", "emit JSON", false)
-    .action(
-      async (idOrPath: string, options: { home?: string; stateDir?: string; json: boolean }) => {
-        const result = await executeShowRunCommand(idOrPath, {
-          ...options,
-          home: options.home ?? homedir(),
-        });
+  for (const [command, description, execute] of [
+    ["run <run-id-or-path>", "Show one cleanup run.", executeShowRunCommand],
+    ["plan <plan-id-or-path>", "Show one cleanup plan.", executeShowPlanCommand],
+    [
+      "resource <resource-id>",
+      "Show the latest persisted resource finding.",
+      executeShowResourceCommand,
+    ],
+  ] as const) {
+    show
+      .command(command)
+      .description(description)
+      .option("--home <path>", "home directory used for state resolution")
+      .option("--state-dir <path>", "override the AgentRinse state directory")
+      .option("--json", "emit JSON", false)
+      .action(async (id: string, options: { home?: string; stateDir?: string; json: boolean }) => {
+        const result = await execute(id, { ...options, home: options.home ?? homedir() });
         process.stdout.write(result.output);
-      },
-    );
-
-  show
-    .command("plan <plan-id-or-path>")
-    .description("Show one cleanup plan.")
-    .option("--home <path>", "home directory used for state resolution")
-    .option("--state-dir <path>", "override the AgentRinse state directory")
-    .option("--json", "emit JSON", false)
-    .action(
-      async (idOrPath: string, options: { home?: string; stateDir?: string; json: boolean }) => {
-        const result = await executeShowPlanCommand(idOrPath, {
-          ...options,
-          home: options.home ?? homedir(),
-        });
-        process.stdout.write(result.output);
-      },
-    );
-
-  show
-    .command("resource <resource-id>")
-    .description("Show the latest persisted resource finding.")
-    .option("--home <path>", "home directory used for state resolution")
-    .option("--state-dir <path>", "override the AgentRinse state directory")
-    .option("--json", "emit JSON", false)
-    .action(
-      async (resourceId: string, options: { home?: string; stateDir?: string; json: boolean }) => {
-        const result = await executeShowResourceCommand(resourceId, {
-          ...options,
-          home: options.home ?? homedir(),
-        });
-        process.stdout.write(result.output);
-      },
-    );
+      });
+  }
 
   const lock = program.command("lock").description("Inspect and recover the apply lock.");
 
