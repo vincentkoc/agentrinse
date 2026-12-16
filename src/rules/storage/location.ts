@@ -22,7 +22,7 @@ export function locations(
   scope: Location["scope"],
   reason: string,
   paths: Readonly<Record<string, string>>,
-  options: Pick<Location, "platform" | "optIn" | "base"> = {},
+  options: Pick<Location, "platform" | "optIn" | "base" | "measureTree"> = {},
 ): Location[] {
   return Object.entries(paths).map(([id, relative]) => ({
     id,

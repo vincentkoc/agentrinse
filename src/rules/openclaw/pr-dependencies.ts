@@ -43,7 +43,7 @@ function emptyNamespace(path: string, coverage: Coverage): Namespace {
 }
 
 // Read directory metadata only. The PR wrapper owns its lifetime ledger and live lane holds.
-export async function collectPrDependencies(
+export async function discoverPrDependencies(
   home: string,
   mounts: StorageMount[] | undefined,
   budget: EntryBudget,
@@ -67,9 +67,10 @@ export async function collectPrDependencies(
       : await observeStoragePath(root, mounts);
   if (!rootObservation.stats) {
     namespaces.push(emptyNamespace(root, rootObservation.status));
-    return report;
+    return async () => report;
   }
   const pending: DirectEntry[] = [{ name: "", path: root, stats: rootObservation.stats }];
+  const measurements: { namespace: Namespace; child: DirectEntry; entry: Entry }[] = [];
   for (const namespace of pending) {
     const { path, stats } = namespace;
     const scan = await directStorageEntries(path, mounts, budget, {
@@ -90,30 +91,40 @@ export async function collectPrDependencies(
           kind,
           directoryMtimeReview: directoryMtimeReview(child.stats, now, reviewAgeMinutes),
         };
-        if (measure && kind !== "unrecognized-directory") {
-          entry.measurement = await measureTree(child.path, child.stats, mounts!, budget);
-          const after = await observeStoragePath(child.path, mounts);
-          if (!after.stats || !sameObservation(child.stats, after.stats)) {
-            entry.directoryMtimeReview = "unknown";
-            entry.measurement = { extent: "unknown", reason: "changed" };
-          }
-        }
+        if (measure && kind !== "unrecognized-directory")
+          measurements.push({ namespace: row, child, entry });
         row.entries.push(entry);
       }
     }
     namespaces.push(row);
   }
-  // Withhold child evidence if the root or versioned namespace changed during measurement.
-  for (const [index, namespace] of pending.entries()) {
-    const after = await observeStoragePath(namespace.path, mounts);
-    if (!after.stats || !sameObservation(namespace.stats, after.stats)) {
-      namespaces.splice(
-        index,
-        namespaces.length - index,
-        emptyNamespace(namespace.path, "changed"),
-      );
-      break;
+  const revalidateNamespaces = async () => {
+    for (const [index, namespace] of pending.entries()) {
+      const after = await observeStoragePath(namespace.path, mounts);
+      if (!after.stats || !sameObservation(namespace.stats, after.stats)) {
+        namespaces.splice(
+          index,
+          namespaces.length - index,
+          emptyNamespace(namespace.path, "changed"),
+        );
+        break;
+      }
     }
-  }
-  return report;
+  };
+  return async () => {
+    // Discovery spends the budget before any tree traversal. Withhold evidence if either
+    // namespace changed while waiting for or during measurement.
+    if (measurements.length) await revalidateNamespaces();
+    for (const { namespace, child, entry } of measurements) {
+      if (!namespaces.includes(namespace)) continue;
+      entry.measurement = await measureTree(child.path, child.stats, mounts!, budget);
+      const after = await observeStoragePath(child.path, mounts);
+      if (!after.stats || !sameObservation(child.stats, after.stats)) {
+        entry.directoryMtimeReview = "unknown";
+        entry.measurement = { extent: "unknown", reason: "changed" };
+      }
+    }
+    await revalidateNamespaces();
+    return report;
+  };
 }

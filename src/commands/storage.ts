@@ -10,20 +10,18 @@ import { literal, selectStorageLocations } from "./storage-selection.js";
 import { inspectNativeVolume } from "../rules/storage/native-volume.js";
 import { storageFamily } from "../rules/storage/location.js";
 import { localStorageLocations } from "../rules/storage/catalog.js";
-import {
-  projectTransformFilename,
-  projectTransformRule,
-} from "../rules/storage/supplied-locations.js";
+import { projectTransformRule } from "../rules/storage/supplied-locations.js";
+import { measureProjectTransforms } from "../rules/storage/project-transforms.js";
 import { formatStorageReport } from "./storage-output.js";
 import { collectPackStorage } from "../rules/git/pack-storage.js";
-import { collectCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
+import { discoverCrabboxStorage } from "../rules/openclaw/crabbox-storage.js";
 import {
   collectPrAnchors,
   darwinAnchorPathKey,
   darwinPublicTemp,
   isDarwinAnchorAlias,
 } from "../rules/openclaw/pr-anchors.js";
-import { collectPrDependencies } from "../rules/openclaw/pr-dependencies.js";
+import { discoverPrDependencies } from "../rules/openclaw/pr-dependencies.js";
 import { crabboxStagingRule, prDependenciesRule } from "../rules/openclaw/lane-caches.js";
 import { loadConfigForHome } from "../config/load.js";
 import { storageFamilies } from "../config/rule-options.js";
@@ -194,7 +192,7 @@ export async function inventoryStorage(
   }
   const mounts = await refresh();
   const gitPacks = await collectPackStorage(repos, mounts, budget);
-  const crabbox = [];
+  const crabboxObservations = [];
   const receiptBudget = { remaining: 256 };
   const now = Date.now();
   const crabboxSelected = selected("crabbox") || selected("openclaw");
@@ -209,8 +207,8 @@ export async function inventoryStorage(
     : defaultCrabbox
       ? [join(home, ".cache/openclaw/crabbox-sync")]
       : []) {
-    crabbox.push(
-      await collectCrabboxStorage(
+    crabboxObservations.push(
+      await discoverCrabboxStorage(
         root,
         mounts,
         budget,
@@ -227,9 +225,9 @@ export async function inventoryStorage(
     (paths) => paths.length,
   );
   const prRule = rules.has(prDependenciesRule.id);
-  const prDependencies =
+  const prDependencyObservation =
     selected("openclaw") && (prRule || (!explicitLocations && (openClawFamily || defaultScan)))
-      ? await collectPrDependencies(
+      ? await discoverPrDependencies(
           home,
           mounts,
           budget,
@@ -239,6 +237,10 @@ export async function inventoryStorage(
           reviewAges[prDependenciesRule.id],
         )
       : undefined;
+  // Finish both lane listings before spending the shared budget on their trees.
+  const crabbox = [];
+  for (const observe of crabboxObservations) crabbox.push(await observe());
+  const prDependencies = await prDependencyObservation?.();
   const prAnchors =
     anchorRoots.length && selected("openclaw")
       ? await collectPrAnchors(
@@ -257,7 +259,10 @@ export async function inventoryStorage(
     if (!requested && (explicitLocations || optIn)) continue;
     if (!selected(storageFamily(scope))) continue;
     const area = { rule: id, owner, path, scope, reason };
-    const measure = Boolean(options.measure && measureTree);
+    // System-wide discovery keeps retained roots opaque unless a named rule opts in.
+    const measure = Boolean(
+      options.measure && measureTree && (scope !== "retained" || rules.has(id)),
+    );
     if (
       base !== "system" &&
       mounts &&
@@ -287,22 +292,20 @@ export async function inventoryStorage(
       retainedArea.rule === projectTransformRule &&
       rules.has(projectTransformRule);
     const area = measureFiles ? { ...retainedArea, scope: "file-group" as const } : retainedArea;
-    if (mounts && coveringMount(project, mounts) !== coveringMount(area.path, mounts)) {
+    if (measureFiles) {
+      areas.push({
+        ...area,
+        filesystem: mounts ? (coveringMount(area.path, mounts)?.filesystem ?? null) : null,
+        ...(await measureProjectTransforms(project, area.path, mounts, budget, refresh)),
+      });
+    } else if (mounts && coveringMount(project, mounts) !== coveringMount(area.path, mounts)) {
       areas.push({
         ...area,
         coverage: "mount-boundary",
         filesystem: coveringMount(area.path, mounts)?.filesystem ?? null,
       });
     } else {
-      areas.push(
-        await observeArea(
-          area,
-          mounts,
-          budget,
-          false,
-          measureFiles ? projectTransformFilename : undefined,
-        ),
-      );
+      areas.push(await observeArea(area, mounts, budget));
     }
   }
   for (const area of supplied) {

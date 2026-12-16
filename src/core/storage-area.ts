@@ -21,7 +21,7 @@ export type AreaReport = Area & {
   directDirectories?: number;
   excluded?: number;
   fileBytes?: ReturnType<typeof fileTotals>;
-  measurement?: CacheMeasurement;
+  measurement?: CacheMeasurement & { lanes?: { matched: number; complete: number } };
 };
 
 export async function observeArea(
