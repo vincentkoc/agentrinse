@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Pi users can clear old `fd` and `ripgrep` installer archives while keeping the installed tools and session history.
+
 - Hermes Agent users can preview and remove numbered log backups after 30 days. Current logs and sessions stay in place.
 
 - Copilot CLI process logs can now enter recoverable cleanup after 30 days. Session history, extension logs and recent files stay in place.

@@ -10,7 +10,12 @@ import {
   type ProviderFileOwnerRootOptions,
 } from "../core/provider-file-policy.js";
 import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
-import { fileRules, matchesRulePath, type ProviderFileRule } from "../rules/file-rule.js";
+import {
+  fileRules,
+  matchesRulePath,
+  providerFilePrefix,
+  type ProviderFileRule,
+} from "../rules/file-rule.js";
 import { readNames, openCodeLogFloor, type Directory } from "../core/provider-file-names.js";
 
 type Dependencies = {
@@ -106,7 +111,7 @@ export async function collectProviderFileRule(
         path,
         ownerRoot,
         rule.provider,
-        rule.contentPrefix,
+        providerFilePrefix(rule),
       );
       const canonicalKey = rule.id.replace(".", ":") + ":" + identity.path;
       result.resources.push({

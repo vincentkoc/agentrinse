@@ -185,6 +185,7 @@ function scopedConfig(
     "zed",
     "opencode",
     "hermes",
+    "pi",
     "grok",
     "runtime",
     "docker",

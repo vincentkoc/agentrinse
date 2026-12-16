@@ -53,6 +53,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|[\s/\\])hermes_cli(?:[./\\]|\s|$)/iu,
     /[/\\]hermes-agent[/\\](?:gateway[/\\]run|cli)\.py(?:\s|$)/iu,
   ],
+  pi: [
+    /(?:^|\s)(?:\S*[/\\])?pi(?:\.exe)?(?:\s|$)/iu,
+    /(?:@earendil-works|@mariozechner)[/\\]pi-coding-agent[/\\]/iu,
+    /[/\\]packages[/\\]coding-agent[/\\](?:src|dist(?:[/\\]bundle)?)[/\\]cli\.[jt]s(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

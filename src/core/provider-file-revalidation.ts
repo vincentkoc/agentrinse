@@ -3,7 +3,7 @@ import type { Diagnostic } from "../contracts/diagnostic.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import { inspectProviderFile, providerFileIdentityMatches } from "./provider-file-identity.js";
 import { authorizeProviderFileAction } from "./provider-file-policy.js";
-import { matchProviderFilePolicy } from "../rules/file-rule.js";
+import { matchProviderFilePolicy, providerFilePrefix } from "../rules/file-rule.js";
 import { inspectProviderProcesses, type ProviderProcessResult } from "./provider-processes.js";
 import { findProcessesUsingFile, type ProcessOwnershipResult } from "./process-ownership.js";
 
@@ -85,7 +85,7 @@ export async function revalidateProviderFileQuarantine(
       action.target.path,
       action.target.ownerRoot,
       action.target.provider,
-      rule.contentPrefix,
+      providerFilePrefix(rule),
     );
     if (!providerFileIdentityMatches(actual, action.target)) {
       return stale(action, "PROVIDER_FILE_IDENTITY_CHANGED", "provider file identity changed");

@@ -25,6 +25,12 @@ type NameMatch = ProviderFileRule["match"];
 // alone would also claim extension and user-created logs.
 const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
 
+export function providerFilePrefix(rule: ProviderFileRule) {
+  // Pi's installer downloads gzip-compressed tarballs. Check the signature
+  // on the pinned file descriptor during both discovery and revalidation.
+  return "piToolArchive" in rule.match ? Buffer.from([0x1f, 0x8b, 0x08]) : rule.contentPrefix;
+}
+
 export function providerFileActivity(
   rule: ProviderFileRule,
   target: { relativePath: string; mtimeMs: number },
@@ -40,6 +46,10 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  if ("piToolArchive" in match)
+    return /^(?:fd-v|ripgrep-)\d+\.\d+\.\d+-(?:x86_64|aarch64)-(?:apple-darwin|unknown-linux-musl)\.tar\.gz$/u.test(
+      name,
+    );
   // Bound rotations to the default backup counts in Hermes' setup_logging.
   if ("hermesRotatedLog" in match)
     return /^(?:(?:agent|gateway)\.log\.[1-3]|errors\.log\.[12]|gui\.log\.[1-5])$/u.test(name);
@@ -54,17 +64,18 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
     if ("openCodeDatedLog" in b) return matchesName(b, name.replace("t", "T"));
-    if ("copilotProcessLog" in b || "hermesRotatedLog" in b) return matchesName(b, name);
+    if (!("sha256Suffix" in b)) return matchesName(b, name);
     return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }
   if ("name" in b) return overlaps(b, a);
-  // The owner schema permits only this matcher for Hermes.
-  if ("hermesRotatedLog" in a || "hermesRotatedLog" in b) return true;
-  function suffix(match: Exclude<NameMatch, { name: string } | { hermesRotatedLog: true }>) {
-    if ("copilotProcessLog" in match || "openCodeDatedLog" in match) return ".log";
-    return ("suffix" in match ? match.suffix : match.sha256Suffix).toLowerCase();
+  // Each owner-specific matcher is exclusive within its provider directory.
+  // Only the generic suffix matchers can describe disjoint sets of names.
+  function suffix(match: NameMatch) {
+    if ("suffix" in match) return match.suffix.toLowerCase();
+    if ("sha256Suffix" in match) return match.sha256Suffix.toLowerCase();
+    return undefined;
   }
-  return suffix(a) === suffix(b);
+  return suffix(a) === undefined || suffix(b) === undefined || suffix(a) === suffix(b);
 }
 
 function relativeDirectory(rule: ProviderFileRule) {
