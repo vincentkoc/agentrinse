@@ -5,10 +5,13 @@ import {
   fileTotals,
   observeStoragePath,
   sameFileObservation,
+  sameObservation,
   type Coverage,
   type EntryBudget,
 } from "../../core/storage-observation.js";
 import { coveringMount, type StorageMount } from "../../core/storage-mounts.js";
+import { gitFileObservation, temporaryName } from "./inventory-bytes.js";
+import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
 
 export function packFileKind(name: string) {
   if (/^tmp_pack_[a-zA-Z0-9]+$/u.test(name)) return "temporary-pack-name";
@@ -21,6 +24,17 @@ export function packFileKind(name: string) {
   return match ? "pack-sidecar" : "other";
 }
 type Kind = ReturnType<typeof packFileKind> | "ambiguous-identity";
+type PackIdentity = { kind: Kind; stats: BigIntStats; changed?: boolean };
+type RepositoryReport = {
+  path: string;
+  commonDirectory?: string;
+  coverage: Coverage | "duplicate-store" | "requires-durable-owner";
+  excluded?: number;
+  directories?: number;
+  changedNamesOmitted?: number;
+  observedByKind?: Record<string, ReturnType<typeof fileTotals>>;
+};
+
 export async function collectPackStorage(
   repos: string[],
   mounts: StorageMount[] | undefined,
@@ -28,15 +42,20 @@ export async function collectPackStorage(
   list = directStorageEntries,
 ) {
   const stores = new Map<string, string>();
-  const files = new Map<string, { kind: Kind; stats: BigIntStats; changed?: boolean }>();
+  const files = new Map<string, PackIdentity>();
   const groups = new Map<Kind, BigIntStats[]>();
-  const repositories: {
+  const repositories: RepositoryReport[] = [];
+  const pending: {
+    report: RepositoryReport;
     path: string;
-    commonDirectory?: string;
-    coverage: Coverage | "duplicate-store" | "requires-durable-owner";
-    excluded?: number;
-    directories?: number;
-    observedByKind?: Record<string, ReturnType<typeof fileTotals>>;
+    directory: BigIntStats | undefined;
+    directoryChanged?: boolean;
+    names: Map<Kind, PackIdentity[]>;
+    temporaries: {
+      path: string;
+      file: ReturnType<typeof gitFileObservation>;
+      identity: PackIdentity;
+    }[];
   }[] = [];
   let repeatedFiles = 0,
     ambiguousFiles = 0;
@@ -83,8 +102,15 @@ export async function collectPackStorage(
     }
     stores.set(key, common);
     const path = join(common, "objects", "pack");
-    const scanned = await list(path, mounts!, budget);
-    const localGroups = new Map<Kind, BigIntStats[]>();
+    const directory = (await observeStoragePath(path, mounts)).stats;
+    const scanned = await list(
+      path,
+      mounts,
+      budget,
+      directory ? { expected: directory } : undefined,
+    );
+    const names = new Map<Kind, PackIdentity[]>();
+    const temporaries: (typeof pending)[number]["temporaries"] = [];
     let dirs = 0;
     for (const entry of scanned.entries) {
       if (!entry.stats.isFile()) {
@@ -93,13 +119,24 @@ export async function collectPackStorage(
       }
       const identity = entry.stats.dev + ":" + entry.stats.ino,
         kind = packFileKind(entry.name);
-      const local = localGroups.get(kind) ?? [];
-      local.push(entry.stats);
-      localGroups.set(kind, local);
       const previous = files.get(identity);
+      const file = previous ?? { kind, stats: entry.stats };
+      const local = names.get(kind) ?? [];
+      local.push(file);
+      names.set(kind, local);
+      if (temporaryName(kind))
+        temporaries.push({
+          path: entry.path,
+          file: gitFileObservation(kind, entry.stats),
+          identity: file,
+        });
       if (previous) {
         repeatedFiles++;
-        if (!sameFileObservation(previous.stats, entry.stats)) previous.changed = true;
+        if (
+          !sameFileObservation(previous.stats, entry.stats) ||
+          previous.stats.nlink !== entry.stats.nlink
+        )
+          previous.changed = true;
         if (
           previous.kind !== "ambiguous-identity" &&
           (previous.kind !== kind || previous.changed)
@@ -109,21 +146,60 @@ export async function collectPackStorage(
         }
         continue;
       }
-      files.set(identity, { kind, stats: entry.stats });
+      files.set(identity, file);
     }
-    repositories.push({
+    const report: RepositoryReport = {
       path: repo,
       commonDirectory: common,
       coverage: scanned.coverage,
       excluded: scanned.excluded,
       directories: dirs,
-      observedByKind: Object.fromEntries(
-        [...localGroups].map(([kind, stats]) => [kind, fileTotals(stats)]),
-      ),
-    });
+    };
+    repositories.push(report);
+    pending.push({ report, path, directory, names, temporaries });
   }
-  const stableFiles = [...files.values()].filter((f) => !f.changed);
-  for (const { kind, stats } of stableFiles) {
+  // A later observation can invalidate names in earlier owners. Recheck temporary
+  // paths after all listings, then compute local and unique totals from the same identities.
+  for (const store of pending) {
+    const { path, directory, temporaries } = store;
+    if (!mounts || !temporaries.length) continue;
+    async function directoryIntact() {
+      const current = (await observeStoragePath(path, mounts)).stats;
+      return directory?.isDirectory() && current && sameObservation(directory, current);
+    }
+    if (await directoryIntact()) {
+      const checked = await recheckTemporaryPackFiles(temporaries, mounts);
+      if (await directoryIntact()) {
+        for (const { sample, changed } of checked) {
+          if (changed) sample.identity.changed = true;
+        }
+        continue;
+      }
+    }
+    store.directoryChanged = true;
+    for (const { identity } of temporaries) identity.changed = true;
+  }
+  const stableFiles = new Map<PackIdentity, Kind>();
+  for (const { report, names, directoryChanged } of pending) {
+    const observedByKind: NonNullable<RepositoryReport["observedByKind"]> = {};
+    let omitted = 0;
+    for (const [kind, entries] of names) {
+      const stable = directoryChanged ? [] : entries.filter(({ changed }) => !changed);
+      omitted += entries.length - stable.length;
+      if (stable.length) observedByKind[kind] = fileTotals(stable.map(({ stats }) => stats));
+      for (const file of stable) {
+        const previous = stableFiles.get(file);
+        stableFiles.set(file, previous && previous !== kind ? "ambiguous-identity" : kind);
+      }
+    }
+    report.observedByKind = observedByKind;
+    if (directoryChanged) report.directories = 0;
+    if (omitted) {
+      report.changedNamesOmitted = omitted;
+      if (report.coverage === "direct-complete") report.coverage = "changed";
+    }
+  }
+  for (const [{ stats }, kind] of stableFiles) {
     const list = groups.get(kind) ?? [];
     list.push(stats);
     groups.set(kind, list);
@@ -134,8 +210,8 @@ export async function collectPackStorage(
     repeatedFiles,
     ambiguousFiles,
     byKind: Object.fromEntries([...groups].map(([kind, stats]) => [kind, fileTotals(stats)])),
-    uniqueDirectFiles: fileTotals(stableFiles.map((f) => f.stats)),
-    changedFilesOmitted: files.size - stableFiles.length,
+    uniqueDirectFiles: fileTotals([...stableFiles.keys()].map(({ stats }) => stats)),
+    changedFilesOmitted: files.size - stableFiles.size,
     reclaimableBytes: null,
   };
 }

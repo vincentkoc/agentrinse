@@ -139,6 +139,7 @@ export function buildProgram(): Command {
       collectOption,
       [],
     )
+    .option("--go-build-cache <path>", "measure one explicit standard Go build cache by metadata")
     .option(
       "--retained-root <path>",
       "observe one explicit protected location without listing it; repeatable",
@@ -153,7 +154,7 @@ export function buildProgram(): Command {
     )
     .option(
       "--measure",
-      "measure eligible catalog cache trees or explicitly selected OpenClaw lane caches",
+      "measure eligible catalog trees or explicitly selected OpenClaw lane caches",
       false,
     )
     .option(
