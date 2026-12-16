@@ -142,7 +142,7 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
             : `  ${a.directDirectories} direct directories, ${a.excluded} excluded`) +
           (a.directExtent === "lower-bound" ? "  lower bound" : "") +
           (a.fileBytes
-            ? "  " +
+            ? (a.measurement?.lanes ? "  flat files only  " : "  ") +
               a.fileBytes.logicalBytes +
               " logical / " +
               a.fileBytes.allocatedBytes +
@@ -155,8 +155,13 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           (a) =>
             "Measured " +
             a.rule +
-            "  " +
+            (a.measurement?.lanes
+              ? `  combined including flat files  ${a.measurement.lanes.complete}/${a.measurement.lanes.matched} lanes complete  `
+              : "  ") +
             a.measurement!.extent +
+            (a.measurement?.lanes && a.measurement.reason
+              ? " (" + a.measurement.reason + ")"
+              : "") +
             "  " +
             (a.measurement!.fileBytes
               ? a.measurement!.fileBytes!.logicalBytes +

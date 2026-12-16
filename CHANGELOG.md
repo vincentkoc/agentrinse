@@ -22,6 +22,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- `storage --project <path> --rule project.unverified-transform --measure` now counts transforms in indexed Vitest directories, including caches with zero transforms at the root. The report keeps direct counts separate and flags incomplete scans.
+
 - `storage --family openclaw --measure` discovers Crabbox staging and both PR dependency namespaces before spending the shared entry budget on their recursive measurements.
 - `git-inventory` checks the exact maintenance lock path even after the shared entry budget is exhausted.
 - `storage --measure` inventories direct catalog locations before recursively measuring cache trees within the same entry budget.

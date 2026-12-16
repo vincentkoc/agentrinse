@@ -34,13 +34,15 @@ Credential caches require explicit selection and expose root metadata only. The 
 
 `agentrinse storage --rule rustup.downloads --json --redact` counts immediate regular files in the default `~/.rustup/downloads` whose names contain exactly 64 lowercase hexadecimal characters. It counts each inode once and skips partial downloads, lock files, directories, and symlinks. The report uses file metadata without opening downloads. Filename matches alone cannot verify contents, current use, or reclaimable space. An overridden `RUSTUP_HOME` is outside this rule. See the [Rustup download implementation](https://github.com/rust-lang/rustup/blob/1.29.1/src/dist/download.rs).
 
-To measure flat hash-named files in a project's experimental Vitest transform location:
+To measure Vitest transforms in a project, supply the project, rule and measurement flag together.
 
 ```sh
 agentrinse storage --project /work/project --rule project.unverified-transform --measure --max-entries 600000 --json --redact
 ```
 
-This counts immediate regular files with 40 lower-case hexadecimal characters in their names once per inode. It leaves metadata, results, nested directories, and symlinks unmeasured. Check coverage and the entry budget before interpreting the totals. A name and byte count establish neither producer ownership nor physical reclaim. Ordinary `--project` observations and explicit `--at` paths remain root-metadata only.
+Vitest can store every transform in a directory named after an indexed configuration, leaving only metadata at the cache root. The rule counts regular files named with 40 lowercase hexadecimal characters under `node_modules/.experimental-vitest-cache` and one level below it in directories such as `0-vitest.config.ts` or `1-test-vitest-vitest.unit.config.ts`. Other directories, deeper files, metadata and symlinks stay unmeasured. Ordinary `--project` and explicit `--at` observations still inspect only root metadata.
+
+Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
 
 ### Homebrew cask staging
 
