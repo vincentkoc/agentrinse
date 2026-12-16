@@ -104,8 +104,12 @@ it("finds old Crabbox and PR staging and preserves an old donor used by a live l
   await writeFile(file, "active");
   await symlink(donor, laneLink);
   await writeFile(join(root, "v3", "lifetime.sqlite"), "opaque ledger fixture");
-  const old = new Date(Date.now() - reviewAgeMs - 60_000);
+  const now = Date.now();
+  const old = new Date(now - reviewAgeMs - 60_000);
   for (const path of [donor, legacy, staging]) await utimes(path, old, old);
+  // The filesystem can record a sub-millisecond mtime ahead of the integer scan clock.
+  const recentTime = new Date(now - 60_000);
+  await utimes(recent, recentTime, recentTime);
   const held = await open(join(laneLink, "dependency"), "r");
   try {
     const { data, status } = await inventoryStorage(
