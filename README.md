@@ -2,73 +2,49 @@
 
 audit first. clean deliberately. recover when it matters.
 
-AgentRinse is a CLI for cleaning up after coding agents. It shows you how
-much space Git worktrees, build outputs and caches take up, then helps you
-decide what can go.
+See how much disk space coding agents use. Preview cleanup from the checkout you want to keep. AgentRinse protects active work, branches, stashes and chat history.
 
-A checkout can sit untouched for weeks and still belong to a Codex session.
-AgentRinse leaves it in place and tells you why. It also protects your
-current checkout, Git branches, stashes and chat history.
-
-## Where did my disk space go?
-
-With Node.js 22.12 or newer, try a read-only scan without installing globally.
-
-```sh
-npx agentrinse worktrees --measure
-```
-
-This looks for checkouts in managed directories such as `~/.codex/worktrees`.
-If you keep yours elsewhere, point `--root` at the directory that contains
-them. For example, run `npx agentrinse worktrees --root "$HOME/worktrees" --measure`.
-
-Look for large checkouts first. The scan includes worktrees that Codex
-manages. AgentRinse leaves their cleanup to Codex.
-
-## Install
+Choose which build directories to clean and how long to keep them. To support a new tool or cache, [adapt an existing rule](https://github.com/vincentkoc/agentrinse/blob/main/docs/cleanup-rules.md#add-a-rule-and-its-fixture). Schedule AgentRinse with cron to [run cleanup in the background](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#closeout-profile) before old builds fill your disk.
 
 ```sh
 npm install -g agentrinse
-agentrinse doctor
-```
-
-You can also install with `pnpm add -g agentrinse` or `brew install vincentkoc/tap/agentrinse`.
-
-`doctor` checks Git, `lsof` and other [platform requirements](https://github.com/vincentkoc/agentrinse/blob/main/docs/platforms.md).
-Cleanup runs on macOS, Linux and the Linux filesystem in WSL. Native Windows
-supports audits only.
-
-## Clean up after a merge
-
-Once you’ve pushed your work, run this from the checkout you want to keep.
-
-```sh
+agentrinse worktrees --measure
 agentrinse clean --profile closeout --max-risk recoverable
 ```
 
-This saves a plan and leaves your files in place. AgentRinse checks the
-other worktrees for unpushed commits, local changes, running processes and
-references from Codex and Claude. By default, a worktree must also have
-been idle for at least 14 days.
+[Node.js 22.12+ · macOS · Linux · WSL · Windows (audit only)](https://github.com/vincentkoc/agentrinse/blob/main/docs/platforms.md)
 
-Here’s part of a preview from a small test repository.
+## agent integrations
 
-```text
-Eligible actions: 1
-Estimated reclaim: 0 bytes
-Pending quarantine: 15 bytes
-```
+| Client                                                                                                                                                                           | Checks                         | Cleanup                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)              | Sessions, worktrees, databases | [Offline SQLite compaction](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)      | Sessions, logs, caches         | Quarantine debug logs and changelog cache                                                                                            |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspaces, state database     | Read-only                                                                                                                            |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Sessions, process logs         | Read-only                                                                                                                            |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state, logs              | Quarantine `Zed.log.old`                                                                                                             |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Snapshots, server logs         | Read-only                                                                                                                            |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees    | Quarantine old shell snapshots                                                                                                       |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory, logs         | Read-only                                                                                                                            |
 
-**Why zero bytes?** Quarantine moves the checkout so you can restore it.
-It still takes up space until you purge it.
+## cleanup and recovery
 
-If you see `Eligible actions: 0`, stop here. Check the diagnostics and the
-saved `Audit` file for reasons. If ownership is unclear, the checkout stays put.
+| Action                                                                                                         | Risk           | What happens                        | Recovery            |
+| -------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------- | ------------------- |
+| 🌿 Worktree quarantine                                                                                         | `recoverable`  | Move the checkout, keep the branch  | `undo`              |
+| 🧾 Log or cache quarantine                                                                                     | `recoverable`  | Move an eligible file listed above  | `undo`              |
+| 🧹 [Build cleanup](https://github.com/vincentkoc/agentrinse/blob/main/docs/configuration.md#artifact-projects) | `safe`         | Delete a configured build directory | Rebuild             |
+| 🗜️ Codex compaction                                                                                            | `experimental` | Keep a backup of the database       | `undo` before reuse |
+| 🗑️ [Purge](https://github.com/vincentkoc/agentrinse/blob/main/docs/recovery.md#purge-quarantine)               | `destructive`  | Delete selected backups permanently | None                |
 
-### Review and apply the saved plan
+**Quarantine frees no space until you purge.** A `recoverable` plan can also include `safe` build cleanup, which you can’t undo.
 
-Use the `Plan` and `Config` paths from the same preview. Check each action’s
-`type` and `target.path`.
+<details>
+<summary><strong>Apply a reviewed plan or restore a checkout</strong></summary>
+
+The preview saves a plan and protects your current checkout. Other worktrees must be clean, pushed and idle for 14 days by default. If you see `Eligible actions: 0`, check the saved `Audit` for reasons.
+
+Copy the `Plan` and `Config` paths from the same preview. Check every action’s `type` and `target.path`.
 
 ```sh
 PLAN="/path/to/plan.json"
@@ -76,37 +52,42 @@ CONFIG="/path/to/plan.config.json"
 agentrinse show plan "$PLAN"
 ```
 
-- `worktree.quarantine` moves the checkout and keeps its branch.
-- `artifacts.remove` **permanently removes** a build directory. This only appears for [projects you configured](https://github.com/vincentkoc/agentrinse/blob/main/docs/configuration.md#artifact-projects). The `recoverable` setting includes these actions too.
-
-If every action looks right, apply that plan. Plans expire after 30 minutes
-by default. AgentRinse checks each target again before it changes anything.
+Apply only if you approve every action. AgentRinse rechecks each target. Plans expire after 30 minutes by default.
 
 ```sh
 agentrinse apply --plan "$PLAN" --config "$CONFIG" --max-risk recoverable
 ```
 
-### Get a checkout back
+Find the run ID with `agentrinse history`. Use `agentrinse undo RUN_ID` to restore quarantined files or `agentrinse purge --run RUN_ID` to preview permanent removal.
 
-Find the run ID with `agentrinse history`. Replace `RUN_ID` with that ID.
+</details>
 
-```sh
-agentrinse undo RUN_ID
-```
+<details>
+<summary><strong>Commands at a glance</strong></summary>
 
-To free the space, preview the files with `agentrinse purge --run RUN_ID`.
-[Permanent purge](https://github.com/vincentkoc/agentrinse/blob/main/docs/recovery.md#purge-quarantine) is a separate step.
-You can’t undo it.
+| Task                                                                                                                            | Command                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Check prerequisites                                                                                                             | `agentrinse doctor`                                        |
+| Scan a custom [worktree directory](https://github.com/vincentkoc/agentrinse/blob/main/docs/worktrees.md)                        | `agentrinse worktrees --root "$HOME/worktrees" --measure`  |
+| Inspect Git storage from the primary checkout                                                                                   | `agentrinse git-inventory --repo "$PWD"`                   |
+| Measure the default [npm cache](https://github.com/vincentkoc/agentrinse/blob/main/docs/storage.md)                             | `agentrinse storage --rule npm.content --measure`          |
+| Check two clients without saving a report                                                                                       | `agentrinse audit --quick --providers codex,claude --json` |
+| List [supported tools](https://github.com/vincentkoc/agentrinse/blob/main/docs/adapters.md)                                     | `agentrinse adapters`                                      |
+| Check [Docker and runtime settings](https://github.com/vincentkoc/agentrinse/blob/main/docs/configuration.md#provider-adapters) | `agentrinse config show`                                   |
+| List past cleanup runs                                                                                                          | `agentrinse history`                                       |
+| Preview expired backups                                                                                                         | `agentrinse purge --expired`                               |
 
-## What else can I check?
+</details>
 
-| Task                                                                                                                                     | Read-only command                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Measure the default [npm cache](https://github.com/vincentkoc/agentrinse/blob/main/docs/storage.md)                                      | `agentrinse storage --rule npm.content --measure`          |
-| Inspect [Git storage and linked worktrees](https://github.com/vincentkoc/agentrinse/blob/main/docs/worktrees.md) from a primary checkout | `agentrinse git-inventory --repo "$PWD"`                   |
-| Check Codex and Claude without saving a report                                                                                           | `agentrinse audit --quick --providers codex,claude --json` |
+<details>
+<summary><strong>Other ways to install</strong></summary>
 
-The [adapter guide](https://github.com/vincentkoc/agentrinse/blob/main/docs/adapters.md) also covers Cursor, GitHub Copilot CLI,
-Zed, OpenCode, OpenClaw and Grok Build.
+| Method                            | Command                                  |
+| --------------------------------- | ---------------------------------------- |
+| One scan without a global install | `npx agentrinse worktrees --measure`     |
+| Homebrew                          | `brew install vincentkoc/tap/agentrinse` |
+| pnpm                              | `pnpm add -g agentrinse`                 |
 
-[Automate cleanup](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md) · [Use the agent skill](https://github.com/vincentkoc/agentrinse/blob/main/skills/agentrinse/SKILL.md) · [Contribute](https://github.com/vincentkoc/agentrinse/blob/main/CONTRIBUTING.md)
+</details>
+
+[Automation](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md) · [Agent skill](https://github.com/vincentkoc/agentrinse/blob/main/skills/agentrinse/SKILL.md) · [Contributing](https://github.com/vincentkoc/agentrinse/blob/main/CONTRIBUTING.md)
