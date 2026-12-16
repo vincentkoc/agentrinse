@@ -320,9 +320,16 @@ describe("state commands", () => {
     ["resource", mocks.showResource],
   ])("show %s passes the id and options", async (kind, mock) => {
     mock.mockResolvedValue({ output: `${kind}\n` });
-    await run("show", kind, "id-1", "--home", HOME, "--json");
-    expect(mock).toHaveBeenCalledWith("id-1", expect.objectContaining({ home: HOME, json: true }));
+    await run("show", kind, "id-1", "--home", HOME, "--state-dir", "/state", "--json");
+    expect(mock).toHaveBeenCalledWith("id-1", { home: HOME, stateDir: "/state", json: true });
     expect(stdout.join("")).toBe(`${kind}\n`);
+  });
+
+  it("defaults show to human output in the current home", async () => {
+    mocks.showRun.mockResolvedValue({ output: "details\n" });
+    await run("show", "run", "run-1");
+    expect(mocks.showRun).toHaveBeenCalledWith("run-1", { home: homedir(), json: false });
+    expect(stdout.join("")).toBe("details\n");
   });
 
   it("lock status and recover pass their options", async () => {
