@@ -22,6 +22,7 @@
             "opencode",
             "hermes",
             "pi",
+            "gemini",
             "grok",
             "openclaw"
           ]
@@ -103,6 +104,17 @@
                 }
               },
               "required": ["piToolArchive"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "geminiBackgroundLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["geminiBackgroundLog"],
               "additionalProperties": false
             },
             {

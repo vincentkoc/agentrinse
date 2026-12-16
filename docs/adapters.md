@@ -17,6 +17,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches                     | Clean up old generated shell snapshots                                                                                        |
 | <img width="22" src="client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Sessions, state database and logs                                | Clean up numbered log backups                                                                                                 |
 | <img width="22" src="client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                       | Sessions and downloaded tools                                    | Clean up leftover `fd` and `ripgrep` downloads                                                                                |
+| <img width="22" src="client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)    | Project history and background logs                              | Clean up old background process logs                                                                                          |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -168,6 +169,15 @@ from interrupted installs. AgentRinse checks for a gzip header and the exact
 macOS and Linux musl builds for x64 and arm64. Installed tools, packages,
 sessions and [`pi-debug.log`](https://github.com/earendil-works/pi/blob/db23a5bd88b76becdeeef934e5826e5fcfac6ef7/packages/coding-agent/src/modes/interactive/interactive-mode.ts#L7330-L7348)
 stay in place. The debug file can contain an entire conversation.
+
+### Gemini CLI
+
+Gemini CLI writes [background command output](https://github.com/google-gemini/gemini-cli/blob/v0.45.0/packages/core/src/services/shellExecutionService.ts#L298-L321)
+to `tmp/background-processes/background-<pid>.log`. Its
+[own cleanup](https://github.com/google-gemini/gemini-cli/blob/v0.45.0/packages/cli/src/utils/logCleanup.ts)
+runs after seven days. AgentRinse waits 30 days and skips a log if the PID
+is live or its status is uncertain. Close Gemini CLI before cleanup.
+Chats, project logs, checkpoints and other files under `tmp/` stay in place.
 
 ### OpenCode
 

@@ -23,6 +23,7 @@ export const adapterIdSchema = z.enum([
   "openclaw",
   "hermes",
   "pi",
+  "gemini",
   "grok",
   "runtime",
   "git",

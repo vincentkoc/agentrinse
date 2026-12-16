@@ -16,7 +16,12 @@ import {
   providerFilePrefix,
   type ProviderFileRule,
 } from "../rules/file-rule.js";
-import { readNames, openCodeLogFloor, type Directory } from "../core/provider-file-names.js";
+import {
+  readNames,
+  geminiLogInactive,
+  openCodeLogFloor,
+  type Directory,
+} from "../core/provider-file-names.js";
 
 type Dependencies = {
   inspect?: (path: string) => Promise<Stats>;
@@ -107,6 +112,7 @@ export async function collectProviderFileRule(
         context.now.getTime() - stats.mtimeMs < rule.minAgeDays * 86_400_000
       )
         continue;
+      if ("geminiBackgroundLog" in rule.match && !geminiLogInactive(name)) continue;
       const identity = await inspectProviderFile(
         path,
         ownerRoot,

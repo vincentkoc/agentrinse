@@ -75,6 +75,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413] });
   });
 
+  it("recognizes Gemini CLI owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("gemini", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/gemini --resume",
+            "411 node /opt/@google/gemini-cli/dist/index.js",
+            "412 node /opt/tools/bundle/gemini.js",
+            "420 node inspect.js /data/gemini/tmp/background-processes/background-4000001.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

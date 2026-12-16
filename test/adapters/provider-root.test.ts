@@ -4,6 +4,23 @@ import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("treats GEMINI_CLI_HOME as the parent and an explicit root as the data directory", () => {
+    const spec = PROVIDER_SPECS.gemini;
+    const environment = { GEMINI_CLI_HOME: "/fixture/other" };
+    expect(resolveProviderRoot(spec, "/fixture/home", { environment: {} })).toBe(
+      "/fixture/home/.gemini",
+    );
+    expect(resolveProviderRoot(spec, "/fixture/home", { environment })).toBe(
+      "/fixture/other/.gemini",
+    );
+    expect(
+      resolveProviderRoot(spec, "/fixture/home", { environment, root: "/fixture/selected" }),
+    ).toBe("/fixture/selected");
+    expect(() =>
+      resolveProviderRoot(spec, "/fixture/home", { environment: { GEMINI_CLI_HOME: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("resolves one OpenClaw state directory in profile, state and explicit-root order", () => {
     const spec = PROVIDER_SPECS.openclaw;
     const home = "/fixture/home";

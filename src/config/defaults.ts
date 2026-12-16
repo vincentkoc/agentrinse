@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     opencode: { enabled: true },
     hermes: { enabled: true },
     pi: { enabled: true },
+    gemini: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

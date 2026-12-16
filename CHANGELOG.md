@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Gemini CLI users can clear background command logs after 30 days. Live processes, chats and project histories stay protected.
+
 - Pi users can clear old `fd` and `ripgrep` installer archives while keeping the installed tools and session history.
 
 - Hermes Agent users can preview and remove numbered log backups after 30 days. Current logs and sessions stay in place.

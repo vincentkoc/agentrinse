@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanProviderFiles } from "../../src/commands/clean-provider-files.js";
 import { cleanCommandExitCode } from "../../src/commands/clean.js";
 import { executeUndoCommand } from "../../src/commands/undo.js";
+import * as identity from "../../src/core/process-identity.js";
 import * as processes from "../../src/core/provider-processes.js";
 import * as ownership from "../../src/core/process-ownership.js";
 import * as confirmation from "../../src/commands/confirmation.js";
@@ -33,6 +34,7 @@ async function fixture() {
     openclaw: { enabled: true, root: join(home, "openclaw") },
     hermes: { enabled: true, root: join(home, "hermes") },
     pi: { enabled: true, root: join(home, "pi") },
+    gemini: { enabled: true, root: join(home, "gemini") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -190,6 +192,66 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     const result = await cleanProviderFiles({ ...options, provider: "pi" });
     expect(result.run).toBeUndefined();
     expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("removes only the eligible Gemini CLI file and leaves protected neighbors intact", async () => {
+    const { options, old, idle } = await fixture();
+    vi.spyOn(identity, "probePid").mockReturnValue("dead");
+    const root = join(options.home, "gemini");
+    const target = await old(join(root, "tmp/background-processes/background-4000001.log"));
+    const keep = await Promise.all(
+      [
+        "tmp/background-processes/custom.log",
+        "tmp/background-processes/background-0.log",
+        "tmp/project/chats/session.json",
+        "tmp/project/logs.json",
+        "history/sentinel",
+        "settings.json",
+      ].map((path) => old(join(root, path))),
+    );
+    const selection = { ...options, provider: "gemini" };
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    expect(await readFile(target, "utf8")).toBe("old");
+    idle.mockResolvedValue({ status: "idle", pids: [] });
+    const result = await cleanProviderFiles(selection);
+    expect(JSON.parse(result.output).data).toMatchObject({ removed: [target], reclaimedBytes: 3 });
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("restores a Gemini log when its PID becomes uncertain before permanent removal", async () => {
+    const { options, old, handles, layout } = await fixture();
+    const target = await old(
+      join(options.home, "gemini", "tmp/background-processes/background-4000001.log"),
+    );
+    const pid = vi.spyOn(identity, "probePid").mockReturnValue("dead");
+    handles.mockImplementation(async (path) => {
+      if (path.endsWith(".payload.purging")) pid.mockReturnValue("unknown");
+      return { status: "idle", matches: [] };
+    });
+
+    await expect(cleanProviderFiles({ ...options, provider: "gemini" })).rejects.toThrow(
+      /confirmed inactive/,
+    );
+    const [name] = (await readdir(layout.providerQuarantine)).filter((file) =>
+      file.endsWith(".json"),
+    );
+    const entry = JSON.parse(await readFile(join(layout.providerQuarantine, name!), "utf8"));
+    expect(entry.status).toBe("quarantined");
+    await executeUndoCommand({ ...options, runId: entry.runId });
+    expect(await readFile(target, "utf8")).toBe("old");
+  });
+
+  it("retains the log of a live background process after Gemini exits", async () => {
+    const { options, old } = await fixture();
+    const log = await old(
+      join(options.home, "gemini", "tmp", "background-processes", `background-${process.pid}.log`),
+    );
+    expect((await cleanProviderFiles({ ...options, provider: "gemini" })).run).toBeUndefined();
+    expect(await readFile(log, "utf8")).toBe("old");
   });
 
   it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {

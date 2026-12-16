@@ -2,6 +2,8 @@ import type { Dirent } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { geminiBackgroundPid } from "../rules/gemini/background-log.js";
+import { probePid } from "./process-identity.js";
 import { keepDatedLogs, newestDatedLogs } from "../rules/opencode/dated-logs.js";
 
 export type Directory = AsyncIterable<Dirent<string>> & { close(): Promise<void> };
@@ -36,6 +38,13 @@ export async function readNames(
     await closeDirectory(directory);
   }
   return names.sort((a, b) => a.localeCompare(b));
+}
+
+// A detached command may outlive Gemini. A reused or inaccessible PID
+// conservatively keeps the log, even when it has no current open handles.
+export function geminiLogInactive(name: string): boolean {
+  const pid = geminiBackgroundPid(name);
+  return pid !== undefined && probePid(pid) === "dead";
 }
 
 export async function openCodeLogFloor(directory: string, names: readonly string[], now: Date) {
