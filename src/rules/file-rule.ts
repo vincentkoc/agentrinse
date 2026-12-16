@@ -54,45 +54,46 @@ export function providerFilePrefix(rule: ProviderFileRule) {
   return "piToolArchive" in rule.match ? Buffer.from([0x1f, 0x8b, 0x08]) : rule.contentPrefix;
 }
 
+function copilotLogTime(name: string) {
+  const timestamp = copilotProcessLog.exec(name)?.[1];
+  return timestamp === undefined ? undefined : Number(timestamp);
+}
+
+function ompLogEnd(name: string) {
+  return ompLog(name)?.dayEnd;
+}
+
+function nameTimeParser(match: NameMatch) {
+  if (usesDatedLogFloor(match)) return openCodeLogTime;
+  if ("crushDatedLog" in match) return crushLogTime;
+  if ("ompProcessLog" in match) return ompLogEnd;
+  if ("dshStartupReport" in match) return dshReportTime;
+  if ("deepAgentsUpdateLog" in match) return deepAgentsUpdateTime;
+  if ("copilotProcessLog" in match) return copilotLogTime;
+  return undefined;
+}
+
 export function providerFileActivity(
   rule: ProviderFileRule,
-  target: { relativePath: string; mtimeMs: number },
+  { relativePath, mtimeMs }: { relativePath: string; mtimeMs: number },
 ) {
   if ("cursorMainLog" in rule.match)
-    return Math.max(cursorMainLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
-  if ("dshStartupReport" in rule.match)
-    return Math.max(dshReportTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
-  if ("deepAgentsUpdateLog" in rule.match)
-    return Math.max(
-      deepAgentsUpdateTime(basename(target.relativePath)) ?? Infinity,
-      target.mtimeMs,
-    );
-  if ("ompProcessLog" in rule.match)
-    return Math.max(ompLog(basename(target.relativePath))?.dayEnd ?? Infinity, target.mtimeMs);
+    return Math.max(cursorMainLogTime(relativePath) ?? Infinity, mtimeMs);
   if ("gooseDatedLog" in rule.match)
-    return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
-  if ("crushDatedLog" in rule.match)
-    return Math.max(crushLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
-  if (usesDatedLogFloor(rule.match))
-    return Math.max(openCodeLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
-  if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
-  const timestamp = copilotProcessLog.exec(basename(target.relativePath))?.[1];
-  return timestamp ? Math.max(Number(timestamp), target.mtimeMs) : Infinity;
+    return Math.max(gooseLogTime(relativePath) ?? Infinity, mtimeMs);
+  const parse = nameTimeParser(rule.match);
+  // Only undated rules may rely on mtime alone. A malformed date protects the file.
+  return parse ? Math.max(parse(basename(relativePath)) ?? Infinity, mtimeMs) : mtimeMs;
 }
 
 function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
-  if (usesDatedLogFloor(match)) return openCodeLogTime(name) !== undefined;
   if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("cursorMainLog" in match || "gooseDatedLog" in match) return false; // Requires a dated parent.
-  if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
   if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
-  if ("ompProcessLog" in match) return ompLog(name) !== undefined;
-  if ("dshStartupReport" in match) return dshReportTime(name) !== undefined;
   if ("nanobotRotation" in match) return /^gateway(?:\.[a-f0-9]{16})?\.log\.[1-5]$/u.test(name);
   if ("continueCliLog" in match) return /^cn[1-9]\d{0,8}\.log$/u.test(name);
-  if ("deepAgentsUpdateLog" in match) return deepAgentsUpdateTime(name) !== undefined;
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)
@@ -102,7 +103,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   // Bound rotations to the default backup counts in Hermes' setup_logging.
   if ("hermesRotatedLog" in match)
     return /^(?:(?:agent|gateway)\.log\.[1-3]|errors\.log\.[12]|gui\.log\.[1-5])$/u.test(name);
-  if ("copilotProcessLog" in match) return copilotProcessLog.test(name);
+  if (!("sha256Suffix" in match)) return nameTimeParser(match)?.(name) !== undefined;
   const suffix = match.sha256Suffix;
   return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
 }
