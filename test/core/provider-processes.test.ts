@@ -227,6 +227,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411] });
   });
 
+  it("recognizes Kilo Code owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("kilo", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/kilo serve",
+            "411 kilocode",
+            "412 /pkg/bin/.kilo run",
+            "420 node inspect.js /data/kilo/log/2024-01-01T120000.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

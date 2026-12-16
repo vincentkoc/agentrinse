@@ -105,6 +105,7 @@ describe("provider-file quarantine contracts", () => {
       "dsh:dsh",
       "nanobot:nanobot",
       "continue:continue",
+      "kilo:kilo",
       "grok:grok",
       "openclaw:openclaw",
     ]);

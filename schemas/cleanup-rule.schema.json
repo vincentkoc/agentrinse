@@ -33,6 +33,7 @@
             "dsh",
             "nanobot",
             "continue",
+            "kilo",
             "grok",
             "openclaw"
           ]
@@ -224,6 +225,17 @@
                 }
               },
               "required": ["continueCliLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kiloDatedLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["kiloDatedLog"],
               "additionalProperties": false
             },
             {

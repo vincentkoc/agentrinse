@@ -12,7 +12,11 @@ import { validateRecoveryWindow } from "../config/action-policy.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import type { ProviderFileQuarantineAction } from "../contracts/action.js";
 import { readNames, processLogInactive, openCodeLogFloor } from "./provider-file-names.js";
-import { matchProviderFilePolicy, type ProviderFileRule } from "../rules/file-rule.js";
+import {
+  usesDatedLogFloor,
+  matchProviderFilePolicy,
+  type ProviderFileRule,
+} from "../rules/file-rule.js";
 
 export type ProviderFileOwnerRootOptions = {
   root?: string;
@@ -127,14 +131,15 @@ export async function authorizeProviderFileAction(
     if (!newest || basename(dirname(action.target.relativePath)) >= newest)
       throw new Error("Cursor requires a newer launch log");
   }
-  if ("openCodeDatedLog" in policy.match) {
+  if (usesDatedLogFloor(policy.match)) {
+    const client = policy.provider === "kilo" ? "Kilo Code" : "OpenCode";
     const directory = join(physicalRoot, ...policy.directory);
     if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())
-      throw new Error("OpenCode log root changed");
+      throw new Error(`${client} log root changed`);
     const names = await readNames(directory, config.audit.maxEntries);
     const floor = names && (await openCodeLogFloor(directory, names, now));
     if (!floor || basename(action.target.relativePath) >= floor)
-      throw new Error("OpenCode requires ten newer dated logs");
+      throw new Error(`${client} requires ten newer dated logs`);
   }
   const refusal = validateRecoveryWindow(action, policy, now, config.providerRules);
   if (refusal !== undefined) {

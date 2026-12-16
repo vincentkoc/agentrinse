@@ -28,6 +28,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | Startup diagnostics in the Harness home                          | Clean up old failure reports                                                                                                  |
 | <img width="22" src="client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                     | Gateway logs in the selected home                                | Clean up rotated gateway logs                                                                                                 |
 | <img width="22" src="client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)        | Logs under the Continue home                                     | Clean up numbered CLI logs                                                                                                    |
+| <img width="22" src="client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                  | CLI logs in the Kilo data directory                              | Keep the newest ten, clean up older logs                                                                                      |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)               | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                                | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                      | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -275,6 +276,13 @@ under `logs/`. [Winston](https://github.com/winstonjs/winston/blob/v3.17.0/lib/w
 can keep writing to a numbered file. AgentRinse checks the timestamp, session ID
 and level at the start of files like `cn1.log` after 30 days without writes.
 It leaves `cn.log`, configuration and sessions alone.
+
+### Kilo Code
+
+Kilo Code [names CLI logs by UTC time](https://github.com/Kilo-Org/kilocode/blob/v7.9.0/packages/core/src/util/log.ts#L72-L141).
+AgentRinse keeps the newest ten in `log/` and checks again before removal.
+Both the filename and last write must be at least 30 days old. Developer logs,
+rotation history, sessions and databases stay in place.
 
 ### OpenCode
 

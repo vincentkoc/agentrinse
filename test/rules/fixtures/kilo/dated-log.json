@@ -1,0 +1,14 @@
+{
+  "rule": "kilo.dated-log",
+  "accept": ["log/2024-01-01T120000.log"],
+  "reject": [
+    "log/dev.log",
+    "log/kilo.log",
+    "log/.log-history",
+    "log/2024-02-30T000000.log",
+    "log/2024-01-01T120000.log.1",
+    "log/sub/2024-01-01T120000.log",
+    "kilo.db",
+    "storage/session/chat.json"
+  ]
+}

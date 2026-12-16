@@ -245,6 +245,24 @@ describe("resolveProviderRoot", () => {
     ).toThrow("GROK_HOME must be an absolute path");
   });
 
+  it("keeps Kilo and OpenCode data roots separate", () => {
+    const home = "/fixture/home";
+    const spec = PROVIDER_SPECS.kilo;
+    const environment = { XDG_DATA_HOME: "/fixture/data" };
+    expect(resolveProviderRoot(spec, home, { environment: {} })).toBe(
+      "/fixture/home/.local/share/kilo",
+    );
+    expect(
+      resolveProviderRoot(spec, home, { environment: { XDG_DATA_HOME: "/fixture/data\r\n" } }),
+    ).toBe("/fixture/data/kilo");
+    expect(resolveProviderRoot(PROVIDER_SPECS.opencode, home, { environment })).toBe(
+      "/fixture/data/opencode",
+    );
+    expect(() =>
+      resolveProviderRoot(spec, home, { environment: { XDG_DATA_HOME: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("uses FLATPAK_XDG_DATA_HOME for Zed before XDG_DATA_HOME", () => {
     expect(
       resolveProviderRoot(PROVIDER_SPECS.zed, "/fixture/home", {

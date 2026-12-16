@@ -234,6 +234,7 @@ describe("built-in rule fixtures", () => {
       "dsh.startup-report",
       "nanobot.gateway-rotation",
       "continue.cli-log",
+      "kilo.dated-log",
       "t3.server-trace",
       "gemini.background-log",
       "pi.tool-archive",

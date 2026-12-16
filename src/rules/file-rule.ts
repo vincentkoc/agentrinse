@@ -32,6 +32,11 @@ export function matchesRulePath(rule: ProviderFileRule, relativePath: string): b
 
 type NameMatch = ProviderFileRule["match"];
 
+// Kilo and OpenCode use the same UTC filename format and retain ten logs.
+export function usesDatedLogFloor(match: NameMatch) {
+  return "openCodeDatedLog" in match || "kiloDatedLog" in match;
+}
+
 // Copilot CLI writes process-${Date.now()}-${process.pid}.log. A .log suffix
 // alone would also claim extension and user-created logs.
 const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
@@ -62,7 +67,7 @@ export function providerFileActivity(
     return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("crushDatedLog" in rule.match)
     return Math.max(crushLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
-  if ("openCodeDatedLog" in rule.match)
+  if (usesDatedLogFloor(rule.match))
     return Math.max(openCodeLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
   if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
   const timestamp = copilotProcessLog.exec(basename(target.relativePath))?.[1];
@@ -72,7 +77,7 @@ export function providerFileActivity(
 function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
-  if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  if (usesDatedLogFloor(match)) return openCodeLogTime(name) !== undefined;
   if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("cursorMainLog" in match || "gooseDatedLog" in match) return false; // Requires a dated parent.
   if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
@@ -100,8 +105,7 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
     const name = a.name.toLowerCase();
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
-    if ("crushDatedLog" in b || "openCodeDatedLog" in b)
-      return matchesName(b, name.replace("t", "T"));
+    if ("crushDatedLog" in b || usesDatedLogFloor(b)) return matchesName(b, name.replace("t", "T"));
     if (!("sha256Suffix" in b)) return matchesName(b, name);
     return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }

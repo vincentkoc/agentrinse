@@ -197,6 +197,7 @@ function scopedConfig(
     "dsh",
     "nanobot",
     "continue",
+    "kilo",
     "grok",
     "runtime",
     "docker",
