@@ -175,6 +175,8 @@ describe("git-inventory", () => {
       { mounts },
     );
     expect(plain.data.repositories[0]?.packs).not.toHaveProperty("apfsPrivate");
+    expect(requested.status).toBe("degraded");
+    expect(requested.data.repositories[0]?.coverage).toBe("partial");
     expect(requested.data.repositories[0]?.packs?.apfsPrivate).toEqual({
       coverage: "unavailable",
     });
@@ -245,6 +247,7 @@ describe("git-inventory", () => {
         { mounts: apfs },
       );
       expect((await lstat(directory, { bigint: true })).mtimeNs).toBe(dir.mtimeNs);
+      expect(changed.status).toBe("degraded");
       expect(changed.data.repositories[0]?.packs?.apfsPrivate).toMatchObject({
         coverage: "partial",
         attempted: 2,

@@ -16,6 +16,7 @@ function formatNativeVolume(
 export function formatStorageReport(view: StorageReport["data"], status: StorageReport["status"]) {
   const anchors = view.prAnchors;
   const measured = anchors?.measurement;
+  const nodeModules = anchors?.v3NodeModules;
   const present = view.areas.filter((a) => a.coverage !== "missing");
   return (
     [
@@ -93,6 +94,11 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
                   `  directory mtime older than 48 hours ${anchors.directoryMtimeReview["older-than-48-hours"]}  within 48 hours ${anchors.directoryMtimeReview["within-48-hours"]}  unknown ${anchors.directoryMtimeReview.unknown}`,
                 ]
               : []),
+            ...(nodeModules
+              ? [
+                  `  v3 node_modules directory ${nodeModules.directory}  symlink ${nodeModules.symlink}  absent ${nodeModules.absent}  other ${nodeModules.other}  unknown ${nodeModules.unknown}`,
+                ]
+              : []),
             ...(measured
               ? [
                   `  source files only  ${measured.anchorsObserved} anchors  lower bound${measured.reason ? " (" + measured.reason + ")" : ""}  ${measured.fileBytes.logicalBytes} logical / ${measured.fileBytes.allocatedBytes} observed allocated bytes`,
@@ -142,7 +148,7 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
             : `  ${a.directDirectories} direct directories, ${a.excluded} excluded`) +
           (a.directExtent === "lower-bound" ? "  lower bound" : "") +
           (a.fileBytes
-            ? "  " +
+            ? (a.measurement?.lanes ? "  flat files only  " : "  ") +
               a.fileBytes.logicalBytes +
               " logical / " +
               a.fileBytes.allocatedBytes +
@@ -155,8 +161,13 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           (a) =>
             "Measured " +
             a.rule +
-            "  " +
+            (a.measurement?.lanes
+              ? `  combined including flat files  ${a.measurement.lanes.complete}/${a.measurement.lanes.matched} lanes complete  `
+              : "  ") +
             a.measurement!.extent +
+            (a.measurement?.lanes && a.measurement.reason
+              ? " (" + a.measurement.reason + ")"
+              : "") +
             "  " +
             (a.measurement!.fileBytes
               ? a.measurement!.fileBytes!.logicalBytes +

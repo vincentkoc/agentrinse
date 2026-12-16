@@ -2,9 +2,9 @@
 
 Run `agentrinse storage-rules` to find the stable ID and inspection method for a location. Run `agentrinse storage --json --redact` to inventory the default locations on this host. Both commands are read-only. The inventory reports what the process could observe, including missing paths, withheld mounts and incomplete measurements.
 
-A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
+A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root unless an allowlisted tree rule is named with `--measure`. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
 
-The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. Both charge the same budget, and results remain in catalog order. Higher budgets can take longer. Use `--rule` to focus on one location.
+The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. OpenClaw cache inventory lists Crabbox staging and both PR dependency namespaces before recursively measuring their entries. Discovery and measurement charge the same budget. A discovered entry can be listed even when its measurement hits the cap. Higher budgets can take longer. Use `--rule` to focus on one location.
 
 | Owner                         | Source and scope                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -32,13 +32,35 @@ Use `agentrinse storage --rule go.module-downloads --measure` to measure the def
 
 Credential caches require explicit selection and expose root metadata only. The Codex database rule counts immediate matching regular files once per inode and leaves databases closed. Project inspection preserves vendor trees and experimental transform directories even when they are large.
 
-To measure flat hash-named files in a project's experimental Vitest transform location:
+`agentrinse storage --rule rustup.downloads --json --redact` counts immediate regular files in the default `~/.rustup/downloads` whose names contain exactly 64 lowercase hexadecimal characters. It counts each inode once and skips partial downloads, lock files, directories, and symlinks. The report uses file metadata without opening downloads. Filename matches alone cannot verify contents, current use, or reclaimable space. An overridden `RUSTUP_HOME` is outside this rule. See the [Rustup download implementation](https://github.com/rust-lang/rustup/blob/1.29.1/src/dist/download.rs).
+
+To measure Vitest transforms in a project, supply the project, rule and measurement flag together.
 
 ```sh
 agentrinse storage --project /work/project --rule project.unverified-transform --measure --max-entries 600000 --json --redact
 ```
 
-This counts immediate regular files with 40 lower-case hexadecimal characters in their names once per inode. It leaves metadata, results, nested directories, and symlinks unmeasured. Check coverage and the entry budget before interpreting the totals. A name and byte count establish neither producer ownership nor physical reclaim. Ordinary `--project` observations and explicit `--at` paths remain root-metadata only.
+Vitest can store every transform in a directory named after an indexed configuration, leaving only metadata at the cache root. The rule counts regular files named with 40 lowercase hexadecimal characters under `node_modules/.experimental-vitest-cache` and one level below it in directories such as `0-vitest.config.ts` or `1-test-vitest-vitest.unit.config.ts`. Other directories, deeper files, metadata and symlinks stay unmeasured. Ordinary `--project` and explicit `--at` observations still inspect only root metadata.
+
+Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
+
+### Homebrew cask staging
+
+Use the rule for the installed macOS prefix.
+
+```sh
+agentrinse storage --rule homebrew.caskroom-arm64 --measure --json --redact
+agentrinse storage --rule homebrew.caskroom-intel --measure --json --redact
+```
+
+The arm64 rule covers `/opt/homebrew/Caskroom` and the Intel rule covers
+`/usr/local/Caskroom`. Homebrew can reinstall the previous cask's staged
+package during [upgrade rollback](https://github.com/Homebrew/brew/blob/142391037ac305937eb8125cf460398ad743b91e/Library/Homebrew/cask/installer.rb#L727-L736).
+Keep this installed staging in retained storage. `homebrew.downloads` covers
+the separate download cache. `--system` alone or with `--measure` checks only
+the Caskroom roots. A named Caskroom measurement counts eligible files in the
+tree within the shared budget and reports allocated bytes. Physical reclaim
+remains unknown.
 
 ## Mounted filesystems
 
@@ -103,17 +125,19 @@ On macOS, run `agentrinse storage --pr-anchor-root /private/tmp --max-entries 50
 | `legacyPid` | `openclaw-pr-anchor.<pid>.XXXXXX`    |
 | `v3`        | `openclaw-pr-anchor-v3.<pid>.XXXXXX` |
 
-The report groups directory mtimes by the strict 48-hour cutoff and omits paths, PIDs and filenames. `coverage` describes parent enumeration. `excluded` counts withheld observations. A change during enumeration yields `changed` and withholds the counts. For private roots, `parent-churn` means the same parent changed after enumeration. The listing may be stale. Counts retain only observations that passed revalidation. Replacing the parent or changing a measured directory invalidates the totals. Missing ledger entries, old mtimes and PID-shaped names cannot establish that a lane has finished. Keep the wrappers and their dependency targets until the owner verifies creation, lifetime holds and current users.
+`data.prAnchors.v3NodeModules` counts the type at the literal immediate `node_modules` path of each observed v3 directory. It reports `directory`, `symlink`, `absent`, `other` and `unknown`. The lookup uses one shared budget entry per attempt, before optional source measurement. A failed or skipped lookup counts as unknown. The scan never lists dependency directories or reads link targets. Confirm projection provenance, ownership and cleanup eligibility through the native owner.
+
+The report groups directory mtimes by the strict 48-hour cutoff and omits paths, PIDs and filenames. `coverage` describes parent enumeration and the v3 member lookups. `excluded` counts withheld observations. A change during enumeration yields `changed` and withholds the counts. For private roots, `parent-churn` means the same parent changed after enumeration. The listing may be stale. Counts retain only observations that passed revalidation. Replacing the parent or changing a measured directory invalidates the totals. Missing ledger entries, old mtimes and PID-shaped names cannot establish that a lane has finished. Keep the wrappers and their dependency targets until the owner verifies creation, lifetime holds and current users.
 
 For a large parent, start with counts only and `--max-entries 50000`. The default is 20,000. Under disk or memory pressure, keep the smaller limit. Reserve the 1,000,000 maximum for a separate measurement when resources permit. Even that cap can cover only part of the tree.
 
-On macOS, private-root scans compare mount paths across Data-volume and case aliases. A mount at a matching wrapper withholds the counts. With `--measure`, a nested mount under any selected private root withholds the scan results.
+On macOS, private-root scans compare mount paths across Data-volume and case aliases. A mount at a matching wrapper or its immediate v3 `node_modules` path withholds the counts. With `--measure`, a nested mount under any selected private root withholds the scan results.
 
 With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
 
 ## Add a storage location
 
-The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known cache leaf that supports metadata-only traversal. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.
+The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known owner tree that supports metadata-only traversal. Retained trees require a named rule in addition to `--measure`. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.
 
 ## OpenClaw PR review checkouts
 

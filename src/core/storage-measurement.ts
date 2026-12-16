@@ -39,7 +39,7 @@ export type CacheMeasurement = {
   reason?: Coverage | "unverified-receipt";
   fileBytes?: FileTotals;
 };
-// Called for allowlisted cache trees or an explicitly selected, receipt-verified staging tree.
+// Called for allowlisted trees or explicitly selected, receipt-verified staging.
 export async function measureCacheTree(
   root: string,
   expected: BigIntStats,

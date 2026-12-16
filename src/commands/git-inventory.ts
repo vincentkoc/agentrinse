@@ -256,6 +256,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       changedSections.length ||
       (looseObjects && looseObjects.coverage !== "complete") ||
       packs.changedTemporaryNames ||
+      (packs.apfsPrivate && packs.apfsPrivate.coverage !== "complete") ||
       packs.observedPackHeaders?.withheld ||
       packs.observedPackHeaders?.readLimitSkipped ||
       !["direct-complete", "missing"].includes(packs.packCoverage) ||
