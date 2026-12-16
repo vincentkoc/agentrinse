@@ -20,7 +20,7 @@ import {
   lockedFileIdentityMatches,
   type DatabaseExclusion,
 } from "./database-exclusion.js";
-import { pathExists } from "./path-exists.js";
+import { isMissing, pathExists } from "./path-exists.js";
 import { exchangePaths, renameNoReplace } from "./no-clobber-rename.js";
 
 export type DatabaseRecoveryDependencies = CodexDatabaseDependencies & {
@@ -168,11 +168,7 @@ async function sidecarMatches(path: string, planned: DatabaseSidecarIdentity): P
       stats.size === planned.measuredBytes
     );
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
+    if (isMissing(error)) {
       return false;
     }
     throw error;

@@ -2,6 +2,8 @@ import { homedir, tmpdir } from "node:os";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, parse, relative, resolve, sep } from "node:path";
 
+import { isMissing } from "./path-exists.js";
+
 export class UnsafeAuditRootError extends Error {
   override readonly name = "UnsafeAuditRootError";
 }
@@ -24,11 +26,7 @@ export async function resolvePhysicalPath(candidate: string): Promise<string> {
       const existing = await realpath(cursor);
       return resolve(existing, ...missing.reverse());
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        "code" in error &&
-        (error as NodeJS.ErrnoException).code === "ENOENT"
-      )) {
+      if (!isMissing(error)) {
         throw error;
       }
       const parent = dirname(cursor);

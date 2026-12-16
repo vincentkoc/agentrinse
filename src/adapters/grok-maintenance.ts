@@ -6,6 +6,8 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 
+import { isMissing } from "../core/path-exists.js";
+
 const execFileAsync = promisify(execFile);
 
 export const GROK_SOURCE_CONTRACT = {
@@ -183,11 +185,7 @@ async function inspectOwnerExecutable(
     }
     return { status: "bound", executable, ownerRoot: root };
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
+    if (isMissing(error)) {
       return { status: "missing" };
     }
     return { status: "unreadable" };

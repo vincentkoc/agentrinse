@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { isMissing } from "../core/path-exists.js";
 import {
   codexDatabaseFilenameSchema,
   type CodexDatabaseFilename,
@@ -184,11 +185,7 @@ async function optionalFile(path: string): Promise<DatabaseSidecarIdentity | und
       measuredBytes: stats.size,
     };
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
+    if (isMissing(error)) {
       return undefined;
     }
     throw error;
@@ -467,11 +464,7 @@ export async function inspectDatabaseOpenHandles(
             await lstat(candidate);
             return candidate;
           } catch (error) {
-            if (
-              error instanceof Error &&
-              "code" in error &&
-              (error as NodeJS.ErrnoException).code === "ENOENT"
-            ) {
+            if (isMissing(error)) {
               return undefined;
             }
             throw error;

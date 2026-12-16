@@ -21,7 +21,7 @@ import {
   lockedFileIdentityMatches,
   type DatabaseExclusion,
 } from "./database-exclusion.js";
-import { pathExists } from "./path-exists.js";
+import { isMissing, pathExists } from "./path-exists.js";
 import { CommandInterruptedError } from "./interruption.js";
 import { exchangePaths, renameNoReplace } from "./no-clobber-rename.js";
 
@@ -181,12 +181,7 @@ async function assertSidecarIdentity(
   try {
     stats = await lstat(path);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT" &&
-      planned === undefined
-    ) {
+    if (isMissing(error) && planned === undefined) {
       return;
     }
     throw new DatabaseExecutionError(
