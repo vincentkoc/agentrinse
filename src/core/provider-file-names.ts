@@ -4,20 +4,17 @@ import { join } from "node:path";
 
 import { ompLog } from "../rules/omp/process-log.js";
 import { geminiBackgroundPid } from "../rules/gemini/background-log.js";
+import { isErrno } from "./error-code.js";
 import { probePid } from "./process-identity.js";
 import { keepDatedLogs, newestDatedLogs } from "../rules/opencode/dated-logs.js";
 
 export type Directory = AsyncIterable<Dirent<string>> & { close(): Promise<void> };
 
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
-
 async function closeDirectory(directory: Directory): Promise<void> {
   try {
     await directory.close();
   } catch (error) {
-    if (!hasCode(error, "ERR_DIR_CLOSED")) throw error;
+    if (!isErrno(error, "ERR_DIR_CLOSED")) throw error;
   }
 }
 

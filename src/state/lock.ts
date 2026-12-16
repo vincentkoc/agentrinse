@@ -5,6 +5,7 @@ import { lstat, mkdir, open, readFile, rm, type FileHandle } from "node:fs/promi
 import { hostname } from "node:os";
 import { join } from "node:path";
 
+import { isErrno } from "../core/error-code.js";
 import {
   inspectProcessIdentity,
   type ProcessIdentityInspection,
@@ -59,12 +60,6 @@ type LockSnapshot = {
   status: ApplyLockStatus;
   identity?: Pick<Stats, "dev" | "ino">;
 };
-
-function isErrno(error: unknown, code: string): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === code
-  );
-}
 
 function parseOwner(value: unknown): ApplyLockOwner | undefined {
   if (

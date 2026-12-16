@@ -1,8 +1,10 @@
 import type { Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 
+import { isErrno } from "./error-code.js";
+
 export function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return isErrno(error, "ENOENT");
 }
 
 // A dangling symlink still occupies the path. Only ENOENT proves absence.
