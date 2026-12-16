@@ -496,7 +496,7 @@ never reads hooks from project files.
         "/home/<user>/dotfiles/bin/agent-worktree-ops/agent-worktree-finish",
         "maintenance"
       ],
-      "timeoutMs": 120000,
+      "timeoutMs": 600000,
       "minReclaimBytes": 268435456
     }
   ]
@@ -505,7 +505,8 @@ never reads hooks from project files.
 
 `id` must match `^[a-z0-9][a-z0-9.-]*$` and be unique. `database` and the first
 `command` element must be absolute. `timeoutMs` defaults to 120,000 (maximum
-600,000). `minReclaimBytes` defaults to 256 MiB. Set `"enabled": false` to keep a
+600,000). The gwt apply can take minutes on a multi-gigabyte ledger, so give
+it the maximum. `minReclaimBytes` defaults to 256 MiB. Set `"enabled": false` to keep a
 registration without running it.
 
 AgentRinse appends fixed arguments to the registered argv:
