@@ -1,0 +1,16 @@
+{
+  "rule": "grok.instrumentation-log",
+  "accept": ["logs/instrumentation.log"],
+  "reject": [
+    "logs/instrumentation.trace.json",
+    "logs/unified.jsonl",
+    "logs/other.log",
+    "logs/archive/instrumentation.log",
+    "sessions/example.jsonl",
+    "debug/sample.txt",
+    "memory/notes.md",
+    "config.toml",
+    "logs/instrumentation.log.1",
+    "instrumentation.log"
+  ]
+}

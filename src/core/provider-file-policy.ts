@@ -1,6 +1,8 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
+import { inspectGrokOwnerContract } from "../adapters/grok-maintenance.js";
+import { grokLogPathOverridden } from "../rules/grok/instrumentation-log.js";
 import { newestCursorLaunch } from "../rules/cursor/main-log.js";
 import { latestQwenLog } from "../rules/qwen/debug-log.js";
 import { resolveProviderRoot } from "../adapters/provider-root.js";
@@ -101,6 +103,15 @@ export async function authorizeProviderFileAction(
       throw new Error("Qwen log root changed");
     if ((await latestQwenLog(directory)) === basename(action.target.relativePath).toLowerCase())
       throw new Error("Qwen's latest debug log is protected");
+  }
+  if (policy.provider === "grok") {
+    if (grokLogPathOverridden(environment) || !(await lstat(configuredRoot)).isDirectory())
+      throw new Error("Grok Build requires its default log path and a direct owner root");
+    const contract = await inspectGrokOwnerContract(physicalRoot, environment, platform);
+    if (contract.installedVersionStatus !== "exact")
+      throw new Error(
+        "Grok Build version or revision no longer matches the instrumentation log contract",
+      );
   }
   if ("cursorMainLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);

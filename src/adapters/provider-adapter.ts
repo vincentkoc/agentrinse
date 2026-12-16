@@ -32,6 +32,7 @@ import {
   inspectCursorDatabaseCompanions,
   inspectCursorDatabaseParents,
 } from "./cursor-maintenance.js";
+import { grokLogPathOverridden } from "../rules/grok/instrumentation-log.js";
 import { inspectGrokOwnerContract, type GrokVersionRunner } from "./grok-maintenance.js";
 import { opencodeNativeMaintenanceFor } from "./opencode-maintenance.js";
 import { collectProviderReachability } from "./provider-reachability.js";
@@ -469,7 +470,12 @@ export class ProviderAuditAdapter implements AuditAdapter {
       }
     }
 
-    if (this.options.quickInventory !== true) {
+    if (
+      this.options.quickInventory !== true &&
+      (this.spec.id !== "grok" ||
+        (grokOwnerContract?.installedVersionStatus === "exact" &&
+          !grokLogPathOverridden(this.options.environment ?? process.env)))
+    ) {
       const files = await collectProviderFiles(this.spec.id, context, this.options, probe.root);
       addResources(...files.resources);
       addDiagnostics(...files.diagnostics);

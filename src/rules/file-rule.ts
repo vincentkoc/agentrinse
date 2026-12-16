@@ -1,5 +1,6 @@
 import { basename, sep } from "node:path";
 
+import { grokInstrumentationPrefix } from "./grok/instrumentation-log.js";
 import { cursorMainLogTime, hasCursorHeader } from "./cursor/main-log.js";
 import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { gooseLogTime } from "./goose/dated-log.js";
@@ -35,6 +36,7 @@ const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
 export function providerFilePrefix(rule: ProviderFileRule) {
   // Only validate source headers during discovery and revalidation. A
   // completed purge is identified by an intentionally empty marker.
+  if (rule.provider === "grok") return grokInstrumentationPrefix;
   if ("cursorMainLog" in rule.match) return { length: 34, matches: hasCursorHeader };
   if ("qwenDebugLog" in rule.match) return { length: 36, matches: hasQwenHeader };
   // Pi's installer downloads gzip-compressed tarballs. Check the signature

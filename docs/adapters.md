@@ -24,7 +24,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                  | CLI and server log storage                                       | Clean up dated CLI logs                                                                                                       |
 | <img width="22" src="client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)               | Logs and database in one data directory                          | Clean up rotated project logs                                                                                                 |
 | <img width="22" src="client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)           | Global logs and session storage                                  | Clean up rotated global logs                                                                                                  |
-| <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
+| <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
 | Docker                                                                                                         | Images, containers and Buildx cache (opt-in)                     | Read-only                                                                                                                     |
@@ -342,9 +342,14 @@ is preserved when its `sessions` directory contains at least one entry.
 
 This native sweep is not a tagged, user-invokable cleanup command. AgentRinse
 therefore emits `grok-cleanup-owner-contract-unavailable`, reports the source
-and installed version in every finding, and creates no action. Sessions,
-logical memory, configuration, authentication, plugins, skills, MCP
-credentials, worktrees, logs, caches, and downloaded runtimes remain protected.
+and installed version in its inventory and leaves memory management to Grok.
+
+Quit Grok before previewing `agentrinse clean --remove-provider-files grok`.
+On a matching build, AgentRinse can clean up the default
+[structured instrumentation log](https://github.com/xai-org/grok-build/blob/5da6962e4adb9c857f3def762542b52b4ec3e522/crates/codegen/xai-grok-telemetry/src/instrumentation.rs#L250-L272)
+at `logs/instrumentation.log` after 30 days. It checks the first JSON record,
+rechecks the installed build and skips custom log paths. Sessions, memory,
+trace exports and all other logs stay protected.
 
 ### Git
 
