@@ -21,6 +21,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                   | Server data and traces                                           | Clean up rotated server traces                                                                                                |
 | <img width="22" src="client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                   | Sessions, databases and CLI logs                                 | Clean up the stale CLI log                                                                                                    |
 | <img width="22" src="client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)               | Project histories and debug logs                                 | Clean up old debug logs, keep `latest`                                                                                        |
+| <img width="22" src="client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                  | CLI and server log storage                                       | Clean up dated CLI logs                                                                                                       |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -207,6 +208,14 @@ in `debug/<UUID>.txt` with a timestamped log header. After 30 days it
 can remove old logs while preserving the [`latest` target](https://github.com/QwenLM/qwen-code/blob/v0.29.7/packages/core/src/utils/debugLogger.ts#L205-L228).
 An unexpected alias blocks cleanup. Project histories and workflow journals
 stay in place.
+
+### Goose
+
+Goose [groups CLI logs by local date](https://github.com/aaif-goose/goose/blob/v1.57.0/crates/goose/src/logging.rs#L115-L159).
+AgentRinse checks individual `logs/cli/YYYY-MM-DD/YYYYMMDD_HHMMSS.log`
+files after 30 days. Both dates must agree and the file must be old enough
+by modification time. Quit Goose before cleanup. It keeps the directories,
+named MCP logs, server logs, sessions and unrelated files.
 
 ### OpenCode
 

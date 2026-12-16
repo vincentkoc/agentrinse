@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     t3: { enabled: true },
     cline: { enabled: true },
     qwen: { enabled: true },
+    goose: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

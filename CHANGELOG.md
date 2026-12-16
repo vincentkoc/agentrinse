@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Goose users can clear old CLI logs with matching directory and file dates. Other logs and files in the same directories stay in place.
+
 - Qwen Code users can clear old debug logs while keeping the latest log and project histories.
 
 - Clean up Cline CLI’s default diagnostic log after 30 days. Custom log paths and session history stay protected.

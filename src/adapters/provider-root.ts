@@ -53,6 +53,13 @@ export function resolveProviderRoot(
     }
     return join(ownerHome, `.openclaw-${profile}`);
   }
+  if (spec.id === "goose") {
+    const env = options.environment ?? process.env;
+    const root = resolveAbsoluteEnvironmentPath("GOOSE_PATH_ROOT", env.GOOSE_PATH_ROOT);
+    if (root) return join(root, "state");
+    const stateHome = resolveAbsoluteEnvironmentPath("XDG_STATE_HOME", env.XDG_STATE_HOME);
+    if (stateHome) return join(stateHome, "goose");
+  }
   if (spec.id === "qwen") {
     const env = options.environment ?? process.env;
     const root =

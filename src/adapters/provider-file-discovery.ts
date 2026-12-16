@@ -82,7 +82,31 @@ export async function collectProviderFileRule(
         );
         return result;
       }
-      if ("qwenDebugLog" in rule.match) {
+      if ("gooseDatedLog" in rule.match) {
+        // Share the entry budget across day directories. Never recurse into
+        // log contents or authorize removal of an entire directory.
+        names = [];
+        let remaining = maxEntries - entries.length;
+        for (const day of entries) {
+          context.signal?.throwIfAborted();
+          if (!/^\d{4}-\d\d-\d\d$/u.test(day)) continue;
+          const path = join(directory, day);
+          const stat = await inspect(path);
+          if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+          const files = await readNames(
+            path,
+            remaining,
+            dependencies.openDirectory,
+            context.signal,
+          );
+          if (!files) {
+            warn(discovery.truncated, discovery.limitLabel + " exceeded the shared entry budget");
+            return result;
+          }
+          remaining -= files.length;
+          for (const file of files) names.push(join(day, file));
+        }
+      } else if ("qwenDebugLog" in rule.match) {
         const latest = await latestQwenLog(directory);
         names = entries.filter((name) => name.toLowerCase() !== latest);
       } else if ("openCodeDatedLog" in rule.match) {

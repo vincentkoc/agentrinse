@@ -1,6 +1,7 @@
 import { basename, sep } from "node:path";
 
 import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
+import { gooseLogTime } from "./goose/dated-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
@@ -8,6 +9,7 @@ export type { ProviderFileRule } from "./schema.js";
 import { fileRuleDefinitions } from "./builtin.generated.js";
 
 export function matchesRulePath(rule: ProviderFileRule, relativePath: string): boolean {
+  if ("gooseDatedLog" in rule.match) return gooseLogTime(relativePath) !== undefined;
   const parts = relativePath.split(sep);
   const name = parts.pop();
   if (
@@ -40,6 +42,8 @@ export function providerFileActivity(
   rule: ProviderFileRule,
   target: { relativePath: string; mtimeMs: number },
 ) {
+  if ("gooseDatedLog" in rule.match)
+    return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("openCodeDatedLog" in rule.match)
     return Math.max(openCodeLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
   if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
@@ -52,6 +56,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
   if ("qwenDebugLog" in match) return isQwenLog(name);
+  if ("gooseDatedLog" in match) return false; // Requires a matching parent date.
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

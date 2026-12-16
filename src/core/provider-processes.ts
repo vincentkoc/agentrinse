@@ -79,6 +79,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /@qwen-code[/\\]qwen-code[/\\]/iu,
     /[/\\]qwen-code[/\\](?:bundle[/\\])?cli\.js(?:\s|$)/iu,
   ],
+  goose: [
+    /(?:^|\s)(?:\S*[/\\])?goose(?:d|-cli)?(?:\.exe)?(?:\s|$)/iu,
+    /Goose\.app[/\\]Contents[/\\]/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

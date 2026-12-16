@@ -132,6 +132,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Goose owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("goose", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/goose session",
+            "411 goosed serve",
+            "412 /Applications/Goose.app/Contents/MacOS/Goose",
+            "420 node inspect.js /data/goose/logs/cli/2024-01-01/20240101_135425.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {
