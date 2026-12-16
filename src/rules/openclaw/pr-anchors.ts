@@ -62,7 +62,14 @@ function hasDarwinMountBoundary(root: string, mounts: StorageMount[], measure: b
     const key = darwinAnchorPathKey(mount.path);
     if (key === rootKey) return mount.path !== root || mount.access !== "local";
     if (isPathInside(rootKey, key)) {
-      return measure || (dirname(key) === rootKey && !!layout(basename(key)));
+      const parent = dirname(key);
+      return (
+        measure ||
+        (parent === rootKey && !!layout(basename(key))) ||
+        (dirname(parent) === rootKey &&
+          layout(basename(parent)) === "v3" &&
+          basename(key) === "node_modules")
+      );
     }
     return mount.access !== "local" && isPathInside(key, rootKey);
   });
@@ -74,6 +81,7 @@ type AnchorReport = {
   liveHolders: "unverified";
   reclaimableBytes: null;
   layouts?: { legacy: number; legacyPid: number; v3: number };
+  v3NodeModules?: Record<"directory" | "symlink" | "absent" | "other" | "unknown", number>;
   directoryMtimeReview?: Record<"older-than-48-hours" | "within-48-hours" | "unknown", number>;
   measurement?: {
     extent: "lower-bound";
@@ -168,6 +176,34 @@ export async function collectPrAnchors(
       if (age === "older-than-48-hours" || age === "within-48-hours") ages[age]++;
       else ages.unknown++;
     }
+  }
+
+  const v3NodeModules = { directory: 0, symlink: 0, absent: 0, other: 0, unknown: 0 };
+  for (const anchor of anchors) {
+    if (layout(anchor.name) !== "v3") continue;
+    if (!budget.remaining) {
+      v3NodeModules.unknown++;
+      coverage = "entry-limit";
+      continue;
+    }
+    budget.remaining--;
+    const member = join(anchor.path, "node_modules");
+    if (coveringMount(member, mounts) !== coveringMount(anchor.path, mounts)) {
+      v3NodeModules.unknown++;
+      if (coverage === "direct-complete") coverage = "mount-boundary";
+      continue;
+    }
+    const { status, stats } = await observeStoragePath(member, mounts, undefined, {
+      observeLeafSymlink: true,
+    });
+    // The final anchor recheck also detects replacement of its immediate member.
+    if (status === "missing") v3NodeModules.absent++;
+    else if (!stats || stats.dev !== anchor.stats.dev) {
+      v3NodeModules.unknown++;
+      if (coverage === "direct-complete") coverage = "unavailable";
+    } else if (stats.isDirectory()) v3NodeModules.directory++;
+    else if (stats.isSymbolicLink()) v3NodeModules.symlink++;
+    else v3NodeModules.other++;
   }
 
   const files = inodeTotals();
@@ -309,6 +345,7 @@ export async function collectPrAnchors(
     coverage,
     excluded,
     layouts,
+    v3NodeModules,
     directoryMtimeReview: ages,
     ...(measure
       ? {

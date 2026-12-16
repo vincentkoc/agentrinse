@@ -16,6 +16,7 @@ function formatNativeVolume(
 export function formatStorageReport(view: StorageReport["data"], status: StorageReport["status"]) {
   const anchors = view.prAnchors;
   const measured = anchors?.measurement;
+  const nodeModules = anchors?.v3NodeModules;
   const present = view.areas.filter((a) => a.coverage !== "missing");
   return (
     [
@@ -91,6 +92,11 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
               ? [
                   `  legacy ${anchors.layouts.legacy}  legacy with PID ${anchors.layouts.legacyPid}  v3 ${anchors.layouts.v3}`,
                   `  directory mtime older than 48 hours ${anchors.directoryMtimeReview["older-than-48-hours"]}  within 48 hours ${anchors.directoryMtimeReview["within-48-hours"]}  unknown ${anchors.directoryMtimeReview.unknown}`,
+                ]
+              : []),
+            ...(nodeModules
+              ? [
+                  `  v3 node_modules directory ${nodeModules.directory}  symlink ${nodeModules.symlink}  absent ${nodeModules.absent}  other ${nodeModules.other}  unknown ${nodeModules.unknown}`,
                 ]
               : []),
             ...(measured
