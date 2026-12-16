@@ -28,6 +28,7 @@
             "qwen",
             "goose",
             "crush",
+            "kimi",
             "grok",
             "openclaw"
           ]
@@ -153,6 +154,17 @@
                 }
               },
               "required": ["crushDatedLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kimiRotatedLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["kimiRotatedLog"],
               "additionalProperties": false
             },
             {

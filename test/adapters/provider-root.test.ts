@@ -4,6 +4,22 @@ import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
 import { PROVIDER_SPECS } from "../../src/adapters/provider-specs.js";
 
 describe("resolveProviderRoot", () => {
+  it("uses the Kimi Code home independently of legacy Kimi locations", () => {
+    const spec = PROVIDER_SPECS.kimi;
+    const home = "/fixture/home";
+    const environment = { KIMI_CODE_HOME: "/fixture/kimi" };
+    expect(
+      resolveProviderRoot(spec, home, { environment: { KIMI_SHARE_DIR: "/fixture/legacy" } }),
+    ).toBe("/fixture/home/.kimi-code");
+    expect(resolveProviderRoot(spec, home, { environment })).toBe("/fixture/kimi");
+    expect(resolveProviderRoot(spec, home, { environment, root: "/fixture/selected" })).toBe(
+      "/fixture/selected",
+    );
+    expect(() =>
+      resolveProviderRoot(spec, home, { environment: { KIMI_CODE_HOME: "relative" } }),
+    ).toThrow(/absolute/);
+  });
+
   it("resolves the Goose state directory separately from data and configuration", () => {
     const spec = PROVIDER_SPECS.goose;
     const environment = { GOOSE_PATH_ROOT: "/fixture/other", XDG_STATE_HOME: "/fixture/state" };

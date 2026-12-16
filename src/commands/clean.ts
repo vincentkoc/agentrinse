@@ -192,6 +192,7 @@ function scopedConfig(
     "qwen",
     "goose",
     "crush",
+    "kimi",
     "grok",
     "runtime",
     "docker",

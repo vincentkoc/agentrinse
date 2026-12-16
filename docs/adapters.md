@@ -23,6 +23,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)               | Project histories and debug logs                                 | Clean up old debug logs, keep `latest`                                                                                        |
 | <img width="22" src="client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                  | CLI and server log storage                                       | Clean up dated CLI logs                                                                                                       |
 | <img width="22" src="client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)               | Logs and database in one data directory                          | Clean up rotated project logs                                                                                                 |
+| <img width="22" src="client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)           | Global logs and session storage                                  | Clean up rotated global logs                                                                                                  |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -225,6 +226,14 @@ Set `adapters.crush.root` to one project's [Crush data directory](https://github
 into files like `logs/crush-2024-01-02T15-04-05.123.log`. Both the UTC
 rotation time and last write must be at least 30 days old. Quit Crush before
 cleanup. The active log, panic reports and `crush.db` stay in place.
+
+### Kimi Code
+
+Kimi Code [keeps five global log files](https://github.com/MoonshotAI/kimi-code/blob/@moonshot-ai/kimi-code@2.10.1/packages/agent-core-v2/src/_base/log/logConfig.ts#L8-L12)
+by default. Quit Kimi before cleaning `logs/kimi-code.log.1` through `.4`
+older than 30 days. AgentRinse keeps the current log, extra rotations,
+[per-session logs](https://github.com/MoonshotAI/kimi-code/blob/@moonshot-ai/kimi-code@2.10.1/packages/agent-core-v2/src/_base/log/logConfig.ts#L33-L39)
+and legacy `~/.kimi` data.
 
 ### OpenCode
 

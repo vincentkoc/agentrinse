@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Kimi Code users can clear old global log rotations while keeping current logs and session files.
+
 - Clean up old rotated logs for a single Crush project. The current log and project database stay in place.
 
 - Goose users can clear old CLI logs with matching directory and file dates. Other logs and files in the same directories stay in place.

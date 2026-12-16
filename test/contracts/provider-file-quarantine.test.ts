@@ -100,6 +100,7 @@ describe("provider-file quarantine contracts", () => {
       "qwen:qwen",
       "goose:goose",
       "crush:crush",
+      "kimi:kimi",
       "grok:grok",
       "openclaw:openclaw",
     ]);
