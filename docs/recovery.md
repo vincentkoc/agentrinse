@@ -226,6 +226,26 @@ Database apply records the original as `retainedBackupBytes` and reports zero
 reclaimed bytes. The storage is counted as reclaimed only when purge actually
 deletes the rollback set.
 
+## Owner Database Maintenance
+
+AgentRinse does not own rollback for `database.owner-maintenance`. It records
+the owner's rollback argv in the run journal and never executes it:
+
+```bash
+agentrinse show run <run-id>
+```
+
+The output lists the owner status, database bytes before and after, any
+bounded owner stderr, and `owner rollback (manual, not run by AgentRinse)`.
+`agentrinse undo <run-id>` restores only AgentRinse-owned entries and prints the
+same guidance for owner maintenance actions. Review the database owner's
+documentation before you run its rollback command.
+
+A `stopped` owner status is applied with an `OWNER_DB_MAINTENANCE_STOPPED`
+warning. Run a fresh audit to continue. A `failed` action means the owner
+refused or its result could not be verified. Inspect the owner's own state
+before you retry.
+
 ## Interrupted Runs
 
 The first SIGINT requests cooperative cancellation. AgentRinse finishes any
