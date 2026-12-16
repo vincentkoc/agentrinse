@@ -1,0 +1,27 @@
+{
+  "id": "kimi.rotated-log",
+  "kind": "provider-file",
+  "provider": "kimi",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "kimiRotatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Kimi Code rotated global log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Kimi Code rotated global log after 30 days",
+  "subject": "Kimi Code rotated global logs",
+  "rootCode": "kimi-rotated-log-owner-contract",
+  "rootDetail": "Kimi Code keeps a current global log and four numbered rotations by default. Session logs have separate owners and stay in their session directories.",
+  "tooRecentDetail": "The rotated global log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "KIMI_ROTATED_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "KIMI_ROTATED_LOG_ENUMERATION_FAILED",
+    "truncated": "KIMI_ROTATED_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Kimi Code rotated global log cleanup"
+  }
+}

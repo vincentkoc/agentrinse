@@ -242,6 +242,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `qwen`     | UUID debug logs except the `latest` target                |
 | `goose`    | Timestamped CLI logs in matching date directories         |
 | `crush`    | UTC timestamped backups of `logs/crush.log`               |
+| `kimi`     | Global `logs/kimi-code.log.1` through `.4`                |
 | `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 

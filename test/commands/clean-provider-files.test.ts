@@ -40,6 +40,7 @@ async function fixture() {
     qwen: { enabled: true, root: join(home, "qwen") },
     goose: { enabled: true, root: join(home, "goose") },
     crush: { enabled: true, root: join(home, "crush") },
+    kimi: { enabled: true, root: join(home, "kimi") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -308,6 +309,19 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "logs/crush-2099-01-02T15-04-05.123.log",
         "crush.db",
         "logs/nested/crush-2024-01-02T15-04-05.123.log",
+      ],
+    },
+    {
+      provider: "kimi",
+      relativePath: "logs/kimi-code.log.1",
+      neighbors: [
+        "logs/kimi-code.log",
+        "logs/kimi.log.1",
+        "logs/kimi-code.log.5",
+        "logs/kimi-code.log.01",
+        "sessions/project/id/logs/kimi-code.log.1",
+        "sessions/project/id/context.jsonl",
+        "config.toml",
       ],
     },
     {

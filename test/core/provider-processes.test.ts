@@ -159,6 +159,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411] });
   });
 
+  it("recognizes Kimi Code owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("kimi", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/kimi",
+            "411 node /lib/node_modules/@moonshot-ai/kimi-code/dist/main.mjs",
+            "412 /Applications/Kimi Code.app/Contents/MacOS/Kimi Code",
+            "420 node inspect.js /data/kimi/logs/kimi-code.log.1",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

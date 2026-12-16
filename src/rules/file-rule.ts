@@ -61,6 +61,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("gooseDatedLog" in match) return false; // Requires a matching parent date.
   if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
+  if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

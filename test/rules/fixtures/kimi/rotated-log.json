@@ -1,0 +1,13 @@
+{
+  "rule": "kimi.rotated-log",
+  "accept": ["logs/kimi-code.log.1", "logs/kimi-code.log.4"],
+  "reject": [
+    "logs/kimi-code.log",
+    "logs/kimi-code.log.0",
+    "logs/kimi-code.log.5",
+    "logs/kimi-code.log.03",
+    "logs/kimi-code.log.1.gz",
+    "sessions/project/id/logs/kimi-code.log.1",
+    "logs/kimi.log.1"
+  ]
+}

@@ -84,6 +84,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /Goose\.app[/\\]Contents[/\\]/iu,
   ],
   crush: [/(?:^|\s)(?:\S*[/\\])?crush(?:\.exe)?(?:\s|$)/iu],
+  kimi: [
+    /(?:^|\s)(?:\S*[/\\])?kimi(?:-code)?(?:\.exe)?(?:\s|$)/iu,
+    /@moonshot-ai[/\\]kimi-code[/\\]/iu,
+    /Kimi Code\.app[/\\]Contents[/\\]/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 
