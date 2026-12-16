@@ -11,7 +11,7 @@ import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js
 import { validateRecoveryWindow } from "../config/action-policy.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import type { ProviderFileQuarantineAction } from "../contracts/action.js";
-import { readNames, geminiLogInactive, openCodeLogFloor } from "./provider-file-names.js";
+import { readNames, processLogInactive, openCodeLogFloor } from "./provider-file-names.js";
 import { matchProviderFilePolicy, type ProviderFileRule } from "../rules/file-rule.js";
 
 export type ProviderFileOwnerRootOptions = {
@@ -93,10 +93,15 @@ export async function authorizeProviderFileAction(
   }
   if (
     "geminiBackgroundLog" in policy.match &&
-    !geminiLogInactive(basename(action.target.relativePath))
+    !processLogInactive(basename(action.target.relativePath), "gemini")
   ) {
     throw new Error("Gemini CLI background process must be confirmed inactive");
   }
+  if (
+    "ompProcessLog" in policy.match &&
+    !processLogInactive(basename(action.target.relativePath), "omp")
+  )
+    throw new Error("oh-my-pi process must be confirmed inactive");
   if ("qwenDebugLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);
     if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())

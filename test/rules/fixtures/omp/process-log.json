@@ -1,0 +1,14 @@
+{
+  "rule": "omp.process-log",
+  "accept": ["logs/omp.2024-01-02.4000002.log.8", "logs/omp.2024-02-29.4000001.log"],
+  "reject": [
+    "logs/omp.2024-02-29.log",
+    "logs/omp.2024-02-29.0.log",
+    "logs/omp.2024-02-29.4000001.log.gz",
+    "logs/omp.2024-02-30.4000001.log",
+    "logs/sub/omp.2024-02-29.4000001.log",
+    "agent/sessions/test.jsonl",
+    "logs/omp.2024-02-29.4000001.log.0",
+    "logs/omp.2024-02-29.4000001.log.01"
+  ]
+}

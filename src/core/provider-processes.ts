@@ -89,6 +89,11 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /@moonshot-ai[/\\]kimi-code[/\\]/iu,
     /Kimi Code\.app[/\\]Contents[/\\]/iu,
   ],
+  omp: [
+    /(?:^|\s)(?:\S*[/\\])?omp(?:\.exe)?(?:\s|$)/iu,
+    /@oh-my-pi[/\\]pi-coding-agent[/\\]/iu,
+    /[/\\]oh-my-pi[/\\]packages[/\\]coding-agent[/\\]src[/\\]cli\.ts(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

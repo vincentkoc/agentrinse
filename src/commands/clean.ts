@@ -193,6 +193,7 @@ function scopedConfig(
     "goose",
     "crush",
     "kimi",
+    "omp",
     "grok",
     "runtime",
     "docker",

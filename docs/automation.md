@@ -245,6 +245,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `kimi`     | Global `logs/kimi-code.log.1` through `.4`                                         |
 | `cursor`   | Older desktop `main.log` files, excluding the newest launch                        |
 | `grok`     | Default `logs/instrumentation.log` on the [verified build](adapters.md#grok-build) |
+| `omp`      | Dated `omp` logs with a confirmed inactive PID                                     |
 | `opencode` | Dated CLI logs older than the newest ten                                           |
 | `openclaw` | Generated shell snapshots when the adapter is enabled                              |
 

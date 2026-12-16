@@ -1,3 +1,7 @@
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { describe, expect, it } from "vitest";
 
 import { resolveProviderRoot } from "../../src/adapters/provider-root.js";
@@ -18,6 +22,27 @@ describe("resolveProviderRoot", () => {
     expect(() =>
       resolveProviderRoot(spec, home, { environment: { KIMI_CODE_HOME: "relative" } }),
     ).toThrow(/absolute/);
+  });
+
+  it("uses the selected oh-my-pi profile and its own migration state", () => {
+    const spec = PROVIDER_SPECS.omp;
+    const home = createFixtureDirectory(join(tmpdir(), "agentrinse-omp-"));
+    const state = join(home, "state");
+    const environment = { XDG_STATE_HOME: state, PI_PROFILE: "work" };
+    const current = (env: NodeJS.ProcessEnv) =>
+      resolveProviderRoot(spec, home, { platform: "linux", environment: env });
+    const profile = join("profiles", "work");
+    mkdirSync(join(state, "omp"), { recursive: true });
+    expect(current(environment)).toBe(join(home, ".omp", profile));
+    expect(current({ ...environment, OMP_PROFILE: "" })).toBe(join(state, "omp"));
+    expect(
+      current({ ...environment, OMP_PROFILE: "default", PI_CODING_AGENT_DIR: join(home, "other") }),
+    ).toBe(join(home, ".omp"));
+    mkdirSync(join(state, "omp", profile), { recursive: true });
+    expect(current(environment)).toBe(join(state, "omp", profile));
+    expect(() => current({ OMP_PROFILE: "../other" })).toThrow(/profile/);
+    expect(() => current({ PI_CONFIG_DIR: "../other" })).toThrow(/root/);
+    expect(() => current({ XDG_STATE_HOME: "relative" })).toThrow(/absolute/);
   });
 
   it("resolves the Goose state directory separately from data and configuration", () => {

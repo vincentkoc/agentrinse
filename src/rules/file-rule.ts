@@ -5,6 +5,7 @@ import { cursorMainLogTime, hasCursorHeader } from "./cursor/main-log.js";
 import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { gooseLogTime } from "./goose/dated-log.js";
 import { crushLogTime } from "./crush/dated-log.js";
+import { ompLog } from "./omp/process-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
@@ -50,6 +51,8 @@ export function providerFileActivity(
 ) {
   if ("cursorMainLog" in rule.match)
     return Math.max(cursorMainLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
+  if ("ompProcessLog" in rule.match)
+    return Math.max(ompLog(basename(target.relativePath))?.dayEnd ?? Infinity, target.mtimeMs);
   if ("gooseDatedLog" in rule.match)
     return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("crushDatedLog" in rule.match)
@@ -69,6 +72,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("cursorMainLog" in match || "gooseDatedLog" in match) return false; // Requires a dated parent.
   if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
   if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
+  if ("ompProcessLog" in match) return ompLog(name) !== undefined;
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)

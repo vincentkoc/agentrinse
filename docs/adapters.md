@@ -24,6 +24,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                  | CLI and server log storage                                       | Clean up dated CLI logs                                                                                                       |
 | <img width="22" src="client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)               | Logs and database in one data directory                          | Clean up rotated project logs                                                                                                 |
 | <img width="22" src="client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)           | Global logs and session storage                                  | Clean up rotated global logs                                                                                                  |
+| <img width="22" src="client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                 | Process logs for the selected profile                            | Clean up logs from exited processes                                                                                           |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -239,6 +240,14 @@ by default. Quit Kimi before cleaning `logs/kimi-code.log.1` through `.4`
 older than 30 days. AgentRinse keeps the current log, extra rotations,
 [per-session logs](https://github.com/MoonshotAI/kimi-code/blob/@moonshot-ai/kimi-code@2.10.1/packages/agent-core-v2/src/_base/log/logConfig.ts#L33-L39)
 and legacy `~/.kimi` data.
+
+### oh-my-pi
+
+[oh-my-pi writes one log per process and day](https://github.com/can1357/oh-my-pi/blob/v19.7.0/packages/utils/src/logger.ts#L176-L193).
+AgentRinse checks `logs/omp.YYYY-MM-DD.PID.log` and numbered rotations.
+The date and last write must both be at least 30 days old. A live or reused
+PID, or one whose status is unknown, keeps the file. Shared daily logs,
+audit files and session history stay in place.
 
 ### OpenCode
 

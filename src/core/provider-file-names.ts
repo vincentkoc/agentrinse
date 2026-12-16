@@ -2,6 +2,7 @@ import type { Dirent } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { ompLog } from "../rules/omp/process-log.js";
 import { geminiBackgroundPid } from "../rules/gemini/background-log.js";
 import { probePid } from "./process-identity.js";
 import { keepDatedLogs, newestDatedLogs } from "../rules/opencode/dated-logs.js";
@@ -42,8 +43,8 @@ export async function readNames(
 
 // A detached command may outlive Gemini. A reused or inaccessible PID
 // conservatively keeps the log, even when it has no current open handles.
-export function geminiLogInactive(name: string): boolean {
-  const pid = geminiBackgroundPid(name);
+export function processLogInactive(name: string, owner: "gemini" | "omp"): boolean {
+  const pid = owner === "omp" ? ompLog(name)?.pid : geminiBackgroundPid(name);
   return pid !== undefined && probePid(pid) === "dead";
 }
 

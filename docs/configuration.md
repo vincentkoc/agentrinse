@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -200,6 +200,11 @@ covers only `~/.crush`. AgentRinse never searches projects for this directory.
 
 Kimi Code uses `adapters.kimi.root`, then `$KIMI_CODE_HOME`, then
 `~/.kimi-code`. Select the global home directory. Session logs live separately.
+
+oh-my-pi uses `~/.omp` by default. `OMP_PROFILE` takes precedence over
+`PI_PROFILE`. A migrated profile uses its existing `$XDG_STATE_HOME/omp`
+directory on Linux and macOS. Set `adapters.omp.root` to the state directory
+that contains `logs` for a custom installation.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

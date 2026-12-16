@@ -10,12 +10,13 @@ import rule7 from "./goose/cli-log.json" with { type: "json" };
 import rule8 from "./grok/instrumentation-log.json" with { type: "json" };
 import rule9 from "./hermes/rotated-log.json" with { type: "json" };
 import rule10 from "./kimi/rotated-log.json" with { type: "json" };
-import rule11 from "./openclaw/shell-snapshot.json" with { type: "json" };
-import rule12 from "./opencode/dated-log.json" with { type: "json" };
-import rule13 from "./pi/tool-archive.json" with { type: "json" };
-import rule14 from "./qwen/debug-log.json" with { type: "json" };
-import rule15 from "./t3/server-trace.json" with { type: "json" };
-import rule16 from "./zed/rotated-log.json" with { type: "json" };
+import rule11 from "./omp/process-log.json" with { type: "json" };
+import rule12 from "./openclaw/shell-snapshot.json" with { type: "json" };
+import rule13 from "./opencode/dated-log.json" with { type: "json" };
+import rule14 from "./pi/tool-archive.json" with { type: "json" };
+import rule15 from "./qwen/debug-log.json" with { type: "json" };
+import rule16 from "./t3/server-trace.json" with { type: "json" };
+import rule17 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -36,6 +37,7 @@ export const fileRuleDefinitions = [
   rule14,
   rule15,
   rule16,
+  rule17,
 ];
 // oxfmt-ignore
 export const artifactNames = [

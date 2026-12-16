@@ -29,6 +29,7 @@
             "goose",
             "crush",
             "kimi",
+            "omp",
             "grok",
             "openclaw"
           ]
@@ -176,6 +177,17 @@
                 }
               },
               "required": ["cursorMainLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ompProcessLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["ompProcessLog"],
               "additionalProperties": false
             },
             {
