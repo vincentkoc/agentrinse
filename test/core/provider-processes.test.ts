@@ -89,6 +89,21 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes T3 Code owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("t3", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/t3 serve",
+            "411 node /opt/t3/dist/bin.mjs",
+            "412 /Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)",
+            "413 t3code-server",
+            "420 node inspect.js /data/t3/userdata/logs/server.trace.ndjson.1",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

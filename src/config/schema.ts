@@ -24,6 +24,7 @@ export const adapterIdSchema = z.enum([
   "hermes",
   "pi",
   "gemini",
+  "t3",
   "grok",
   "runtime",
   "git",

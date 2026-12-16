@@ -338,6 +338,7 @@ describe("ProviderAuditAdapter", () => {
     "hermes",
     "pi",
     "gemini",
+    "t3",
     "grok",
   ] as const)("defines a %s adapter root inside the synthetic home", (id) => {
     const root = PROVIDER_SPECS[id].defaultRoot("/fixture/home", "darwin");

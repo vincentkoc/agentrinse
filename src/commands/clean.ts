@@ -187,6 +187,7 @@ function scopedConfig(
     "hermes",
     "pi",
     "gemini",
+    "t3",
     "grok",
     "runtime",
     "docker",

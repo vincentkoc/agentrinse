@@ -159,6 +159,7 @@ export async function collectProviderFiles(
   for (const rule of fileRules) {
     if (
       rule.provider !== provider ||
+      (provider === "t3" && (options.environment ?? process.env).T3CODE_TRACE_FILE?.trim()) ||
       rule.discovery.kind === "native" ||
       (!providerRoot && rule.ownerRoot === "provider-root")
     )

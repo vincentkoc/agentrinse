@@ -1,0 +1,27 @@
+{
+  "id": "t3.server-trace",
+  "kind": "provider-file",
+  "provider": "t3",
+  "ownerRoot": "provider-root",
+  "directory": ["userdata", "logs"],
+  "match": {
+    "t3ServerTrace": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "T3 Code rotated server trace",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a T3 Code rotated server trace after 30 days",
+  "subject": "T3 Code rotated server traces",
+  "rootCode": "t3-server-trace-owner-contract",
+  "rootDetail": "T3 Code rotates server.trace.ndjson through ten default numbered slots. Provider events and terminal logs have separate owners.",
+  "tooRecentDetail": "The rotated server trace is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "T3_SERVER_TRACE_INSPECTION_FAILED",
+    "enumerationFailed": "T3_SERVER_TRACE_ENUMERATION_FAILED",
+    "truncated": "T3_SERVER_TRACE_ENUMERATION_TRUNCATED",
+    "limitLabel": "T3 Code rotated server trace cleanup"
+  }
+}

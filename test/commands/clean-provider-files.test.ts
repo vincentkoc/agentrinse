@@ -35,6 +35,7 @@ async function fixture() {
     hermes: { enabled: true, root: join(home, "hermes") },
     pi: { enabled: true, root: join(home, "pi") },
     gemini: { enabled: true, root: join(home, "gemini") },
+    t3: { enabled: true, root: join(home, "t3") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -79,7 +80,10 @@ async function fixture() {
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 describe.skipIf(process.platform === "win32")("clean --remove-provider-files", () => {
   it("previews exact filenames without state and frees bytes for just one provider at a time", async () => {
     const { options, zed, keep, debug, changelog, session, snapshot, layout } = await fixture();
@@ -252,6 +256,51 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     );
     expect((await cleanProviderFiles({ ...options, provider: "gemini" })).run).toBeUndefined();
     expect(await readFile(log, "utf8")).toBe("old");
+  });
+
+  it.each([
+    {
+      provider: "t3",
+      relativePath: "userdata/logs/server.trace.ndjson.1",
+      neighbors: [
+        "userdata/logs/server.trace.ndjson",
+        "userdata/logs/server.trace.ndjson.11",
+        "userdata/logs/terminals/run.log",
+        "userdata/logs/provider/events.log.1",
+        "userdata/statev2.sqlite",
+        "dev/logs/server.trace.ndjson.1",
+      ],
+    },
+  ])(
+    "removes only eligible $provider files and refuses active owners",
+    async ({ provider, relativePath, neighbors }) => {
+      const { options, old, idle } = await fixture();
+      const root = join(options.home, provider);
+      const target = await old(join(root, relativePath));
+      const keep = await Promise.all(neighbors.map((path) => old(join(root, path))));
+      const selection = { ...options, provider };
+      idle.mockResolvedValue({ status: "busy", pids: [123] });
+      expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+        "PROVIDER_ACTIVE",
+      );
+      expect(await readFile(target, "utf8")).toBe("old");
+      idle.mockResolvedValue({ status: "idle", pids: [] });
+      const result = await cleanProviderFiles(selection);
+      expect(JSON.parse(result.output).data).toMatchObject({
+        removed: [target],
+        reclaimedBytes: 3,
+      });
+      await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+      for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
+    },
+  );
+
+  it("keeps a numbered path configured as the active T3 Code trace", async () => {
+    const { options, old } = await fixture();
+    const path = await old(join(options.home, "t3", "userdata/logs/server.trace.ndjson.1"));
+    vi.stubEnv("T3CODE_TRACE_FILE", path);
+    expect((await cleanProviderFiles({ ...options, provider: "t3" })).run).toBeUndefined();
+    expect(await readFile(path, "utf8")).toBe("old");
   });
 
   it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {

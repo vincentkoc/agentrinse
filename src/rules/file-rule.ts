@@ -47,6 +47,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
   if ("geminiBackgroundLog" in match) return geminiBackgroundPid(name) !== undefined;
   if ("piToolArchive" in match)
     return /^(?:fd-v|ripgrep-)\d+\.\d+\.\d+-(?:x86_64|aarch64)-(?:apple-darwin|unknown-linux-musl)\.tar\.gz$/u.test(

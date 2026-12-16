@@ -18,6 +18,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     hermes: { enabled: true },
     pi: { enabled: true },
     gemini: { enabled: true },
+    t3: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },
