@@ -46,6 +46,77 @@ it("requires selection for credential caches and global system locations and kee
   expect(JSON.stringify(explicit)).not.toContain("private-material");
 });
 
+it.each([
+  ["homebrew.caskroom-arm64", "opt/homebrew/Caskroom"],
+  ["homebrew.caskroom-intel", "usr/local/Caskroom"],
+])("measures retained cask staging only when %s is named", async (rule, relative) => {
+  const { home, systemRoot, deps } = await fixture();
+  const path = join(systemRoot, relative);
+  const options = { home, rule: [rule], measure: true };
+  const lookup = (result: Awaited<ReturnType<typeof inventoryStorage>>) =>
+    result.data.areas.find((area) => area.rule === rule);
+  expect(lookup(await inventoryStorage(options, deps))).toMatchObject({ coverage: "missing" });
+
+  const stage = join(path, "sample-cask", "1.2.3");
+  const payload = join(stage, "installer.pkg");
+  await mkdir(stage, { recursive: true });
+  await writeFile(payload, "example");
+  const alternate = join(home, relative);
+  await mkdir(alternate, { recursive: true });
+  await writeFile(join(alternate, "unrelated.pkg"), "home-relative file");
+
+  expect(lookup(await inventoryStorage({ home }, deps))).toBeUndefined();
+  const systemWide = lookup(await inventoryStorage({ home, system: true, measure: true }, deps));
+  expect(systemWide).toMatchObject({ path, scope: "retained", coverage: "stat-only" });
+  expect(systemWide).not.toHaveProperty("measurement");
+  const statOnly = lookup(await inventoryStorage({ home, rule: [rule] }, deps));
+  expect(statOnly).toMatchObject({ path, scope: "retained", coverage: "stat-only" });
+  expect(statOnly).not.toHaveProperty("measurement");
+
+  const measured = await inventoryStorage(options, deps);
+  expect(lookup(measured)).toMatchObject({
+    path,
+    scope: "retained",
+    coverage: "tree-complete",
+    measurement: { extent: "complete", fileBytes: { files: 1, logicalBytes: "7" } },
+  });
+  expect(measured.data.reclaimableBytes).toBeNull();
+
+  await link(payload, join(stage, "hardlink.pkg"));
+  await symlink(alternate, join(stage, "linked"), "dir");
+  const protectedDir = join(stage, "sessions");
+  const mountedDir = join(stage, "mounted");
+  await mkdir(protectedDir);
+  await mkdir(mountedDir);
+  await writeFile(join(protectedDir, "history.jsonl"), "protected");
+  await writeFile(join(mountedDir, "mounted.pkg"), "withheld");
+  const mounted = {
+    ...deps,
+    readMounts: async () => {
+      const mounts = await deps.readMounts();
+      return [...mounts, { ...mounts[0]!, path: mountedDir, access: "network" as const }];
+    },
+  };
+  const partial = await inventoryStorage(options, mounted);
+  expect(lookup(partial)).toMatchObject({
+    scope: "retained",
+    coverage: "tree-partial",
+    measurement: {
+      extent: "lower-bound",
+      excluded: 3,
+      fileBytes: { files: 1, logicalBytes: "7" },
+    },
+  });
+  expect(JSON.stringify(partial)).not.toContain("history.jsonl");
+  expect(lookup(await inventoryStorage({ ...options, maxEntries: "1" }, deps))).toMatchObject({
+    coverage: "tree-partial",
+    measurement: { extent: "lower-bound", reason: "entry-limit" },
+  });
+  await expect(inventoryStorage(options, { ...deps, platform: "linux" })).rejects.toThrow(
+    "Unknown storage rule on this platform",
+  );
+});
+
 it("binds protected roots by rule and keeps project directories opaque across a symlink", async () => {
   const { home, deps } = await fixture();
   const project = join(home, "project"),

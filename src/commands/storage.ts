@@ -234,7 +234,10 @@ export async function inventoryStorage(
     if (!requested && (explicitLocations || optIn)) continue;
     if (!selected(storageFamily(scope))) continue;
     const area = { rule: id, owner, path, scope, reason };
-    const measure = Boolean(options.measure && measureTree);
+    // System-wide discovery keeps retained roots opaque unless a named rule opts in.
+    const measure = Boolean(
+      options.measure && measureTree && (scope !== "retained" || rules.has(id)),
+    );
     if (
       base !== "system" &&
       mounts &&
