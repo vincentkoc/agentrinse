@@ -18,6 +18,7 @@ const childMatchers = [
   ["kimiRotatedLog", "kimi", "logs", "agent-log-store"],
   ["cursorMainLog", "cursor", "logs", "agent-log-store"],
   ["ompProcessLog", "omp", "logs", "agent-log-store"],
+  ["dshStartupReport", "dsh", "logs", "agent-log-store"],
   ["t3ServerTrace", "t3", "userdata/logs", "agent-log-store"],
   ["geminiBackgroundLog", "gemini", "tmp/background-processes", "agent-log-store"],
   ["piToolArchive", "pi", "bin", "agent-cache"],
@@ -47,6 +48,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ kimiRotatedLog: z.literal(true) }),
       z.strictObject({ cursorMainLog: z.literal(true) }),
       z.strictObject({ ompProcessLog: z.literal(true) }),
+      z.strictObject({ dshStartupReport: z.literal(true) }),
       z.strictObject({ t3ServerTrace: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),
@@ -94,6 +96,7 @@ export const providerFileRuleSchema = z
               rule.directory.join("/") !== directory ||
               rule.resourceKind !== kind)),
       ) ||
+      (rule.provider === "dsh" && !rule.contentPrefix) ||
       (rule.provider === "grok" &&
         (rule.discovery.kind !== "exact" ||
           rule.directory.join("/") !== "logs" ||

@@ -194,6 +194,7 @@ function scopedConfig(
     "crush",
     "kimi",
     "omp",
+    "dsh",
     "grok",
     "runtime",
     "docker",

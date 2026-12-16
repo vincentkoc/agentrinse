@@ -1,0 +1,28 @@
+{
+  "id": "dsh.startup-report",
+  "kind": "provider-file",
+  "provider": "dsh",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "dshStartupReport": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "DeepSeek Harness startup report",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a DeepSeek Harness startup report after 30 days",
+  "subject": "DeepSeek Harness startup reports",
+  "rootCode": "dsh-startup-report-owner-contract",
+  "rootDetail": "DeepSeek Harness creates a private startup failure report with a UTC timestamp, a random UUID and a diagnostic warning. Other logs and session exports are separate.",
+  "tooRecentDetail": "The startup report is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "DSH_STARTUP_REPORT_INSPECTION_FAILED",
+    "enumerationFailed": "DSH_STARTUP_REPORT_ENUMERATION_FAILED",
+    "truncated": "DSH_STARTUP_REPORT_ENUMERATION_TRUNCATED",
+    "limitLabel": "DeepSeek Harness startup report cleanup"
+  },
+  "contentPrefix": "WARNING: Raw diagnostics may contain configuration or credential values"
+}

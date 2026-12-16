@@ -25,6 +25,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     crush: { enabled: true },
     kimi: { enabled: true },
     omp: { enabled: true },
+    dsh: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },
