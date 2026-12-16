@@ -133,7 +133,7 @@ export const ownerDatabaseMaintenanceActionSchema = z.object({
   target: ownerDatabaseMaintenanceTargetSchema,
 });
 
-export const providerMutationIdSchema = z.enum([
+const providerMutationIds = [
   "claude",
   "cursor",
   "copilot",
@@ -157,7 +157,9 @@ export const providerMutationIdSchema = z.enum([
   "deepagents",
   "grok",
   "openclaw",
-]);
+] as const;
+
+export const providerMutationIdSchema = z.enum(providerMutationIds);
 
 export const providerFileIdentitySchema = z.object({
   path: z.string().min(1),
@@ -196,31 +198,17 @@ function providerFileQuarantineActionFor<T extends ProviderMutationId>(provider:
   });
 }
 
-export const providerFileQuarantineActionSchema = z.discriminatedUnion("adapter", [
-  providerFileQuarantineActionFor("claude"),
-  providerFileQuarantineActionFor("cursor"),
-  providerFileQuarantineActionFor("copilot"),
-  providerFileQuarantineActionFor("zed"),
-  providerFileQuarantineActionFor("opencode"),
-  providerFileQuarantineActionFor("hermes"),
-  providerFileQuarantineActionFor("pi"),
-  providerFileQuarantineActionFor("gemini"),
-  providerFileQuarantineActionFor("t3"),
-  providerFileQuarantineActionFor("cline"),
-  providerFileQuarantineActionFor("qwen"),
-  providerFileQuarantineActionFor("goose"),
-  providerFileQuarantineActionFor("crush"),
-  providerFileQuarantineActionFor("kimi"),
-  providerFileQuarantineActionFor("omp"),
-  providerFileQuarantineActionFor("dsh"),
-  providerFileQuarantineActionFor("nanobot"),
-  providerFileQuarantineActionFor("continue"),
-  providerFileQuarantineActionFor("kilo"),
-  providerFileQuarantineActionFor("vibe"),
-  providerFileQuarantineActionFor("deepagents"),
-  providerFileQuarantineActionFor("grok"),
-  providerFileQuarantineActionFor("openclaw"),
-]);
+// Array.map widens the tuple. Keep each adapter paired with its own target provider.
+type QuarantineBranches<Ids extends readonly ProviderMutationId[]> = {
+  -readonly [K in keyof Ids]: ReturnType<typeof providerFileQuarantineActionFor<Ids[K]>>;
+};
+
+export const providerFileQuarantineActionSchema = z.discriminatedUnion(
+  "adapter",
+  providerMutationIds.map(providerFileQuarantineActionFor) as QuarantineBranches<
+    typeof providerMutationIds
+  >,
+);
 
 export const plannedActionSchema = z.union([
   artifactRemoveActionSchema,

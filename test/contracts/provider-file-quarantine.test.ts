@@ -1,8 +1,12 @@
 import { readFile } from "node:fs/promises";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { providerFileQuarantineActionSchema } from "../../src/contracts/action.js";
+import {
+  providerFileQuarantineActionSchema,
+  type ProviderFileQuarantineAction,
+  type ProviderMutationId,
+} from "../../src/contracts/action.js";
 import { providerFileQuarantineEntrySchema } from "../../src/contracts/provider-file-quarantine.js";
 
 const target = {
@@ -65,6 +69,16 @@ describe("provider-file quarantine contracts", () => {
 
     expect(entry.status).toBe("quarantined");
     expect(entry.target.contentSha256).toHaveLength(64);
+  });
+
+  it("narrows the target provider with the adapter", () => {
+    type Owners = {
+      [Id in ProviderMutationId]: Extract<
+        ProviderFileQuarantineAction,
+        { adapter: Id }
+      >["target"]["provider"];
+    };
+    expectTypeOf<Owners>().toEqualTypeOf<{ [Id in ProviderMutationId]: Id }>();
   });
 
   it("requires the action adapter to own the target", () => {
