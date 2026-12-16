@@ -4,6 +4,8 @@ audit first. clean deliberately. recover when it matters.
 
 See how much disk space coding agents use. Preview cleanup from the checkout you want to keep. AgentRinse protects active work, branches, stashes and chat history.
 
+Choose which build directories to clean and how long to keep them. To support a new tool or cache, [adapt an existing rule](https://github.com/vincentkoc/agentrinse/blob/main/docs/cleanup-rules.md#add-a-rule-and-its-fixture). Schedule AgentRinse with cron to [run cleanup in the background](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#closeout-profile) before old builds fill your disk.
+
 ```sh
 npm install -g agentrinse
 agentrinse worktrees --measure
@@ -22,7 +24,7 @@ agentrinse clean --profile closeout --max-risk recoverable
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Sessions, process logs         | Read-only                                                                                                                            |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state, logs              | Quarantine `Zed.log.old`                                                                                                             |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Snapshots, server logs         | Read-only                                                                                                                            |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/) (opt-in)             | Sessions, memory, worktrees    | Quarantine old shell snapshots                                                                                                       |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees    | Quarantine old shell snapshots                                                                                                       |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory, logs         | Read-only                                                                                                                            |
 
 ## cleanup and recovery
