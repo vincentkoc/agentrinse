@@ -1,5 +1,7 @@
 import { open, type FileHandle } from "node:fs/promises";
 
+import { nativeError, unsupportedOperation } from "./native-error.js";
+
 export type LockedFileIdentity = {
   path: string;
   device: number;
@@ -49,33 +51,9 @@ type HeldFile = {
 
 const nativeLockPromises = new Map<NodeJS.Platform, Promise<NativeLock>>();
 
-function errnoName(errnoNames: Record<string, number>, value: number): string {
-  return Object.entries(errnoNames).find(([, errno]) => errno === value)?.[0] ?? "EIO";
-}
-
-function lockError(
-  path: string,
-  errnoNames: Record<string, number>,
-  errno: number,
-): NodeJS.ErrnoException {
-  const code = errnoName(errnoNames, errno);
-  const error = new Error(`could not hold exclusive SQLite access for ${path}: ${code}`) as
-    | NodeJS.ErrnoException
-    | Error;
-  (error as NodeJS.ErrnoException).code = code;
-  (error as NodeJS.ErrnoException).errno = errno;
-  (error as NodeJS.ErrnoException).path = path;
-  (error as NodeJS.ErrnoException).syscall = "lockf";
-  return error;
-}
-
 async function loadNativeLock(platform: NodeJS.Platform): Promise<NativeLock> {
   if (!["darwin", "linux"].includes(platform)) {
-    const error = new Error(
-      `exclusive SQLite file locking is unsupported on ${platform}`,
-    ) as NodeJS.ErrnoException;
-    error.code = "ENOTSUP";
-    throw error;
+    throw unsupportedOperation(`exclusive SQLite file locking is unsupported on ${platform}`);
   }
 
   const { default: koffi } = await import("koffi");
@@ -159,7 +137,12 @@ export async function acquireDatabaseExclusion(
       handles.set(path, handle);
       const locked = nativeLock.lock(handle.fd);
       if (locked.result !== 0) {
-        throw lockError(path, nativeLock.errnoNames, locked.errno);
+        throw nativeError(
+          `could not hold exclusive SQLite access for ${path}`,
+          { path, syscall: "lockf" },
+          nativeLock.errnoNames,
+          locked.errno,
+        );
       }
       const stats = await handle.stat();
       await handle.chmod(stats.mode & ~0o222);
