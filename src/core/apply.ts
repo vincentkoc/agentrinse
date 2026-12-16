@@ -6,6 +6,7 @@ import { agentRinseConfigSchema, type AgentRinseConfig } from "../config/schema.
 import type {
   ArtifactRemoveAction,
   DatabaseVacuumAction,
+  OwnerDatabaseMaintenanceAction,
   ProviderFileQuarantineAction,
   WorktreeQuarantineAction,
 } from "../contracts/action.js";
@@ -38,6 +39,17 @@ import {
   type DatabaseRevalidationResult,
 } from "./database-revalidation.js";
 import { CommandInterruptedError } from "./interruption.js";
+import {
+  executeOwnerDatabaseMaintenance,
+  OwnerDatabaseExecutionError,
+  type ExecuteOwnerDatabaseMaintenanceOptions,
+  type OwnerDatabaseExecutionResult,
+} from "./owner-db-executor.js";
+import type { OwnerDatabaseDependencies } from "./owner-db-maintenance.js";
+import {
+  revalidateOwnerDatabaseMaintenance,
+  type OwnerDatabaseRevalidationResult,
+} from "./owner-db-revalidation.js";
 import { verifyCleanupPlan } from "./plan-verification.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
 import {
@@ -109,6 +121,16 @@ export type ApplyDependencies = {
     action: DatabaseVacuumAction,
     options: ExecuteDatabaseVacuumOptions,
   ) => Promise<DatabaseExecutionResult>;
+  /** Runner, filesystem, and free-space probes for owner database hooks. */
+  ownerDatabase?: OwnerDatabaseDependencies;
+  revalidateOwnerDatabase?: (
+    action: OwnerDatabaseMaintenanceAction,
+    config: AgentRinseConfig,
+  ) => Promise<OwnerDatabaseRevalidationResult>;
+  executeOwnerDatabase?: (
+    action: OwnerDatabaseMaintenanceAction,
+    options: ExecuteOwnerDatabaseMaintenanceOptions,
+  ) => Promise<OwnerDatabaseExecutionResult>;
   revalidateProviderFile?: (
     action: ProviderFileQuarantineAction,
   ) => Promise<ProviderFileRevalidationResult>;
@@ -224,9 +246,19 @@ export async function applyCleanupPlan(options: ApplyCleanupPlanOptions): Promis
               ? options.dependencies?.revalidateProviderFile === undefined
                 ? await revalidateProviderFileQuarantine(action, plan.home, config, { clock })
                 : await options.dependencies.revalidateProviderFile(action)
-              : options.dependencies?.revalidateDatabase === undefined
-                ? await revalidateDatabaseVacuum(action, plan.home, config)
-                : await options.dependencies.revalidateDatabase(action, plan.home, config);
+              : action.type === "database.owner-maintenance"
+                ? await (
+                    options.dependencies?.revalidateOwnerDatabase ??
+                    ((selectedAction, selectedConfig) =>
+                      revalidateOwnerDatabaseMaintenance(
+                        selectedAction,
+                        selectedConfig,
+                        options.dependencies?.ownerDatabase,
+                      ))
+                  )(action, await currentPolicy())
+                : options.dependencies?.revalidateDatabase === undefined
+                  ? await revalidateDatabaseVacuum(action, plan.home, config)
+                  : await options.dependencies.revalidateDatabase(action, plan.home, config);
       if (revalidation.status === "stale") {
         await journal.updateAction(action.actionId, {
           status: "skipped-stale",
@@ -568,6 +600,97 @@ export async function applyCleanupPlan(options: ApplyCleanupPlanOptions): Promis
           quarantinedBytes: result.quarantinedBytes,
           quarantineEntryId: result.quarantineEntryId,
           quarantinePath: result.quarantinePath,
+        });
+      } else if (action.type === "database.owner-maintenance") {
+        const recorded = {
+          hookId: action.target.hookId,
+          rollback: action.target.rollback,
+        };
+        await journal.updateAction(action.actionId, { status: "applying", ...recorded });
+        throwIfInterrupted(options.signal);
+
+        let result: OwnerDatabaseExecutionResult;
+        try {
+          // This action type was revalidated by the owner revalidator above.
+          const ownerRevalidation = revalidation as OwnerDatabaseRevalidationResult;
+          if (ownerRevalidation.status !== "eligible")
+            throw new OwnerDatabaseExecutionError(
+              "owner database hook was not revalidated",
+              "skipped-stale",
+              "OWNER_DB_HOOK_CHANGED",
+            );
+          result = await (
+            options.dependencies?.executeOwnerDatabase ?? executeOwnerDatabaseMaintenance
+          )(action, {
+            hook: ownerRevalidation.hook,
+            dependencies: {
+              ...options.dependencies?.ownerDatabase,
+              recheckPolicy: async () => {
+                if (sha256Json(await currentPolicy()) !== plan.configDigest)
+                  throw new OwnerDatabaseExecutionError(
+                    "owner database maintenance policy changed after planning",
+                    "skipped-stale",
+                    "OWNER_DB_POLICY_CHANGED",
+                  );
+              },
+              authorization: {
+                expiresAtMs: Date.parse(plan.expiresAt),
+                now: clock,
+              },
+            },
+          });
+        } catch (error) {
+          if (error instanceof CommandInterruptedError) {
+            throw error;
+          }
+          const executionError = error instanceof OwnerDatabaseExecutionError ? error : undefined;
+          await journal.updateAction(action.actionId, {
+            status: executionError?.outcome ?? "failed",
+            completedAt: clock().toISOString(),
+            ...recorded,
+            ...(executionError?.ownerStderr === undefined
+              ? {}
+              : { ownerStderr: executionError.ownerStderr }),
+            diagnostic: {
+              severity: executionError?.outcome === "skipped-stale" ? "warning" : "error",
+              code: executionError?.diagnosticCode ?? "OWNER_DB_MAINTENANCE_FAILED",
+              message: error instanceof Error ? error.message : String(error),
+              adapter: action.adapter,
+              resourceId: action.resourceId,
+            },
+          });
+          if (executionError?.outcome === "skipped-stale") {
+            throwIfInterrupted(options.signal);
+            continue;
+          }
+          break;
+        }
+
+        await journal.updateAction(action.actionId, {
+          status: "applied",
+          completedAt: clock().toISOString(),
+          ...recorded,
+          reclaimedBytes: result.reclaimedBytes,
+          owner: result.owner,
+          ownerStatus: result.ownerStatus,
+          originalBytes: result.originalBytes,
+          compactedBytes: result.compactedBytes,
+          ownerFileBytesBefore: result.ownerFileBytesBefore,
+          ownerFileBytesAfter: result.ownerFileBytesAfter,
+          ownerSteps: result.ownerSteps,
+          ...(result.ownerStderr === undefined ? {} : { ownerStderr: result.ownerStderr }),
+          ...(result.ownerStatus === "stopped"
+            ? {
+                diagnostic: {
+                  severity: "warning" as const,
+                  code: "OWNER_DB_MAINTENANCE_STOPPED",
+                  message:
+                    "The owner stopped maintenance before completing every step; run a fresh audit to continue.",
+                  adapter: action.adapter,
+                  resourceId: action.resourceId,
+                },
+              }
+            : {}),
         });
       } else {
         await journal.updateAction(action.actionId, {

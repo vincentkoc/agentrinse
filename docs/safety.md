@@ -202,6 +202,56 @@ database, sidecars, and offline owner state. Normal post-vacuum writes disable
 automatic undo but do not block purge while the canonical database still
 matches the pinned Codex schema contract.
 
+## Owner Database Maintenance Boundary
+
+`database.owner-maintenance` is `experimental` and excluded by every lower risk
+ceiling. The database owner performs the maintenance. AgentRinse does not open
+or write the database and keeps no rollback copy.
+
+Hooks are registered only in AgentRinse's user configuration. Project files
+cannot add or change them. AgentRinse runs the registered argv with `execFile`
+and no shell, from `/`, with only `PATH`, `HOME`, and `LANG` in the environment,
+a per-hook timeout, and a 1 MiB stdout limit.
+
+Before every report and again immediately before apply, AgentRinse checks:
+
+- the executable is absolute, a regular file (not a symlink), executable, owned
+  by the current user or root, and not writable by group or other users
+- the executable's directory is a real directory owned by the current user or
+  root and not writable by group or other users
+- the database is absolute, a regular file (not a symlink), owned by the
+  current user, and not writable by group or other users
+- no non-empty `<database>-journal` (`database-hot-journal`) and no non-empty
+  `<database>-wal` (`database-wal-not-empty`)
+- the owner report matches the strict contract schema
+- the reported path equals the registered path, and the reported device,
+  inode, and bytes equal AgentRinse's own `lstat` before and after the report
+  (`owner-db-identity-mismatch`)
+- when the steps include `vacuum`, AgentRinse measures free space itself and
+  requires the larger of `requiredFreeBytes` and twice the database size
+  (`owner-db-free-space-insufficient`)
+- no owner blockers (`owner-db-blocker`), `appliable: true`, and
+  `reclaimableBytes` at least `minReclaimBytes`
+  (`database-compaction-not-needed`)
+- explicit `audit --allow-owner-db-maintenance`
+  (`owner-db-maintenance-not-authorized`)
+
+A timeout, non-zero exit, oversize output, or invalid JSON protects only that
+hook with `unknown` confidence. The rest of the audit continues. Reports run
+inside the audit collection phase, so `audit.phaseTimeoutMs` also bounds them;
+a cancelled phase kills the running report. Apply is not cancelled mid-call.
+
+Apply also requires the same hook digest (a SHA-256 of the normalized
+registration), device, inode, bytes, and owner fingerprint as the plan, and an
+unchanged policy digest. Any difference skips the action as stale. AgentRinse
+then runs `--apply --expect <fingerprint>`, validates the result, measures the
+file itself, and journals the owner status, byte counts, steps, bounded stderr,
+and the owner's rollback argv. An owner refusal is recorded as `failed`.
+
+Undo does not run the owner's rollback. `show run` and `undo` print the
+recorded rollback argv as manual guidance. See
+[Owner Database Maintenance](recovery.md#owner-database-maintenance).
+
 ## Recoverable Worktree Boundary
 
 `worktree.quarantine` is the only whole-worktree mutation. It is

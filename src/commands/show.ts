@@ -16,6 +16,36 @@ export type ShowCommandResult<T> = {
   output: string;
 };
 
+type OwnerDatabaseExecution = Extract<
+  CleanupRun["actions"][number],
+  { type: "database.owner-maintenance" }
+>;
+
+/** AgentRinse never runs owner rollback commands; it only shows them. */
+export function ownerRollbackGuidance(action: OwnerDatabaseExecution): string | undefined {
+  return action.rollback === undefined || action.rollback.length === 0
+    ? undefined
+    : action.rollback.map((argument) => JSON.stringify(argument)).join(" ");
+}
+
+function renderOwnerDatabaseDetails(action: OwnerDatabaseExecution): string[] {
+  const lines: string[] = [];
+  if (action.hookId !== undefined) lines.push(`  owner hook: ${action.hookId}`);
+  if (action.ownerStatus !== undefined)
+    lines.push(`  owner status: ${action.owner ?? "owner"} ${action.ownerStatus}`);
+  if (action.originalBytes !== undefined && action.compactedBytes !== undefined)
+    lines.push(`  database bytes: ${action.originalBytes} -> ${action.compactedBytes}`);
+  if (action.ownerStderr !== undefined)
+    lines.push(`  owner stderr: ${action.ownerStderr.trim().split("\n").join(" | ")}`);
+  const rollback = ownerRollbackGuidance(action);
+  lines.push(
+    rollback === undefined
+      ? "  owner rollback: none recorded; AgentRinse keeps no rollback copy for this action"
+      : `  owner rollback (manual, not run by AgentRinse): ${rollback}`,
+  );
+  return lines;
+}
+
 function renderRunDetails(run: CleanupRun): string {
   const lines = [
     `run ${run.runId}: ${run.status}`,
@@ -43,6 +73,9 @@ function renderRunDetails(run: CleanupRun): string {
     }
     if (action.type === "database.vacuum" && action.backupPath !== undefined) {
       lines.push(`  rollback copy: ${action.backupPath}`);
+    }
+    if (action.type === "database.owner-maintenance") {
+      lines.push(...renderOwnerDatabaseDetails(action));
     }
   }
 

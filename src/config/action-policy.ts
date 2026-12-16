@@ -9,6 +9,7 @@ import type {
 } from "../contracts/action.js";
 import { matchProviderFilePolicy, providerFileActivity } from "../rules/file-rule.js";
 import { isProviderEnabled } from "../adapters/provider-specs.js";
+import { ownerHookDigest } from "../core/owner-db-maintenance.js";
 
 export function validateRecoveryWindow(
   action: ProviderFileQuarantineAction,
@@ -81,5 +82,15 @@ export function actionMeetsPolicy(
       );
     case "database.vacuum":
       return isProviderEnabled(config, "codex") && config.codexVacuum?.enabled !== false;
+    case "database.owner-maintenance": {
+      // The registration that produced the audit must still be the exact enabled hook.
+      const hook = config.ownerDatabaseHooks?.find(({ id }) => id === action.target.hookId);
+      return (
+        hook !== undefined &&
+        hook.enabled !== false &&
+        resolve(hook.database) === resolve(action.target.path) &&
+        ownerHookDigest(hook) === action.target.hookDigest
+      );
+    }
   }
 }

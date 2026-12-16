@@ -72,6 +72,8 @@ The project follows semantic versioning after its first supported release.
 
 - macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
 
+- Register an owner's database maintenance command in `ownerDatabaseHooks` to let it compact its own SQLite database. `audit --allow-owner-db-maintenance` proposes an experimental action. AgentRinse checks the command, file identity and free space itself, never opens the database and shows the owner's rollback command instead of running it.
+
 ### Changed
 
 - The README compares eight agent integrations and shows which cleanup actions you can undo. It also explains how to extend the rules and schedule cleanup with cron. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.

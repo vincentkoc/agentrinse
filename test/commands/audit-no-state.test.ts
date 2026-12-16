@@ -125,6 +125,15 @@ describe("stateless provider audit", () => {
         allowOfflineVacuum: true,
       }),
     ).rejects.toThrow("--quick does not accept --allow-offline-vacuum");
+    await expect(
+      executeAuditCommand({
+        home: missingHome,
+        quick: true,
+        json: true,
+        providers: "codex",
+        allowOwnerDbMaintenance: true,
+      }),
+    ).rejects.toThrow("--quick does not accept --allow-owner-db-maintenance");
     expect(emitted).toEqual([]);
   });
 

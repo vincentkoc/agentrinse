@@ -18,6 +18,13 @@ export function policyCatalog(config: AgentRinseConfig) {
       enabled: config.codexVacuum?.enabled ?? true,
       requires: "--allow-offline-vacuum and experimental risk",
     },
+    ownerDatabaseHooks: {
+      registered: (config.ownerDatabaseHooks ?? []).map(({ id, enabled }) => ({
+        id,
+        enabled: enabled ?? true,
+      })),
+      requires: "--allow-owner-db-maintenance and experimental risk",
+    },
     providerRules: fileRules.map((rule) => ({
       id: rule.id,
       provider: rule.provider,

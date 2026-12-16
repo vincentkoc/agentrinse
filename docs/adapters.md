@@ -36,6 +36,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | Build outputs                                                                                                        | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
 | Docker                                                                                                               | Images, containers and Buildx cache (opt-in)                     | Read-only                                                                                                                     |
 | Runtimes                                                                                                             | Selected executable and Claude versions (opt-in)                 | Read-only                                                                                                                     |
+| Owner database hooks                                                                                                 | Databases whose owner registered a maintenance command (opt-in)  | [Owner-native compaction](#owner-database-hooks)                                                                              |
 
 ## Artifact Rules
 
@@ -475,3 +476,54 @@ Docker resource is protected and no prune command exists. Buildx prune
 re-resolves context and builder names in its own process and exposes no
 conditional daemon/worker identity binding, so post-validation cannot prevent
 the command from targeting a replacement owner.
+
+### Owner Database Hooks
+
+The `owner-db` adapter lets a database's owner compact its own local SQLite
+database. AgentRinse never opens or writes the database. The owner exposes a
+command that implements the `agentrinse-db-maintenance.v1` contract, and you
+register that command in AgentRinse's own user configuration. AgentRinse
+never reads hooks from project files.
+
+```json
+{
+  "schemaVersion": 1,
+  "ownerDatabaseHooks": [
+    {
+      "id": "gwt",
+      "database": "/home/<user>/.local/state/gwt-finish/lifecycle.sqlite",
+      "command": [
+        "/home/<user>/dotfiles/bin/agent-worktree-ops/agent-worktree-finish",
+        "maintenance"
+      ],
+      "timeoutMs": 600000,
+      "minReclaimBytes": 268435456
+    }
+  ]
+}
+```
+
+`id` must match `^[a-z0-9][a-z0-9.-]*$` and be unique. `database` and the first
+`command` element must be absolute. `timeoutMs` defaults to 120,000 (maximum
+600,000). The gwt apply can take minutes on a multi-gigabyte ledger, so give
+it the maximum. `minReclaimBytes` defaults to 256 MiB. Set `"enabled": false` to keep a
+registration without running it.
+
+AgentRinse appends fixed arguments to the registered argv:
+
+- `--report` must exit 0 and print one JSON object with `schema`, `owner`,
+  `engine: "sqlite"`, `database` (`path`, `device`, `inode`, `bytes`,
+  `fingerprint`), `journalMode`, `pageSize`, `freePages`, `reclaimableBytes`,
+  `requiredFreeBytes`, `freeBytes`, `appliable`, `shrinks`, `blockers`, `steps`,
+  `lock`, `pending`, and `rollback`. Unknown top-level keys make the report
+  invalid.
+- `--apply --expect <fingerprint>` must exit 0 and print one JSON object with
+  `schema`, `owner`, `database`, `status` (`complete` or `stopped`),
+  `fileBytesBefore`, `fileBytesAfter`, and `steps`. A non-zero exit is an owner
+  refusal; AgentRinse records at most 2 KiB of its stderr.
+
+`audit --allow-owner-db-maintenance` may propose `database.owner-maintenance`.
+The action is `experimental`, so planning and apply also need
+`--max-risk experimental`. Without the flag, findings are protected with
+`owner-db-maintenance-not-authorized`. The safety checks are listed in
+[Owner Database Maintenance Boundary](safety.md#owner-database-maintenance-boundary).

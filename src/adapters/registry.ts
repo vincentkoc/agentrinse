@@ -9,6 +9,7 @@ import { ReachabilityIndex, type ReachabilityRoot } from "../core/reachability.j
 import { ArtifactAuditAdapter } from "./artifacts/adapter.js";
 import { DockerAuditAdapter } from "./docker/adapter.js";
 import { GitWorktreeAuditAdapter, type GitWorktreeDependencies } from "./git/adapter.js";
+import { OwnerDatabaseAuditAdapter } from "./owner-db.js";
 import { ProviderAuditAdapter } from "./provider-adapter.js";
 import {
   isProviderEnabled,
@@ -17,6 +18,7 @@ import {
   type ProviderAdapterId,
 } from "./provider-specs.js";
 import { RuntimeAuditAdapter } from "./runtime/adapter.js";
+import type { OwnerDatabaseDependencies } from "../core/owner-db-maintenance.js";
 
 const PROVIDER_ID_SET = new Set<string>(PROVIDER_IDS);
 
@@ -34,6 +36,8 @@ export type AuditAdapterRegistryOptions = {
   environment?: NodeJS.ProcessEnv;
   reachability?: ReachabilityIndex;
   allowOfflineVacuum?: boolean;
+  allowOwnerDbMaintenance?: boolean;
+  ownerDatabaseDependencies?: OwnerDatabaseDependencies;
   processProbe?: (path: string) => Promise<ProcessOwnershipResult>;
 };
 
@@ -180,6 +184,20 @@ export function createAuditAdapters(
       new DockerAuditAdapter(undefined, {
         builderOverride,
         environment,
+      }),
+    );
+  }
+
+  const ownerHooks = (config.ownerDatabaseHooks ?? []).filter((hook) => hook.enabled !== false);
+  if (ownerHooks.length > 0) {
+    adapters.push(
+      new OwnerDatabaseAuditAdapter({
+        hooks: ownerHooks,
+        maintenanceAuthorized: options.allowOwnerDbMaintenance ?? false,
+        dependencies: {
+          environment: options.environment ?? process.env,
+          ...options.ownerDatabaseDependencies,
+        },
       }),
     );
   }

@@ -70,6 +70,15 @@ export const cleanupPlanSchema = z
           message: "database reclaim estimate cannot exceed the database size",
           path: ["actions", index, "expectedReclaimBytes"],
         });
+      } else if (
+        action.type === "database.owner-maintenance" &&
+        action.expectedReclaimBytes > action.target.bytes
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "database reclaim estimate cannot exceed the database size",
+          path: ["actions", index, "expectedReclaimBytes"],
+        });
       }
       expectedReclaimBytes += action.expectedReclaimBytes;
     }

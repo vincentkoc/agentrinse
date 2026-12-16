@@ -107,6 +107,30 @@ const pinSchema = z.union([
     .strict(),
 ]);
 
+export const OWNER_DATABASE_HOOK_DEFAULT_TIMEOUT_MS = 120_000;
+export const OWNER_DATABASE_HOOK_DEFAULT_MIN_RECLAIM_BYTES = 256 * 1024 * 1024;
+
+// Registered only in AgentRinse's own user config. AgentRinse never reads hooks
+// from project files and never runs them through a shell.
+export const ownerDatabaseHookSchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9][a-z0-9.-]*$/u, "owner database hook id is invalid"),
+  database: z.string().min(1).refine(isAbsolute, "owner database path must be absolute"),
+  command: z
+    .array(z.string().min(1))
+    .min(1)
+    .refine(
+      (command) => command.length > 0 && isAbsolute(command[0]!),
+      "owner database command must be absolute",
+    ),
+  timeoutMs: z.number().int().min(1).max(600_000).default(OWNER_DATABASE_HOOK_DEFAULT_TIMEOUT_MS),
+  minReclaimBytes: z
+    .number()
+    .int()
+    .nonnegative()
+    .default(OWNER_DATABASE_HOOK_DEFAULT_MIN_RECLAIM_BYTES),
+  enabled: z.boolean().optional(),
+});
+
 export const agentRinseConfigSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -169,6 +193,8 @@ export const agentRinseConfigSchema = z
         ...DEFAULT_WORKTREE_RETENTION,
       })),
     codexVacuum: z.strictObject({ enabled: z.boolean().optional() }).optional(),
+    // Absent means no hooks; optional keeps existing config digests stable.
+    ownerDatabaseHooks: z.array(ownerDatabaseHookSchema).optional(),
     providerRules: providerRulesSchema.optional(),
     storage: storageOptionsSchema.optional(),
     pins: z.array(pinSchema).default([]),
@@ -185,6 +211,28 @@ export const agentRinseConfigSchema = z
       .default(() => ({ ttlMinutes: 30, maxRisk: "safe" as const })),
   })
   .superRefine((config, context) => {
+    const hookIds = new Set<string>();
+    const hookDatabases = new Set<string>();
+    for (const [index, hook] of (config.ownerDatabaseHooks ?? []).entries()) {
+      if (hookIds.has(hook.id)) {
+        context.addIssue({
+          code: "custom",
+          message: "owner database hook ids must be unique",
+          path: ["ownerDatabaseHooks", index, "id"],
+        });
+      }
+      hookIds.add(hook.id);
+      const database = resolve(hook.database);
+      if (hookDatabases.has(database)) {
+        context.addIssue({
+          code: "custom",
+          message: "owner database hook databases must be unique",
+          path: ["ownerDatabaseHooks", index, "database"],
+        });
+      }
+      hookDatabases.add(database);
+    }
+
     const roots = new Set<string>();
     const targets: { path: string; projectIndex: number }[] = [];
 
@@ -225,4 +273,5 @@ export type AdapterId = z.infer<typeof adapterIdSchema>;
 export type { ArtifactName };
 export type ArtifactProject = z.infer<typeof artifactProjectSchema>;
 export type Pin = z.infer<typeof pinSchema>;
+export type OwnerDatabaseHook = z.infer<typeof ownerDatabaseHookSchema>;
 export type AgentRinseConfig = z.infer<typeof agentRinseConfigSchema>;

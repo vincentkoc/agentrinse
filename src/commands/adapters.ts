@@ -22,6 +22,7 @@ export function renderAdapters(): string {
     "runtime    audit-only  Installed agent runtimes",
     "docker     audit-only  Docker images, containers, and Buildx cache (opt-in)",
     "artifacts  safe-clean  Explicit rebuildable project directories",
+    "owner-db   experimental Registered owner database maintenance hooks (opt-in)",
     "",
   ];
 
