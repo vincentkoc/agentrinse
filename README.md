@@ -222,7 +222,7 @@ automation must authorize explicitly:
 agentrinse clean --profile closeout --apply --yes --max-risk safe --json
 ```
 
-whole-worktree cleanup is recoverable and must be selected separately:
+for recoverable whole-worktree cleanup, select quarantine separately:
 
 ```bash
 agentrinse clean --profile closeout --max-risk recoverable
@@ -251,6 +251,47 @@ agentrinse undo <run-id>
 agentrinse purge --run <run-id>
 agentrinse purge --run <run-id> --apply --yes
 ```
+
+### Remove finished worktrees
+
+On macOS and Linux, preview one or more repositories with absolute paths.
+Repeat `--repo` for additional repositories.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo
+```
+
+To preview, confirm and free space in one run, add `--apply`.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo --apply
+```
+
+**Removal is permanent.** The command keeps branches. It only purges the
+worktrees it just quarantined, leaving earlier quarantines and unrelated
+cleanup actions alone. For automation, `--apply --yes` skips the prompt.
+With `--json`, the apply preview goes to stderr and the final result to
+`data.removal` on stdout.
+
+A checkout must be clean, idle, unpinned and at least 14 days old by default.
+Age uses the later of the newest file or directory change and HEAD reflog
+activity. Reading a file does not update this evidence. Ignored files and
+Git flags that hide changes also block removal.
+
+For GitHub.com remotes this option sends repository and branch names to
+the GitHub API, including during preview. It uses `GH_TOKEN` if set. Use
+read-only access to repository metadata and pull requests. Open PRs or
+incomplete lookups keep the checkout. Only a merged PR matching the exact
+source repository, branch and commit qualifies. Squash merges count. A
+closed unmerged PR or a pushed branch alone leaves the worktree in place.
+
+AgentRinse checks the tracked branch, or the local branch name when there
+is just one remote and no upstream. It keeps checkouts with ambiguous
+sources, split fetch and push repositories or unsupported remotes. It
+does not fetch Git history. For recoverable cleanup without GitHub, use
+the fleet or closeout profile.
+
+### Offline database compaction
 
 offline Codex database compaction is a separate experimental workflow. quit
 every Codex CLI and desktop process first:
@@ -289,6 +330,8 @@ Each repository parent selects direct child owners, including hidden names. Repe
 The inventory checks the exact `objects/maintenance.lock` path even after the shared entry budget is exhausted. The `maintenanceLockNamePresent` field reports `true` for an observed lock, `false` for a verified absence, or `null` when the path cannot be verified. An absent lock leaves Git writer activity unknown.
 
 Add `--pack-headers` to count empty temporary packs and files containing exactly one recognized Git pack header. The probe attempts to open at most 4,096 single-link `tmp_pack_*` files of exactly 12 bytes across the selected stores. A header’s declared object count does not prove that any objects were written. Short files, unrecognized headers and files with more bytes remain unknown. Complete coverage describes classification of temporary pack names. The read attempt count is reported separately and can be zero. A partial summary counts only observed names. If no selected store could be inspected, its summary has null counts. The report does not estimate reclaimable space from these counts.
+
+On macOS, add `--apfs-private-pack-bytes` to report APFS private allocation for same-owner, single-link `tmp_pack_*` files. The command samples up to 256 files across local APFS stores and starts with the largest allocations in each store. It reads filesystem attributes without reading pack contents. Per-store JSON `packs.apfsPrivate` reports observed private bytes and allocated bytes for the same measured files, plus coverage, withheld and budget-skipped counts. A measured zero can occur when another APFS clone still references all the data blocks. An unavailable or partial sample marks the owner partial and the report degraded. Unavailable data leaves private bytes unknown. Snapshots, holders and recovery custody still affect reclaimable space.
 
 The shared direct-file budget defaults to 1,000,000 entries. Use `--max-entries` up to 5,000,000 when coverage is partial. Byte counts in JSON are decimal strings. Name totals count directory entries. Global unique totals count device and inode pairs once. A changing identity is withheld. Temporary-only identities can still share extents or belong to an active writer.
 

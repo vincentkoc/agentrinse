@@ -4,6 +4,30 @@ import type { RootEvidence } from "../../contracts/finding.js";
 import type { ReachabilityIndex } from "../../core/reachability.js";
 import { registrationProtections } from "./registration.js";
 
+export function sessionProtection(root: RootEvidence): boolean {
+  return [
+    "recent-session",
+    "active-session",
+    "unknown-provider-state",
+    "registered-project",
+    "provider-managed-worktree",
+  ].includes(root.code);
+}
+
+export function confirmedRetention(root: RootEvidence): boolean {
+  return (
+    [
+      "recent-resource",
+      "git-lock",
+      "worktree-registration-unsafe",
+      "detached-worktree",
+      "live-process-worktree",
+      "unpushed-commit",
+      "ignored-worktree-content",
+    ].includes(root.code) || sessionProtection(root)
+  );
+}
+
 export function worktreeProtectionRoots(
   resource: ResourceSnapshot,
   observedAt: string,
@@ -23,6 +47,25 @@ export function worktreeProtectionRoots(
     roots.push({ code, source, observedAt, detail });
   }
 
+  if (facts.missing === true) {
+    if (facts.locked !== undefined || facts.prunable !== undefined) return roots;
+    protect("missing-worktree", "The checkout is missing and Git has not marked it prunable.");
+    return roots;
+  }
+  if (facts.processOwnership === "busy") {
+    protect("live-process-worktree", "A running process is using this worktree.", "process");
+  }
+  if (facts.detached === true) {
+    protect("detached-worktree", "Detached worktrees are outside the 0.3 quarantine boundary.");
+  }
+  roots.push(
+    ...(reachability?.rootsForResource(resource.resource, resource.facts, observedAt) ?? []),
+  );
+  if (typeof facts.ageMinutes === "number" && facts.ageMinutes < minAgeMinutes) {
+    const window =
+      minAgeMinutes % 1440 === 0 ? minAgeMinutes / 1440 + " days" : minAgeMinutes + " minutes";
+    protect("recent-resource", `Changed within the last ${window}.`);
+  }
   if (
     Number(facts.staged ?? 0) +
       Number(facts.modified ?? 0) +
@@ -50,19 +93,29 @@ export function worktreeProtectionRoots(
       `Git operation in progress: ${facts.operations.join(", ")}.`,
     );
   }
-  if (facts.unpushed === true) {
+  if (facts.finishState !== undefined) {
+    if (facts.finishState !== "finished" && typeof facts.finishReason === "string")
+      protect("unfinished-worktree", facts.finishReason);
+    else if (facts.finishState !== "finished" && !roots.length)
+      protect("unfinished-worktree", "Worktree completion could not be verified.");
+  } else if (facts.remoteHistoryComplete === false) {
     protect(
-      "unpushed-commit",
-      "The worktree HEAD is ahead of or absent from local remote-tracking refs.",
+      "remote-history-incomplete",
+      "Shallow history cannot prove whether the work is pushed.",
+    );
+  } else if (facts.unpushed === true) {
+    protect("unpushed-commit", "Local remote-tracking refs do not contain the worktree HEAD.");
+  } else if (facts.remoteConfigured === true && !facts.detached && facts.remoteReachable !== true) {
+    protect(
+      "upstream-unverified",
+      "The configured upstream does not prove this checkout is pushed.",
     );
   }
-  if (facts.processOwnership === "busy") {
-    protect(
-      "live-process-worktree",
-      "A live process has its CWD or an open file inside this worktree.",
-      "process",
-    );
-  }
+  if (
+    facts.directoryMtimeMs !== undefined &&
+    (roots.some(confirmedRetention) || facts.remoteHistoryComplete === false)
+  )
+    return roots.sort((a, b) => a.code.localeCompare(b.code));
   if (facts.processOwnership === "unknown") {
     protect(
       "process-ownership-incomplete",
@@ -72,9 +125,6 @@ export function worktreeProtectionRoots(
   }
   if (facts.remoteConfigured !== true) {
     protect("unknown-remote", "No configured remote is available for reachability proof.");
-  }
-  if (facts.detached === true) {
-    protect("detached-worktree", "Detached worktrees are outside the 0.3 quarantine boundary.");
   }
   if (
     resource.resource.path !== undefined &&
@@ -127,8 +177,8 @@ export function worktreeProtectionRoots(
       "Filesystem mount boundaries could not be proven absent.",
     );
   }
-  if (typeof facts.ageMinutes !== "number" || facts.ageMinutes < minAgeMinutes) {
-    protect("recent-resource", `Worktree is newer than ${minAgeMinutes} minutes.`);
+  if (typeof facts.ageMinutes !== "number") {
+    protect("worktree-activity-incomplete", "The last worktree activity could not be established.");
   }
   if (facts.inspectionComplete !== true) {
     protect(
@@ -136,9 +186,6 @@ export function worktreeProtectionRoots(
       "Git state or reachability could not be proven completely.",
     );
   }
-  roots.push(
-    ...(reachability?.rootsForResource(resource.resource, resource.facts, observedAt) ?? []),
-  );
   if (facts.processOwnershipDeferred === true && roots.length === 0) {
     protect(
       "process-ownership-deferred",

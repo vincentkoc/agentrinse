@@ -190,6 +190,19 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
                 " observed allocated bytes"
               : "bytes unknown"),
         ),
+      ...present.flatMap(({ measurement }) => {
+        const files = measurement?.downloadFiles;
+        if (!files) return [];
+        return [
+          `Homebrew direct download files  ${files.extent}${files.excluded ? `  ${files.excluded} excluded` : ""}`,
+          ...(files.bottleName && files.unclassified
+            ? [
+                `  bottle-name  ${files.bottleName.files} files  ${files.bottleName.logicalBytes} logical / ${files.bottleName.allocatedBytes} observed allocated bytes`,
+                `  unclassified  ${files.unclassified.files} files  ${files.unclassified.logicalBytes} logical / ${files.unclassified.allocatedBytes} observed allocated bytes`,
+              ]
+            : []),
+        ];
+      }),
       "Default directory observations cover direct children. Snapshots, clones, hardlinks and guest allocation can share bytes.",
     ].join("\n") + "\n"
   );

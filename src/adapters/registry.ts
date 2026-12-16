@@ -25,9 +25,11 @@ export type AuditAdapterRegistryOptions = {
   providerInventory?: boolean;
   providerQuickInventory?: boolean;
   roots?: ReachabilityRoot[];
+  finish?: GitWorktreeDependencies["finish"];
   gitRepositories?: readonly {
     root: string | undefined;
     discovery?: GitWorktreeDependencies["discovery"];
+    revalidatePath?: string;
   }[];
   environment?: NodeJS.ProcessEnv;
   reachability?: ReachabilityIndex;
@@ -137,6 +139,8 @@ export function createAuditAdapters(
             platform,
           },
           {
+            finish: options.finish,
+            ...(repository.revalidatePath ? { revalidatePath: repository.revalidatePath } : {}),
             isolateRepositoryFailure: options.gitRepositories !== undefined,
             ...(repository.discovery === undefined ? {} : { discovery: repository.discovery }),
           },

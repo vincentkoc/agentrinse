@@ -1,16 +1,16 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, mkdir, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
 
+import type { FinishCheck } from "../adapters/git/finished.js";
+import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
 } from "../adapters/git/status.js";
-import { isPushedHead } from "../adapters/git/refs.js";
+import { pushedWorktreeStatus } from "../adapters/git/refs.js";
 import type { WorktreeQuarantineAction } from "../contracts/action.js";
 import {
   quarantineEntryIdSchema,
@@ -30,7 +30,6 @@ import { renameNoReplace } from "./no-clobber-rename.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
 import { lockOwnedWorktree, unlockOwnedWorktree } from "./worktree-lock.js";
 
-const execFileAsync = promisify(execFile);
 const QUARANTINE_OWNER_DIRECTORY = ".agentrinse-owner";
 
 type QuarantineContainerIdentity = {
@@ -71,6 +70,7 @@ export type WorktreeExecutionResult = {
 };
 
 export type WorktreeExecutorDependencies = {
+  finish?: FinishCheck | undefined;
   runGit?: (args: string[]) => Promise<string>;
   inspect?: (path: string) => Promise<Stats>;
   move?: (source: string, destination: string) => Promise<void>;
@@ -93,15 +93,6 @@ export type ExecuteWorktreeQuarantineOptions = {
   quarantineDirectory: string;
   dependencies?: WorktreeExecutorDependencies;
 };
-
-async function defaultGitRunner(args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    timeout: 15_000,
-  });
-  return result.stdout;
-}
 
 function isMissing(error: unknown): boolean {
   return (
@@ -346,6 +337,7 @@ async function assertCleanPushedGitState(
   entry: QuarantineEntry,
   runGit: (args: string[]) => Promise<string>,
   inspect: (path: string) => Promise<Stats>,
+  finish?: FinishCheck,
 ): Promise<void> {
   const statusOutput = await runGit([
     "-C",
@@ -370,14 +362,12 @@ async function assertCleanPushedGitState(
       { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
     );
   }
-  const remoteConfigured = (await runGit(["-C", worktreePath, "remote"])).trim() !== "";
-  const pushed = await isPushedHead((args) => runGit(["-C", worktreePath, ...args]), {
-    head: action.target.head,
-    ...(status.upstream === undefined ? {} : { upstream: status.upstream }),
-    ahead: status.ahead,
-    remoteConfigured,
-    detached: status.branch === undefined,
-  }).catch(() => false);
+  const git = (args: string[]) => runGit(["-C", worktreePath, ...args]);
+  const pushed = await (
+    finish
+      ? finish(git, status).then((r) => r.state === "finished")
+      : pushedWorktreeStatus(git, status)
+  ).catch(() => false);
   if (action.target.branch === undefined || !pushed) {
     throw new WorktreeExecutionError(
       "worktree HEAD is no longer proven pushed before quarantine",
@@ -406,7 +396,7 @@ export async function executeWorktreeQuarantine(
   options: ExecuteWorktreeQuarantineOptions,
 ): Promise<WorktreeExecutionResult> {
   const dependencies = options.dependencies ?? {};
-  const runGit = dependencies.runGit ?? defaultGitRunner;
+  const runGit = dependencies.runGit ?? worktreeGit;
   const inspect = dependencies.inspect ?? lstat;
   const platform = dependencies.platform ?? process.platform;
   const move =
@@ -582,7 +572,14 @@ export async function executeWorktreeQuarantine(
         { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
       );
     }
-    await assertCleanPushedGitState(action, action.target.path, entry, runGit, inspect);
+    await assertCleanPushedGitState(
+      action,
+      action.target.path,
+      entry,
+      runGit,
+      inspect,
+      dependencies.finish,
+    );
     const boundaryOwnership = await processProbe(action.target.path);
     if (boundaryOwnership.status !== "idle") {
       throw new WorktreeExecutionError(
@@ -665,7 +662,14 @@ export async function executeWorktreeQuarantine(
         { diagnosticCode: "WORKTREE_IDENTITY_CHANGED" },
       );
     }
-    await assertCleanPushedGitState(action, action.target.path, entry, runGit, inspect);
+    await assertCleanPushedGitState(
+      action,
+      action.target.path,
+      entry,
+      runGit,
+      inspect,
+      dependencies.finish,
+    );
     const finalBoundaryOwnership = await processProbe(action.target.path);
     if (finalBoundaryOwnership.status !== "idle") {
       throw new WorktreeExecutionError(

@@ -36,6 +36,10 @@
         "partial"
       ]
     },
+    "immediatePurge": {
+      "type": "boolean",
+      "const": true
+    },
     "originalPath": {
       "type": "string",
       "minLength": 1

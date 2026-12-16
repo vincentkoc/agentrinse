@@ -1,6 +1,7 @@
 import type { BigIntStats } from "node:fs";
 import { join } from "node:path";
 import { observePackHeader, packHeaderCounts } from "./temporary-pack-header.js";
+import { observeApfsPrivatePacks, summarizeApfsPrivatePacks } from "./temporary-pack-apfs.js";
 import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
 import { packFileKind } from "./pack-storage.js";
 import {
@@ -57,6 +58,7 @@ export async function inventoryPackStore(
   budget: EntryBudget,
   ledger: GitIdentityLedger,
   headerBudget?: EntryBudget,
+  apfsPrivateBudget?: EntryBudget,
 ) {
   const objects = join(common, "objects"),
     pack = join(objects, "pack");
@@ -100,6 +102,14 @@ export async function inventoryPackStore(
     objectMount === coveringMount(common, mounts) &&
     objectMount === coveringMount(pack, mounts);
   const initialPack = withinStore ? await observeStoragePath(pack, mounts) : undefined;
+  const apfsDirectory =
+    apfsPrivateBudget &&
+    process.platform === "darwin" &&
+    objectMount?.access === "local" &&
+    objectMount.filesystem === "apfs" &&
+    initialPack?.stats?.isDirectory()
+      ? initialPack.stats
+      : undefined;
   const packs = withinStore
     ? await mapDirectStorageEntries(pack, mounts, budget, ({ name, path, stats }) => {
         const kind = packName(name);
@@ -107,7 +117,8 @@ export async function inventoryPackStore(
           file: stats.isFile() ? gitFileObservation(kind, stats) : null,
           temporaryPath: temporaryName(kind) ? path : null,
           changed: false,
-          headerCandidate: headerBudget && kind === "temporary-pack-name" ? stats : undefined,
+          packCandidate:
+            (headerBudget || apfsDirectory) && kind === "temporary-pack-name" ? stats : undefined,
           pair: kind === "pack" || kind === "index" ? name.slice(0, name.lastIndexOf(".")) : null,
         };
       })
@@ -115,6 +126,18 @@ export async function inventoryPackStore(
   const temporaries = packs.entries.flatMap((row) =>
     row.temporaryPath && row.file ? [{ path: row.temporaryPath, file: row.file, row }] : [],
   );
+  // Recheck the same samples after native APFS and header observations so an
+  // in-place pack write with an unchanged parent withholds both results.
+  const apfsSamples =
+    apfsDirectory && apfsPrivateBudget && packs.observed
+      ? await observeApfsPrivatePacks(
+          temporaries.flatMap(({ path, row }) =>
+            row.packCandidate ? [{ path, stats: row.packCandidate }] : [],
+          ),
+          apfsDirectory,
+          apfsPrivateBudget,
+        )
+      : undefined;
   const headers = headerBudget ? packHeaderCounts() : undefined;
   // Reserve the shared header-read budget in a reproducible order within each store.
   if (headerBudget) temporaries.sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -123,8 +146,8 @@ export async function inventoryPackStore(
     mounts,
     headerBudget
       ? async ({ path, row }) =>
-          row.headerCandidate && initialPack?.stats
-            ? observePackHeader(path, row.headerCandidate, initialPack.stats, headerBudget)
+          row.packCandidate && initialPack?.stats
+            ? observePackHeader(path, row.packCandidate, initialPack.stats, headerBudget)
             : undefined
       : undefined,
   );
@@ -132,6 +155,13 @@ export async function inventoryPackStore(
     sample.row.changed = changed;
     if (headers && header) headers[changed ? "withheld" : header]++;
   }
+  const changedTemporaries = rechecked.filter((result) => result.changed);
+  const privateObservation = apfsSamples
+    ? summarizeApfsPrivatePacks(
+        apfsSamples,
+        new Set(changedTemporaries.map(({ sample }) => sample.path)),
+      )
+    : undefined;
   const finalPack = withinStore ? await observeStoragePath(pack, mounts) : undefined;
   const changedDirectory =
     initialPack?.status !== finalPack?.status ||
@@ -164,7 +194,19 @@ export async function inventoryPackStore(
     (pairsComplete || packs.coverage === "missing") &&
     !headers?.withheld &&
     !headers?.readLimitSkipped;
+  const apfsPrivate = apfsPrivateBudget
+    ? privateObservation && !changedDirectory
+      ? {
+          coverage:
+            pairsComplete && !privateObservation.withheld && !privateObservation.budgetSkipped
+              ? "complete"
+              : "partial",
+          ...privateObservation,
+        }
+      : { coverage: "unavailable" as const }
+    : undefined;
   return {
+    ...(apfsPrivate ? { apfsPrivate } : {}),
     packCoverage: packs.coverage,
     ...(headers && headersObserved
       ? {
@@ -178,7 +220,7 @@ export async function inventoryPackStore(
       scratch.excluded +
       unexpected +
       Number(!!objectsStats && lockPresent === null),
-    changedTemporaryNames: rechecked.filter((row) => row.changed).length,
+    changedTemporaryNames: changedTemporaries.length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,
     pairs: {

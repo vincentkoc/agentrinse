@@ -8,11 +8,15 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.
+
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
 - `storage --go-build-cache <path>` inventories the standard layout of a selected task-local Go build cache from its immediate shard file metadata. Fuzz and executable directories stay opaque, and mixed or incomplete scans withhold byte totals.
 
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.
+
+- `git-inventory --apfs-private-pack-bytes` reports bounded per-owner native APFS private allocation for temporary packs on macOS.
 
 - `storage` reports metadata for immediate hash-named Rustup downloads under the default download directory.
 
@@ -21,6 +25,8 @@ The project follows semantic versioning after its first supported release.
 - `storage --open-unlinked <mountpoint>` reports a same-user lower bound for open unlinked regular files on a local macOS APFS volume. This reports logical bytes and leaves allocated and reclaimable bytes unknown.
 
 - `storage --pr-anchor-root <path>` counts legacy and v3 OpenClaw wrapper directories without disclosing their paths. Retained locations are excluded and changes to busy temporary directories degrade coverage. On macOS, select `/private/tmp` alone for counts of your direct matches. The v3 census also counts immediate `node_modules` member types without following links or listing dependencies. Private roots support optional `--measure` for a lower bound on source file bytes. On macOS, private roots with mount boundaries reported through Data-volume or case aliases are withheld. The inventory leaves wrapper cleanup to OpenClaw.
+
+- `storage --rule homebrew.downloads --measure` breaks out immediate bottle-shaped filenames from unclassified Homebrew downloads under the existing measurement budget.
 
 - macOS storage inventory reports both standard Homebrew Caskroom paths as retained. A named rule and `--measure` can report staged allocation that may be needed for upgrade rollback.
 

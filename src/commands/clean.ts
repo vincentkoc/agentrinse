@@ -5,9 +5,13 @@ import { isAbsolute, resolve } from "node:path";
 import { isPathInside } from "../core/safety.js";
 import { promisify } from "node:util";
 
+import { finishCheck } from "../adapters/git/finished.js";
+import { worktreeGit } from "../adapters/git/inventory-command.js";
+import { executePurgeCommand } from "./purge.js";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { createAuditAdapters, type AuditAdapterRegistryOptions } from "../adapters/registry.js";
 import { confirmApply } from "./apply.js";
+import { confirmMutation } from "./confirmation.js";
 import { loadConfigForHome } from "../config/load.js";
 import type { AgentRinseConfig } from "../config/schema.js";
 import { actionRiskSchema, type ActionRisk, type PlannedAction } from "../contracts/action.js";
@@ -56,6 +60,7 @@ export type CloseoutCleanCommandOptions = CleanCommandBaseOptions & {
 export type FleetCleanCommandOptions = CleanCommandBaseOptions & {
   profile: "fleet";
   repos: string[];
+  removeFinishedWorktrees?: boolean;
 };
 
 export type CleanCommandOptions = CloseoutCleanCommandOptions | FleetCleanCommandOptions;
@@ -98,7 +103,13 @@ export type CloseoutSummary = SavedCleanSummary & {
 export type FleetSummary = SavedCleanSummary & {
   profile: "fleet";
   repositoryCount: number;
-  riskCeiling: "safe" | "recoverable";
+  riskCeiling: "safe" | "recoverable" | "destructive";
+  removal?: {
+    risk: "destructive";
+    preview: ReturnType<typeof removalPreview>;
+    removed: string[];
+    reclaimedBytes: number;
+  };
   worktrees: number;
   protectedWorktrees: number;
   candidateActions: number;
@@ -151,6 +162,7 @@ async function defaultRunCommand(
   args: string[],
   timeoutMs = 10_000,
 ): Promise<{ stdout: string; stderr: string }> {
+  if (command === "git") return { stdout: await worktreeGit(args, timeoutMs), stderr: "" };
   const result = await execFileAsync(command, args, {
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
@@ -164,15 +176,18 @@ function scopedConfig(
   gitRoot: string,
   worktrees: string[],
   maxRisk: ActionRisk | undefined,
+  worktreesOnly = false,
 ): AgentRinseConfig {
   const scoped = structuredClone(config);
   for (const id of ["cursor", "copilot", "zed", "opencode", "grok", "runtime", "docker"] as const) {
     scoped.adapters[id] = { enabled: false };
   }
   scoped.adapters.git = { enabled: true, root: gitRoot };
-  scoped.artifacts.projects = scoped.artifacts.projects.filter((project) =>
-    worktrees.some((worktree) => isPathInside(worktree, project.root)),
-  );
+  scoped.artifacts.projects = worktreesOnly
+    ? []
+    : scoped.artifacts.projects.filter((project) =>
+        worktrees.some((worktree) => isPathInside(worktree, project.root)),
+      );
   if (maxRisk !== undefined) {
     scoped.plan.maxRisk = maxRisk;
   }
@@ -330,11 +345,66 @@ function renderCloseout(
   return `${lines.join("\n")}\n`;
 }
 
+function removalPreview(paths: string[], audit: AuditReport, plan: CleanupPlan) {
+  const findings = new Map(
+    audit.findings
+      .filter((f) => f.resource.kind === "git-worktree")
+      .map((f) => [f.resource.path, f]),
+  );
+  const selected = new Set(plan.actions.map((a) => a.resourceId));
+  return paths.map((path) => {
+    const finding = findings.get(path);
+    const facts = finding?.facts;
+    const remove = !!finding && selected.has(finding.resource.id);
+    const reason = remove
+      ? facts?.finishReason
+      : (finding?.roots.find((r) => r.code === "main-worktree")?.detail ??
+        finding?.roots.find((r) => r.code === "unfinished-worktree")?.detail ??
+        finding?.roots[0]?.detail ??
+        "Cleanup could not be verified");
+    return { path, branch: facts?.branch, head: facts?.head, remove, reason };
+  });
+}
+
+function renderRemoval(rows: ReturnType<typeof removalPreview>) {
+  return (
+    [
+      "Finished worktree preview. Removal is permanent. Branches stay.",
+      ...rows.map(
+        (row) =>
+          (row.remove ? "Remove " : "Keep ") +
+          JSON.stringify(row.path) +
+          (row.branch ? " [" + JSON.stringify(row.branch) + "]" : "") +
+          " — " +
+          row.reason,
+      ),
+      "Selected for removal: " + rows.filter((row) => row.remove).length,
+    ].join("\n") + "\n"
+  );
+}
+
 function renderFleet(
   summary: FleetSummary,
   diagnostics: readonly Diagnostic[],
   run?: CleanupRun,
 ): string {
+  if (summary.removal) {
+    const { preview, removed, reclaimedBytes } = summary.removal;
+    const output = run
+      ? [
+          ...removed.map((path) => "Removed " + JSON.stringify(path)),
+          `Removed ${removed.length} worktree(s), ${reclaimedBytes} logical bytes reclaimed.`,
+          "Quarantine journal: " + summary.run?.journalPath,
+          ...(run.status !== "completed" && run.quarantinedBytes
+            ? [`To restore remaining worktrees, run agentrinse undo ${run.runId}`]
+            : []),
+          ...run.actions
+            .filter((a) => a.status !== "applied")
+            .map((a) => a.diagnostic?.message ?? a.status),
+        ].join("\n") + "\n"
+      : renderRemoval(preview);
+    return output + renderDiagnostics(diagnostics).join("\n");
+  }
   const riskCounts = ACTION_RISKS.map((risk) => `${risk}=${summary.candidatesByRisk[risk]}`).join(
     ", ",
   );
@@ -450,20 +520,26 @@ export function executeCleanCommand(
 export async function executeCleanCommand(
   options: CleanCommandOptions,
 ): Promise<CleanCommandResult> {
+  const removing = options.profile === "fleet" && options.removeFinishedWorktrees === true;
+  if (removing && options.maxRisk !== undefined)
+    throw new Error("--remove-finished-worktrees selects worktrees only. Omit --max-risk.");
+  const requestedRisk = removing ? "recoverable" : options.maxRisk;
   if (options.json && options.apply && !options.yes) {
     throw new Error("clean --json --apply requires --yes");
   }
   if (options.profile === "fleet") {
+    if (removing && !options.repos.length)
+      throw new Error("--remove-finished-worktrees requires an absolute --repo path");
     const requirement =
       options.repos.length === 0
         ? "at least one --repo"
-        : options.maxRisk === undefined
+        : requestedRisk === undefined
           ? "--max-risk safe or recoverable"
           : undefined;
     if (requirement !== undefined) {
       throw new Error(`clean --profile fleet requires ${requirement}`);
     }
-    if (options.maxRisk !== "safe" && options.maxRisk !== "recoverable") {
+    if (requestedRisk !== "safe" && requestedRisk !== "recoverable") {
       throw new Error("clean --profile fleet supports only --max-risk safe or recoverable");
     }
   }
@@ -509,9 +585,15 @@ export async function executeCleanCommand(
     repositories = fleet.repositories;
     worktrees = fleet.worktrees;
   }
-  const maxRisk =
-    options.maxRisk === undefined ? undefined : actionRiskSchema.parse(options.maxRisk);
-  const scoped = scopedConfig(config, repositories[0]!.root!, worktrees, maxRisk);
+  const maxRisk = requestedRisk === undefined ? undefined : actionRiskSchema.parse(requestedRisk);
+  const scoped = scopedConfig(config, repositories[0]!.root!, worktrees, maxRisk, removing);
+  const finish = removing
+    ? finishCheck(
+        scoped.audit.gitTimeoutMs,
+        clock().getTime() - scoped.worktrees.minAgeMinutes * 60_000,
+        options.signal,
+      )
+    : undefined;
   const roots =
     options.profile === "closeout"
       ? [
@@ -538,6 +620,7 @@ export async function executeCleanCommand(
     config: scoped,
     adapters: createAuditAdapters(scoped, platform, {
       providerInventory: false,
+      finish,
       roots,
       ...(options.profile === "fleet" ? { gitRepositories: repositories } : {}),
     }),
@@ -546,6 +629,21 @@ export async function executeCleanCommand(
     onEvent: (event) => writeCleanAuditProgress(event, options.json),
   });
   const plan = createCleanupPlan(audit, scoped, clock());
+  const removal = finish
+    ? {
+        risk: "destructive" as const,
+        preview: removalPreview(worktrees, audit, plan),
+        removed: [] as string[],
+        reclaimedBytes: 0,
+      }
+    : undefined;
+  const selected = plan.actions.filter((action) => action.type === "worktree.quarantine");
+  if (
+    removal &&
+    (selected.length !== plan.actions.length ||
+      selected.length !== removal.preview.filter((row) => row.remove).length)
+  )
+    throw new Error("Removal plan differs from the worktree preview");
   const layout = stateLayout(resolveStateRoot(home, options.stateDir));
   const auditPath = resolve(layout.audits, `${audit.auditId}.json`);
   const planPath = resolve(layout.plans, `${plan.planId}.json`);
@@ -567,7 +665,25 @@ export async function executeCleanCommand(
     if (interruption !== undefined) {
       throw interruption;
     }
-    if (!options.yes && !(await confirmApply(plan.actions.length, options.signal))) {
+    if (removal) {
+      (options.json ? process.stderr : process.stdout).write(
+        options.json
+          ? JSON.stringify({
+              type: "worktree-removal.preview",
+              permanent: true,
+              worktrees: removal.preview,
+            }) + "\n"
+          : renderRemoval(removal.preview),
+      );
+    }
+    if (
+      !options.yes &&
+      !(removal
+        ? await confirmMutation(
+            `Permanently remove ${selected.length} selected worktree(s)? This cannot be undone. [y/N] `,
+          )
+        : await confirmApply(plan.actions.length, options.signal))
+    ) {
       throw new Error("clean apply cancelled");
     }
     const result = await applyCleanupPlan({
@@ -576,6 +692,7 @@ export async function executeCleanCommand(
       stateRoot: layout.root,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       dependencies: {
+        finish,
         clock,
         ...(options.profile === "closeout" && options.cwd !== undefined
           ? { cwd: options.cwd }
@@ -586,11 +703,51 @@ export async function executeCleanCommand(
             repositories[0]!.root!,
             worktrees,
             maxRisk,
+            removing,
           ),
       },
     });
     run = result.run;
     journalPath = result.journalPath;
+    if (finish && removal && run.status === "completed") {
+      const applied = new Set(
+        run.actions.filter((a) => a.status === "applied").map((a) => a.actionId),
+      );
+      const actions = selected.filter((a) => applied.has(a.actionId));
+      if (actions.length) {
+        try {
+          const purged = await executePurgeCommand({
+            home,
+            stateDir: layout.root,
+            runId: run.runId,
+            expired: false,
+            apply: true,
+            yes: true,
+            json: true,
+            ...(options.config === undefined ? {} : { config: options.config }),
+            finished: {
+              check: finish,
+              actions,
+              signal: options.signal,
+              worktrees: scoped.worktrees,
+              expiresAt: plan.expiresAt,
+            },
+          });
+          removal.removed = actions.map((a) => a.target.path);
+          removal.reclaimedBytes = purged.reclaimedBytes;
+        } catch (error) {
+          throw new Error(
+            "Removal stopped. Inspect run " +
+              run.runId +
+              " and use agentrinse undo " +
+              run.runId +
+              " for remaining quarantines. " +
+              (error instanceof Error ? error.message : String(error)),
+            { cause: error },
+          );
+        }
+      }
+    }
   }
 
   const gitFindings = audit.findings.filter((finding) => finding.resource.kind === "git-worktree");
@@ -646,8 +803,9 @@ export async function executeCleanCommand(
           return {
             ...savedSummary,
             profile: "fleet" as const,
+            ...(removal ? { removal } : {}),
             repositoryCount: repositories.length,
-            riskCeiling: maxRisk as "safe" | "recoverable",
+            riskCeiling: removal ? removal.risk : (maxRisk as "safe" | "recoverable"),
             worktrees: gitFindings.length,
             protectedWorktrees: gitFindings.filter((finding) => finding.state !== "eligible")
               .length,

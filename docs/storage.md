@@ -84,6 +84,12 @@ agentrinse storage --open-unlinked /System/Volumes/Data --json --redact
 
 Read `data.openUnlinkedEvidence`. `lower-bound` reports observed logical bytes once per inode. `unavailable` means the probe could not verify any matching files. macOS can omit processes or mapped files, and files can change during the scan. The report omits filenames and process names, leaves allocated and reclaimable bytes unknown, and takes no action on holders.
 
+## Homebrew download filenames
+
+On macOS, use `agentrinse storage --rule homebrew.downloads --measure --json --redact` to split immediate regular download files by name. Read `measurement.downloadFiles` alongside the existing whole-tree measurement. `bottleName` counts singly linked files with a Homebrew platform-tagged bottle suffix, including numbered rebuilds. `unclassified` counts other observed regular file identities, including multiply linked files. The per-group totals include file counts, logical bytes, and observed allocated bytes.
+
+The breakdown shares the tree scan's entry budget and keeps cache contents opaque. Skipped links, mount boundaries, or budget limits can yield a lower bound or unknown totals. Subdirectories stay outside the filename breakdown. Use the native owner to establish provenance, recoverability, and physical reclaim. [Homebrew bottle naming](https://github.com/Homebrew/brew/blob/142391037ac305937eb8125cf460398ad743b91e/Library/Homebrew/bottle.rb#L39-L66)
+
 ## Git pack storage
 
 Pass one or more durable repository roots explicitly. For example, `agentrinse storage --family git --repo /work/projects/one --repo /work/projects/two --json`. Bare common directories also work. A linked checkout reports that it needs its durable owner. The inventory reads metadata for direct regular files in the owner's `objects/pack` directory. It does not read objects, follow alternates, or run Git maintenance.
