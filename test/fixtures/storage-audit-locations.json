@@ -145,6 +145,7 @@
     "~/.jupyter/runtime",
     "~/.kube/cache"
   ],
+  "systemTree": ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"],
   "system": [
     "/Library/Developer/CoreSimulator/Caches",
     "/Library/Developer/CoreSimulator/Images",

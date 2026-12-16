@@ -1,6 +1,7 @@
 import type { BigIntStats } from "node:fs";
 import { join } from "node:path";
 import { observePackHeader, packHeaderCounts } from "./temporary-pack-header.js";
+import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
 import { packFileKind } from "./pack-storage.js";
 import {
   GitNameTotals,
@@ -111,44 +112,25 @@ export async function inventoryPackStore(
         };
       })
     : { coverage: "mount-boundary" as const, observed: false, excluded: 0, entries: [] };
-  // A writer can grow an existing temporary pack without changing its parent directory.
-  const temporaries = packs.entries.filter((row) => row.temporaryPath && row.file);
+  const temporaries = packs.entries.flatMap((row) =>
+    row.temporaryPath && row.file ? [{ path: row.temporaryPath, file: row.file, row }] : [],
+  );
   const headers = headerBudget ? packHeaderCounts() : undefined;
   // Reserve the shared header-read budget in a reproducible order within each store.
-  if (headerBudget) temporaries.sort((a, b) => (a.temporaryPath! < b.temporaryPath! ? -1 : 1));
-  for (let start = 0; start < temporaries.length; start += 32) {
-    await Promise.all(
-      temporaries.slice(start, start + 32).map(async (row) => {
-        const header =
-          headerBudget && row.headerCandidate && initialPack?.stats
-            ? await observePackHeader(
-                row.temporaryPath!,
-                row.headerCandidate,
-                initialPack.stats,
-                headerBudget,
-              )
-            : undefined;
-        try {
-          const now = (await observeStoragePath(row.temporaryPath!, mounts)).stats;
-          if (!now) {
-            row.changed = true;
-            return;
-          }
-          const observed = gitFileObservation(row.file!.kind, now);
-          row.changed =
-            !now.isFile() ||
-            observed.key !== row.file!.key ||
-            observed.stamp !== row.file!.stamp ||
-            observed.logical !== row.file!.logical ||
-            observed.allocated !== row.file!.allocated ||
-            observed.links !== row.file!.links;
-        } catch {
-          row.changed = true;
-        } finally {
-          if (headers && header) headers[row.changed ? "withheld" : header]++;
-        }
-      }),
-    );
+  if (headerBudget) temporaries.sort((a, b) => (a.path < b.path ? -1 : 1));
+  const rechecked = await recheckTemporaryPackFiles(
+    temporaries,
+    mounts,
+    headerBudget
+      ? async ({ path, row }) =>
+          row.headerCandidate && initialPack?.stats
+            ? observePackHeader(path, row.headerCandidate, initialPack.stats, headerBudget)
+            : undefined
+      : undefined,
+  );
+  for (const { sample, changed, header } of rechecked) {
+    sample.row.changed = changed;
+    if (headers && header) headers[changed ? "withheld" : header]++;
   }
   const finalPack = withinStore ? await observeStoragePath(pack, mounts) : undefined;
   const changedDirectory =
@@ -196,7 +178,7 @@ export async function inventoryPackStore(
       scratch.excluded +
       unexpected +
       Number(!!objectsStats && lockPresent === null),
-    changedTemporaryNames: temporaries.filter((row) => row.changed).length,
+    changedTemporaryNames: rechecked.filter((row) => row.changed).length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,
     pairs: {
