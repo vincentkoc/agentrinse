@@ -103,7 +103,7 @@ export type CloseoutSummary = SavedCleanSummary & {
 export type FleetSummary = SavedCleanSummary & {
   profile: "fleet";
   repositoryCount: number;
-  riskCeiling: "safe" | "recoverable";
+  riskCeiling: "safe" | "recoverable" | "destructive";
   removal?: {
     risk: "destructive";
     preview: ReturnType<typeof removalPreview>;
@@ -666,7 +666,7 @@ export async function executeCleanCommand(
       throw interruption;
     }
     if (removal) {
-      process.stderr.write(
+      (options.json ? process.stderr : process.stdout).write(
         options.json
           ? JSON.stringify({
               type: "worktree-removal.preview",
@@ -805,7 +805,7 @@ export async function executeCleanCommand(
             profile: "fleet" as const,
             ...(removal ? { removal } : {}),
             repositoryCount: repositories.length,
-            riskCeiling: maxRisk as "safe" | "recoverable",
+            riskCeiling: removal ? removal.risk : (maxRisk as "safe" | "recoverable"),
             worktrees: gitFindings.length,
             protectedWorktrees: gitFindings.filter((finding) => finding.state !== "eligible")
               .length,

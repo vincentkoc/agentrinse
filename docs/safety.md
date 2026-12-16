@@ -223,22 +223,26 @@ uses `git worktree remove` without `--force`. Changed or dirty quarantine state
 is never purged.
 
 Only `clean --remove-finished-worktrees --apply` combines the two actions.
-GitHub lookups are read-only and limited to this option. A merged or closed
-PR for the exact source branch and HEAD can establish completion even if
-a squash or branch deletion prevents local ancestry proof. A PR lookup
-failure or open PR blocks the checkout. Purge verifies that its manifests
-match the confirmed worktrees and checks completion again before final
-local validation. If removal stops, inspect the run and use `undo` for
-worktrees still in quarantine. Already purged entries cannot be restored.
+GitHub lookups are read-only and limited to this option. A merged PR must
+match the source repository, branch and exact HEAD, even for a squash.
+A pushed branch alone, a closed unmerged PR, an open PR or incomplete
+evidence keeps the checkout. Purge verifies the selected manifests and
+rechecks completion, local state, remote identity and authorization before
+Git removes the isolated worktree. Cancellation or expiry stops removal.
+
+If removal stops, inspect the run. Use `agentrinse undo <run-id>` for
+worktrees still in locked quarantine. If a crash interrupted isolation,
+`agentrinse purge --run <run-id>` previews the run. An applied purge
+can return an interrupted one-shot entry to locked quarantine, but cannot
+reuse its original confirmation to finish that removal. Check all entries
+before authorizing a purge. Already purged worktrees have no undo window.
 
 Repository campaigns remain fail-closed without becoming all-or-nothing.
 Each explicit Git repository probes and collects independently: a failed
 repository emits diagnostics and no resources, while healthy repositories
 continue. Provider metadata is collected once and still protects every
-matching worktree. When optional workspace metadata is absent, a verified
-native project inventory can establish worktree ownership. Unresolved or
-malformed sources still protect all worktrees. Artifact cleanup keeps its
-global hold when only the native fallback is available.
+matching worktree. A missing or malformed provider reachability source remains
+global protection.
 
 The worktree that starts a closeout is an exact `git-worktree` root, not an
 ancestor root for nested linked worktrees. Its rebuildable artifacts remain

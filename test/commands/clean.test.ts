@@ -446,6 +446,7 @@ describe("clean fleet profile", () => {
       expect(preview.output).toContain("Merged pull request");
       expect(preview.plan.actions.map((a) => a.target.path)).toEqual([linked]);
       const applied = await executeCleanCommand({ ...options, apply: true });
+      expect(applied.summary.riskCeiling).toBe("destructive");
       expect(applied.summary.removal?.removed).toEqual([linked]);
       await expect(access(linked)).rejects.toMatchObject({ code: "ENOENT" });
       expect((await runFixtureGit(["-C", main, "rev-parse", "task"], { home })).stdout.trim()).toBe(
@@ -457,7 +458,7 @@ describe("clean fleet profile", () => {
     }
   }, 30000);
 
-  it("keeps pushed branches with open or unverified PRs and stops when a closed PR reopens", async () => {
+  it("keeps pushed branches without a verified merge and stops when an open PR appears", async () => {
     const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
     await runFixtureGit(
       ["-C", main, "remote", "set-url", "origin", "git@github.com:owner/project.git"],
@@ -483,7 +484,7 @@ describe("clean fleet profile", () => {
     const pr = {
       number: 1,
       state: "open",
-      merged_at: null,
+      merged_at: null as string | null,
       head: { repo, ref: "task", sha },
       base: { repo },
     };
@@ -501,8 +502,64 @@ describe("clean fleet profile", () => {
       expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
       expect((await executeCleanCommand(options)).output).toContain("Open pull request");
       pr.state = "closed";
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      pr.state = "closed";
+      pr.merged_at = NOW.toISOString();
       const result = await executeCleanCommand({ ...options, apply: true });
       expect(result.run?.actions[0]?.status).toBe("skipped-stale");
+      await access(linked);
+    } finally {
+      api.mockRestore();
+    }
+  }, 30000);
+
+  it("keeps a pushed branch when only a different remote has a merged PR for the same tip", async () => {
+    const { home, main, linked, configPath, stateDir } = await pushedGitFixture();
+    const git = async (...args: string[]) =>
+      (await runFixtureGit(["-C", linked, ...args], { home })).stdout.trim();
+    await git("remote", "set-url", "origin", "https://github.com/owner/project.git");
+    await git("remote", "add", "other", "https://github.com/other/project.git");
+    const config = fixtureConfig([]);
+    config.worktrees.minAgeMinutes = 0;
+    await writeJsonAtomic(configPath, config);
+    const sha = await git("rev-parse", "HEAD");
+    const options = {
+      home,
+      config: configPath,
+      stateDir,
+      profile: "fleet" as const,
+      repos: [main],
+      removeFinishedWorktrees: true,
+      apply: false,
+      yes: true,
+      json: true,
+    };
+    let mode: "none" | "other" | "drift" = "none";
+    const api = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const other = String(url).includes("/repos/other/");
+      const repo = { full_name: other ? "other/project" : "owner/project", fork: false };
+      if (!String(url).includes("/pulls?")) return Response.json(repo);
+      if (mode === "none" || (mode === "other") !== other) return Response.json([]);
+      if (mode === "drift")
+        await git("remote", "set-url", "origin", "https://github.com/new/project.git");
+      return Response.json([
+        {
+          number: 1,
+          state: "closed",
+          merged_at: NOW.toISOString(),
+          head: { repo, ref: "task", sha },
+          base: { repo },
+        },
+      ]);
+    });
+    try {
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      mode = "other";
+      expect((await executeCleanCommand(options)).plan.actions).toEqual([]);
+      mode = "drift";
+      const drift = await executeCleanCommand(options);
+      expect(drift.plan.actions).toEqual([]);
+      expect(await git("remote", "get-url", "origin")).toBe("https://github.com/new/project.git");
       await access(linked);
     } finally {
       api.mockRestore();

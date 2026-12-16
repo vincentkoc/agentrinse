@@ -1,4 +1,3 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, open, symlink, truncate, writeFile } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
@@ -287,91 +286,6 @@ describe("provider reachability metadata", () => {
       }),
     );
     expect(JSON.stringify(diagnostics)).not.toContain(context.home);
-  });
-
-  it.runIf(spawnSync("sqlite3", ["-version"]).status === 0)(
-    "uses native project roots and keeps unpinned threads as hints when the desktop file is absent",
-    async () => {
-      const context = await fixtureContext();
-      const root = join(context.home, ".codex");
-      const project = join(context.home, "project");
-      const task = join(context.home, "task");
-      await mkdir(root);
-      const index = new ReachabilityIndex();
-      const db = join(root, "state_5.sqlite");
-      const sql = (query: string) =>
-        execFileSync("sqlite3", [
-          "-init",
-          process.platform === "win32" ? "NUL" : "/dev/null",
-          db,
-          query,
-        ]);
-      const text = (value: string) => "'" + value.replaceAll("'", "''") + "'";
-      sql(`CREATE TABLE projects(id);
-         CREATE TABLE project_roots(project_id,path);
-         CREATE TABLE threads(project_id,cwd,archived,is_pinned);
-         INSERT INTO threads VALUES(NULL,${text(task)},0,0),(NULL,${text(project)},0,1);`);
-      expect(await collectProviderReachability("codex", context, root, index)).toEqual([]);
-      expect(
-        index.rootsForResource(
-          {
-            id: "artifact",
-            kind: "build-artifact",
-            adapter: "artifacts",
-            canonicalKey: "a",
-            displayName: "a",
-            path: task,
-          },
-          {},
-          context.now.toISOString(),
-        ),
-      ).toMatchObject([{ code: "unknown-provider-state" }]);
-      expect(index.rootsFor(task, context.now.toISOString())).toEqual([]);
-      expect(index.rootsFor(join(project, "child"), context.now.toISOString())).toMatchObject([
-        { code: "registered-project" },
-      ]);
-      await writeFile(
-        join(root, ".codex-global-state.json"),
-        JSON.stringify({ "thread-workspace-root-hints": { pinned: project, idle: task } }),
-      );
-      const desktop = new ReachabilityIndex();
-      await collectProviderReachability("codex", context, root, desktop);
-      expect(desktop.rootsFor(project, context.now.toISOString())).toMatchObject([
-        { code: "registered-project" },
-      ]);
-      expect(desktop.rootsFor(task, context.now.toISOString())).toEqual([]);
-      await writeFile(
-        join(root, ".codex-global-state.json"),
-        JSON.stringify({ "active-workspace-roots": [] }),
-      );
-      sql("UPDATE threads SET archived=NULL WHERE is_pinned=0");
-      const malformed = new ReachabilityIndex();
-      await collectProviderReachability("codex", context, root, malformed);
-      expect(malformed.rootsFor(project, context.now.toISOString())).toMatchObject([
-        { code: "unknown-provider-state" },
-      ]);
-    },
-  );
-
-  it("limits Claude directory evidence to matching checkouts and refuses incomplete session evidence", async () => {
-    const context = await fixtureContext();
-    const root = join(context.home, ".claude");
-    const project = join(context.home, "project");
-    await mkdir(join(root, "projects", project.replace(/[^a-zA-Z0-9]/gu, "-")), {
-      recursive: true,
-    });
-    await mkdir(join(root, "sessions"));
-    await writeFile(join(context.home, ".claude.json"), "{}");
-    const index = new ReachabilityIndex();
-    expect(await collectProviderReachability("claude", context, root, index)).toEqual([]);
-    expect(index.rootsFor(project, context.now.toISOString())).toMatchObject([
-      { code: "registered-project" },
-    ]);
-    expect(index.rootsFor(project + "-other", context.now.toISOString())).toEqual([]);
-    await writeFile(join(root, "sessions", "unknown"), "{}");
-    expect(await collectProviderReachability("claude", context, root, index)).toMatchObject([
-      { code: "CLAUDE_PROJECT_METADATA_INVALID" },
-    ]);
   });
 
   it("fails closed when supported provider metadata is malformed", async () => {

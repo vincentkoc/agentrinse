@@ -281,10 +281,15 @@ Git flags that hide changes also block removal.
 For GitHub.com remotes this option sends repository and branch names to
 the GitHub API, including during preview. It uses `GH_TOKEN` if set. Use
 read-only access to repository metadata and pull requests. Open PRs or
-incomplete lookups keep the checkout. A merged or closed PR must match
-the source repository, branch and exact commit, so squash merges count.
-Otherwise the commit must be reachable from local remote-tracking refs.
-AgentRinse does not fetch Git history.
+incomplete lookups keep the checkout. Only a merged PR matching the exact
+source repository, branch and commit qualifies. Squash merges count. A
+closed unmerged PR or a pushed branch alone leaves the worktree in place.
+
+AgentRinse checks the tracked branch, or the local branch name when there
+is just one remote and no upstream. It keeps checkouts with ambiguous
+sources, split fetch and push repositories or unsupported remotes. It
+does not fetch Git history. For recoverable cleanup without GitHub, use
+the fleet or closeout profile.
 
 ### Offline database compaction
 

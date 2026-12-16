@@ -38,15 +38,6 @@ substitute and no rows are deleted. AgentRinse recognizes only
 `memories_1.sqlite`, with their current SQLx migration versions and required
 tables.
 
-AgentRinse checks native Codex project roots and pinned thread directories
-using a read-only SQLite snapshot, including alongside desktop metadata.
-The query includes pending WAL updates when present. With a verified snapshot,
-ordinary thread hints alone do not block worktree cleanup. Otherwise
-desktop hints remain protected. An unreadable or inconsistent native
-database blocks cleanup even when the desktop file exists. Missing both
-inventories also blocks cleanup. This ownership query does not change
-the contract for offline database maintenance.
-
 `audit --allow-offline-vacuum` may propose `database.vacuum` when free pages
 are at least 512 MiB and 25 percent of the file. The action remains
 `experimental`, so planning and apply also require
@@ -69,11 +60,6 @@ credentials, plugins, undocumented caches, and native orphaned-worktree
 cleanup stay provider-owned.
 
 Claude project keys in `~/.claude.json` establish a retained registration. Evidence distinguishes the registered workspace, a registered parent directory, and a registered project within the workspace. Each overlap keeps its existing protection. A registration supplies no session timestamp. Reports use static descriptions and hashed evidence references.
-
-If a valid Claude configuration omits the projects field, AgentRinse can
-match encoded project directories when the session directory is empty.
-An ambiguous matching name protects the checkout. An unreadable directory,
-unsupported entry or unresolved session keeps the global hold.
 
 AgentRinse reports Claude's native startup retention for project sessions,
 debug data, `paste-cache`, and `image-cache`. It reads only the direct user

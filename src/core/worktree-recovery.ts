@@ -26,7 +26,7 @@ export class WorktreeRecoveryError extends Error {
 }
 
 export type WorktreeRecoveryDependencies = {
-  runGit?: (args: string[]) => Promise<string>;
+  runGit?: (args: string[], beforeExec?: () => void) => Promise<string>;
   inspect?: (path: string) => Promise<Stats>;
   move?: (source: string, destination: string) => Promise<void>;
   measure?: (path: string, options: MeasureOptions) => Promise<Measurement>;
@@ -45,6 +45,7 @@ export type WorktreeRecoveryOptions = {
 
 export type PurgeWorktreeOptions = WorktreeRecoveryOptions & {
   allowUnexpired?: boolean;
+  assertAuthorized?: () => void;
   revalidateProtection?: (entry: QuarantineEntry) => Promise<void>;
 };
 
@@ -196,7 +197,9 @@ export function resolveDependencies(
   options: WorktreeRecoveryOptions,
 ): ResolvedRecoveryDependencies {
   return {
-    runGit: options.dependencies?.runGit ?? ((args) => worktreeGit(args, 0)),
+    runGit:
+      options.dependencies?.runGit ??
+      ((args, beforeExec) => worktreeGit(args, 0, undefined, undefined, false, beforeExec)),
     inspect: options.dependencies?.inspect ?? lstat,
     move:
       options.dependencies?.move ??

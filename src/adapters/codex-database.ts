@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, open, realpath, type FileHandle } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { lstat, open, type FileHandle } from "node:fs/promises";
+import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -141,7 +141,7 @@ function sqliteRunOptions(
 }
 
 async function querySqlite(
-  path: string | URL,
+  path: string,
   sql: string,
   dependencies: CodexDatabaseDependencies,
   timeoutMs = SQLITE_INSPECTION_TIMEOUT_MS,
@@ -149,15 +149,13 @@ async function querySqlite(
   const result = await (dependencies.runSqlite ?? defaultSqliteRunner)(
     [
       "-batch",
-      "-init",
-      process.platform === "win32" ? "NUL" : "/dev/null",
       "-readonly",
       "-noheader",
       "-separator",
       SQLITE_SEPARATOR,
       "-cmd",
       ".timeout 1000",
-      path instanceof URL ? path.href : `${pathToFileURL(path).href}?immutable=1`,
+      `${pathToFileURL(path).href}?immutable=1`,
       sql,
     ],
     sqliteRunOptions(timeoutMs, dependencies),
@@ -169,59 +167,6 @@ async function querySqlite(
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-}
-
-// Project ownership requires a current SQLite snapshot, including any WAL.
-// Immutable inspection is only appropriate for the offline maintenance queries.
-export async function codexWorkspaces(root: string, signal?: AbortSignal) {
-  const path = join(root, CODEX_DATABASE_CONTRACTS["state_5.sqlite"].filename);
-  try {
-    const before = await optionalFile(path);
-    if (!before) return null; // No native database. Desktop metadata can stand alone.
-    if ((await realpath(path)) !== path) return;
-    const wal = await optionalFile(path + "-wal");
-    const shm = await optionalFile(path + "-shm");
-    if (!!wal !== !!shm || (await optionalFile(path + "-journal"))) return;
-    const uri = pathToFileURL(path);
-    // Never let SQLite create missing WAL sidecars during discovery.
-    uri.search = wal ? "?mode=ro" : "?mode=ro&immutable=1";
-    const rows = await querySqlite(
-      uri,
-      `PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;
-       SELECT 'project:' || hex(path) FROM project_roots
-       UNION SELECT 'project:' || hex(cwd) FROM threads WHERE archived=0 AND is_pinned=1
-       UNION SELECT 'invalid' FROM projects p WHERE NOT EXISTS
-         (SELECT 1 FROM project_roots r WHERE r.project_id=p.id)
-       UNION SELECT 'invalid' FROM threads t
-         WHERE typeof(archived) <> 'integer' OR archived NOT IN (0,1)
-            OR typeof(is_pinned) <> 'integer' OR is_pinned NOT IN (0,1)
-            OR (project_id IS NOT NULL AND NOT EXISTS
-               (SELECT 1 FROM projects p WHERE p.id=t.project_id));`,
-      signal ? { signal } : {},
-    );
-    const after = await optionalFile(path);
-    if (
-      !after ||
-      after.device !== before.device ||
-      after.inode !== before.inode ||
-      (!wal && (before.mtimeMs !== after.mtimeMs || (await optionalFile(path + "-wal")))) ||
-      (await optionalFile(path + "-journal"))
-    )
-      return;
-    const projects: string[] = [];
-    for (const row of rows) {
-      const match = /^project:([0-9A-F]+)$/u.exec(row);
-      if (!match) return;
-      const directory = Buffer.from(match[1]!, "hex").toString("utf8");
-      if (!isAbsolute(directory) || directory.includes("\0") || directory.includes("\uFFFD"))
-        return;
-      projects.push(directory);
-    }
-    return { projects };
-  } catch {
-    signal?.throwIfAborted();
-    return;
-  }
 }
 
 async function optionalFile(path: string): Promise<DatabaseSidecarIdentity | undefined> {

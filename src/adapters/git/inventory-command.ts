@@ -24,6 +24,7 @@ export async function worktreeGit(
   signal?: AbortSignal,
   maxBuffer = 4 * 1024 * 1024,
   rejectStderr = false,
+  beforeExec?: () => void,
 ): Promise<string> {
   // Git also runs status internally when removing an isolated checkout.
   const checkout =
@@ -41,6 +42,7 @@ export async function worktreeGit(
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
   );
+  beforeExec?.();
   const { stdout, stderr } = await exec(
     "git",
     [

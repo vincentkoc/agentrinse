@@ -1,6 +1,6 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, resolve, parse } from "node:path";
+import { lstat, open } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 
 import type { AuditContext } from "../contracts/adapter.js";
 import type { Diagnostic } from "../contracts/diagnostic.js";
@@ -8,10 +8,8 @@ import { sha256 } from "../core/digest.js";
 import {
   describeProjectRegistration,
   exactProjectRegistration,
-  matchesClaudeProject,
 } from "../rules/claude/project-registration.js";
 import type { ReachabilityIndex, ReachabilityRoot } from "../core/reachability.js";
-import { codexWorkspaces } from "./codex-database.js";
 import type { ProviderAdapterId } from "./provider-specs.js";
 
 const MAX_METADATA_BYTES = 4 * 1024 * 1024;
@@ -137,8 +135,7 @@ function addPathRoot(
     source: ProviderAdapterId;
     detail: string;
     field: string;
-    scope?: ReachabilityRoot["scope"];
-    resourceKinds?: ReachabilityRoot["resourceKinds"];
+    scope?: "overlap" | "subtree";
     describeMatch?: ReachabilityRoot["describeMatch"];
   },
 ): boolean {
@@ -154,7 +151,6 @@ function addPathRoot(
     ...(input.describeMatch ? { describeMatch: input.describeMatch } : {}),
     evidenceRef: sha256(`${input.source}\0${input.field}\0${path}`),
     ...(input.scope === undefined ? {} : { scope: input.scope }),
-    ...(input.resourceKinds ? { resourceKinds: input.resourceKinds } : {}),
   });
   return true;
 }
@@ -286,18 +282,6 @@ function parseLocalProjects(
   return valid ? "valid" : "invalid";
 }
 
-// The native fallbacks cover worktree ownership only. Keep the original
-// global refusal for irreversible artifact actions.
-function retainArtifactHold(index: ReachabilityIndex, root: string, source: ProviderAdapterId) {
-  index.add({
-    path: parse(root).root,
-    resourceKinds: ["build-artifact"],
-    code: "unknown-provider-state",
-    source,
-    detail: "Provider workspace metadata is unavailable for artifact cleanup.",
-  });
-}
-
 async function collectCodexReachability(
   root: string,
   index: ReachabilityIndex,
@@ -306,26 +290,7 @@ async function collectCodexReachability(
   const diagnostics = await addManagedRoot("codex", root, index, signal);
   const metadata = await readMetadataObject(join(root, ".codex-global-state.json"), signal);
   signal?.throwIfAborted();
-  const workspaces = await codexWorkspaces(root, signal);
-  signal?.throwIfAborted();
-  if (workspaces) {
-    for (const path of workspaces.projects)
-      addPathRoot(index, {
-        path,
-        code: "registered-project",
-        source: "codex",
-        field: "project_roots",
-        detail: "Codex retains this project or pinned thread.",
-      });
-    if (
-      metadata.status === "absent" &&
-      (await readMetadataObject(join(root, ".codex-global-state.json"), signal)).status === "absent"
-    ) {
-      retainArtifactHold(index, root, "codex");
-      return diagnostics;
-    }
-  }
-  if (metadata.status !== "available" || workspaces === undefined) {
+  if (metadata.status !== "available") {
     index.addGlobal({
       code: "unknown-provider-state",
       source: "codex",
@@ -339,9 +304,7 @@ async function collectCodexReachability(
           : "CODEX_WORKSPACE_METADATA_INVALID",
         metadata.status === "absent"
           ? "Codex workspace metadata is unavailable."
-          : metadata.status === "available"
-            ? "Codex project and pin records could not be verified."
-            : metadata.message,
+          : metadata.message,
       ),
     );
     return diagnostics;
@@ -371,20 +334,14 @@ async function collectCodexReachability(
         "electron-saved-workspace-roots",
       ),
     ),
-    parsePathRecord(metadata.value["thread-workspace-root-hints"], (path) => {
-      if (
-        path.includes("\0") ||
-        !addPathRoot(index, {
-          path,
-          code: "recent-session",
-          source: "codex",
-          field: "thread-workspace-root-hints",
-          detail: "Codex thread metadata references this workspace.",
-          ...(workspaces ? { resourceKinds: ["build-artifact"] as const } : {}),
-        })
-      )
-        invalidPath = true;
-    }),
+    parsePathRecord(
+      metadata.value["thread-workspace-root-hints"],
+      add(
+        "recent-session",
+        "Codex thread metadata references this workspace.",
+        "thread-workspace-root-hints",
+      ),
+    ),
   ];
 
   if (
@@ -408,31 +365,6 @@ async function collectCodexReachability(
   return diagnostics;
 }
 
-async function claudeProjectNames(root: string, signal?: AbortSignal) {
-  try {
-    const projects = join(root, "projects");
-    const sessions = join(root, "sessions");
-    if ((await realpath(projects)) !== projects || (await realpath(sessions)) !== sessions) return;
-    const before = await lstat(projects);
-    const sessionsBefore = await lstat(sessions);
-    if (!before.isDirectory() || !sessionsBefore.isDirectory()) return;
-    const entries = await readdir(projects, { withFileTypes: true });
-    if (entries.some((entry) => !entry.isDirectory() || !/^-[a-zA-Z0-9-]+$/u.test(entry.name)))
-      return;
-    if (
-      (await readdir(sessions)).length ||
-      !sameMetadataFile(sessionsBefore, await lstat(sessions)) ||
-      !sameMetadataFile(before, await lstat(projects))
-    )
-      return;
-    signal?.throwIfAborted();
-    return new Set(entries.map((entry) => entry.name.toLowerCase()));
-  } catch {
-    signal?.throwIfAborted();
-    return;
-  }
-}
-
 async function collectClaudeReachability(
   context: AuditContext,
   root: string,
@@ -441,19 +373,6 @@ async function collectClaudeReachability(
   const diagnostics = await addManagedRoot("claude", root, index, context.signal);
   const metadata = await readMetadataObject(join(context.home, ".claude.json"), context.signal);
   context.signal?.throwIfAborted();
-  if (metadata.status === "available" && !Object.hasOwn(metadata.value, "projects")) {
-    const names = await claudeProjectNames(root, context.signal);
-    if (names) {
-      index.add({
-        path: root,
-        source: "claude",
-        ...exactProjectRegistration,
-        matchesPath: (path) => matchesClaudeProject(path, names),
-      });
-      retainArtifactHold(index, root, "claude");
-      return diagnostics;
-    }
-  }
   if (metadata.status !== "available" || !isObject(metadata.value.projects)) {
     index.addGlobal({
       code: "unknown-provider-state",

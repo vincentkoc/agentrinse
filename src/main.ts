@@ -342,7 +342,7 @@ export function buildProgram(): Command {
     .option("--profile <name>", "cleanup profile")
     .option(
       "--remove-finished-worktrees",
-      "preview old, clean, finished worktrees in --repo, checking GitHub PRs for GitHub remotes. With --apply, permanently remove them and keep branches",
+      "preview old, clean worktrees with an exact merged GitHub PR in --repo. With --apply, permanently remove them and keep branches",
       false,
     )
     .option(

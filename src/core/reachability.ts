@@ -13,7 +13,6 @@ export type ReachabilityRoot = ReachabilityEvidence & {
   path: string;
   scope?: "exact" | "overlap" | "subtree";
   resourceKinds?: readonly ResourceKind[];
-  matchesPath?: (path: string) => boolean;
   describeMatch?: (
     registeredPath: string,
     workspacePath: string,
@@ -129,20 +128,17 @@ export class ReachabilityIndex {
           (resourceKind !== undefined && root.resourceKinds.includes(resourceKind)),
       )
       .filter((root) =>
-        root.matchesPath
-          ? root.matchesPath(target)
-          : root.scope === "exact"
-            ? root.path === target
-            : root.scope === "subtree"
-              ? isPathInside(root.path, target)
-              : isPathInside(root.path, target) || isPathInside(target, root.path),
+        root.scope === "exact"
+          ? root.path === target
+          : root.scope === "subtree"
+            ? isPathInside(root.path, target)
+            : isPathInside(root.path, target) || isPathInside(target, root.path),
       )
       .map(
         ({
           path: registeredPath,
           scope: _scope,
           resourceKinds: _resourceKinds,
-          matchesPath: _matchesPath,
           describeMatch,
           ...root
         }) =>

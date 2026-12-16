@@ -1760,9 +1760,10 @@ Default eligibility:
 - at least 14 days since both the newest measured entry and the last HEAD reflog entry
 - repository common directory is available and healthy
 
-The explicit `clean --remove-finished-worktrees` mode accepts a merged or
-closed GitHub PR at the exact branch tip, including a squash, or a tip
-reachable from remote-tracking history. An open PR vetoes removal.
+The explicit `clean --remove-finished-worktrees` mode requires a merged GitHub
+PR at the exact source repository, branch and commit, including squash merges.
+An open PR or incomplete lookup vetoes removal. A pushed tip or a closed
+unmerged PR alone never qualifies.
 Active sessions, pins and unresolved ownership still protect worktrees.
 The command previews its selection before asking for permanent removal.
 It runs the existing quarantine and purge actions in order, scoped to the

@@ -283,18 +283,19 @@ export async function executePurgeCommand(
   });
   const purged: Array<QuarantineEntry | DatabaseBackupEntry | ProviderFileQuarantineEntry> = [];
   let reclaimedBytes = 0;
+  const assertAuthorized = () => {
+    options.finished?.signal?.throwIfAborted();
+    if (options.finished && !(Date.now() < Date.parse(options.finished.expiresAt)))
+      throw new Error("Removal plan expired");
+  };
   const runGit = options.dependencies?.runGit ?? worktreeGit;
   try {
     for (const record of entries) {
       const entry = record.value;
       const revalidateProtection = async (candidate: QuarantineEntry): Promise<void> => {
-        options.finished?.signal?.throwIfAborted();
+        assertAuthorized();
         const { config } = await loadConfigForHome(home, options.config);
-        if (
-          options.finished &&
-          (Date.now() >= Date.parse(options.finished.expiresAt) ||
-            !isDeepStrictEqual(options.finished.worktrees, config.worktrees))
-        )
+        if (options.finished && !isDeepStrictEqual(options.finished.worktrees, config.worktrees))
           throw new Error("Removal plan expired or worktree policy changed");
         const protectionRoots = await currentProtectionRoots(candidate, home, config, now, runGit);
         if (protectionRoots.length > 0) {
@@ -311,6 +312,7 @@ export async function executePurgeCommand(
         manifestPath: record.path,
         quarantineDirectory: layout.quarantine,
         finish: options.finished?.check,
+        assertAuthorized,
         allowUnexpired: entry.status === "purging" || options.runId !== undefined,
         revalidateProtection,
       });
