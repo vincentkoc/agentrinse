@@ -65,6 +65,9 @@ export async function authorizeProviderFileAction(
       `provider-file target is not approved by policy ${action.adapter}:${action.policyId}`,
     );
   }
+  if (policy.provider === "t3" && environment.T3CODE_TRACE_FILE?.trim()) {
+    throw new Error("T3 Code uses a custom trace file");
+  }
   const configuredRoot = resolveProviderFileOwnerRoot(policy, home, {
     ...(explicitRoot === undefined ? {} : { root: explicitRoot }),
     platform,

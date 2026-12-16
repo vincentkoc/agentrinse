@@ -11,6 +11,7 @@ const agentStateRoots = new Set([
   ".hermes",
   ".pi",
   ".gemini",
+  ".t3",
   ".grok",
   ".openclaw",
   ".opencode",

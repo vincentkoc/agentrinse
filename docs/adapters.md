@@ -18,6 +18,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Sessions, state database and logs                                | Clean up numbered log backups                                                                                                 |
 | <img width="22" src="client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                       | Sessions and downloaded tools                                    | Clean up leftover `fd` and `ripgrep` downloads                                                                                |
 | <img width="22" src="client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)    | Project history and background logs                              | Clean up old background process logs                                                                                          |
+| <img width="22" src="client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                   | Server data and traces                                           | Clean up rotated server traces                                                                                                |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -178,6 +179,15 @@ to `tmp/background-processes/background-<pid>.log`. Its
 runs after seven days. AgentRinse waits 30 days and skips a log if the PID
 is live or its status is uncertain. Close Gemini CLI before cleanup.
 Chats, project logs, checkpoints and other files under `tmp/` stay in place.
+
+### T3 Code
+
+Quit T3 Code and stop the server. AgentRinse checks the
+[default server trace directory](https://github.com/pingdotgg/t3code/blob/v0.1.6/apps/server/src/config.ts#L144-L168)
+under `userdata/logs/`. Only [numbered rotations](https://github.com/pingdotgg/t3code/blob/v0.1.6/packages/shared/src/logging.ts#L228-L237)
+from `server.trace.ndjson.1` through `.10` qualify after 30 days.
+A custom `T3CODE_TRACE_FILE` disables this rule. Live traces, terminal logs,
+provider events, attachments and the thread database stay in place.
 
 ### OpenCode
 

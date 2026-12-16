@@ -9,6 +9,17 @@ const fileDiscovery = {
   order: z.number().int().optional(),
   inspectionFailed: text,
 };
+// Each specialized matcher belongs to exactly one provider, directory and
+// resource kind. Reject both a transplanted matcher and a broad replacement.
+const childMatchers = [
+  ["t3ServerTrace", "t3", "userdata/logs", "agent-log-store"],
+  ["geminiBackgroundLog", "gemini", "tmp/background-processes", "agent-log-store"],
+  ["piToolArchive", "pi", "bin", "agent-cache"],
+  ["hermesRotatedLog", "hermes", "logs", "agent-log-store"],
+  ["openCodeDatedLog", "opencode", "log", "agent-log-store"],
+  ["copilotProcessLog", "copilot", "logs", "agent-log-store"],
+] as const;
+
 export const providerFileRuleSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/u),
@@ -24,6 +35,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ hermesRotatedLog: z.literal(true) }),
       z.strictObject({ piToolArchive: z.literal(true) }),
       z.strictObject({ geminiBackgroundLog: z.literal(true) }),
+      z.strictObject({ t3ServerTrace: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),
     discovery: z.discriminatedUnion("kind", [
@@ -62,29 +74,14 @@ export const providerFileRuleSchema = z
       !rule.id.startsWith(rule.provider + ".") ||
       (rule.ownerRoot === "zed-log-root" && rule.provider !== "zed") ||
       (rule.discovery.kind === "exact" && !("name" in rule.match)) ||
-      "geminiBackgroundLog" in rule.match !== (rule.provider === "gemini") ||
-      (rule.provider === "gemini" &&
-        (rule.directory.length !== 2 ||
-          rule.directory[0] !== "tmp" ||
-          rule.directory[1] !== "background-processes" ||
-          rule.discovery.kind !== "children" ||
-          rule.resourceKind !== "agent-log-store")) ||
-      "piToolArchive" in rule.match !== (rule.provider === "pi") ||
-      (rule.provider === "pi" &&
-        (rule.directory.length !== 1 ||
-          rule.directory[0] !== "bin" ||
-          rule.discovery.kind !== "children" ||
-          rule.resourceKind !== "agent-cache")) ||
-      "hermesRotatedLog" in rule.match !== (rule.provider === "hermes") ||
-      "openCodeDatedLog" in rule.match !== (rule.provider === "opencode") ||
-      "copilotProcessLog" in rule.match !== (rule.provider === "copilot") ||
-      ((rule.provider === "copilot" ||
-        rule.provider === "hermes" ||
-        rule.provider === "opencode") &&
-        (rule.directory.length !== 1 ||
-          rule.directory[0] !== (rule.provider === "opencode" ? "log" : "logs") ||
-          rule.discovery.kind !== "children" ||
-          rule.resourceKind !== "agent-log-store")) ||
+      childMatchers.some(
+        ([matcher, owner, directory, kind]) =>
+          matcher in rule.match !== (rule.provider === owner) ||
+          (rule.provider === owner &&
+            (rule.discovery.kind !== "children" ||
+              rule.directory.join("/") !== directory ||
+              rule.resourceKind !== kind)),
+      ) ||
       (rule.provider === "openclaw" && rule.discovery.kind !== "native") ||
       (rule.discovery.kind === "native" &&
         (rule.provider !== "openclaw" ||

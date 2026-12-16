@@ -1,0 +1,14 @@
+{
+  "rule": "t3.server-trace",
+  "accept": ["userdata/logs/server.trace.ndjson.1", "userdata/logs/server.trace.ndjson.10"],
+  "reject": [
+    "userdata/logs/server.trace.ndjson",
+    "userdata/logs/server.trace.ndjson.0",
+    "userdata/logs/server.trace.ndjson.11",
+    "userdata/logs/server.trace.ndjson.01",
+    "userdata/logs/server.trace.ndjson.1.bak",
+    "userdata/logs/provider/events.log.1",
+    "userdata/logs/terminals/server.trace.ndjson.1",
+    "dev/logs/server.trace.ndjson.1"
+  ]
+}

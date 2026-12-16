@@ -23,6 +23,7 @@
             "hermes",
             "pi",
             "gemini",
+            "t3",
             "grok",
             "openclaw"
           ]
@@ -115,6 +116,17 @@
                 }
               },
               "required": ["geminiBackgroundLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "t3ServerTrace": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["t3ServerTrace"],
               "additionalProperties": false
             },
             {

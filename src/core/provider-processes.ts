@@ -63,6 +63,12 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /@google[/\\]gemini-cli(?:[/\\]|\s|$)/iu,
     /[/\\]bundle[/\\]gemini\.js(?:\s|$)/iu,
   ],
+  t3: [
+    /(?:^|\s)(?:\S*[/\\])?t3(?:code)?(?:\.exe)?(?:\s|$)/iu,
+    /[/\\]t3[/\\]dist[/\\]bin\.mjs(?:\s|$)/iu,
+    /T3 Code(?: \([^)]+\))?\.app[/\\]Contents[/\\]/iu,
+    /(?:^|\s)(?:\S*[/\\])?t3code-server(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

@@ -217,6 +217,26 @@ describe("built-in rule fixtures", () => {
     });
   }
 
+  it("binds specialized file matchers to their owner, location and resource kind", () => {
+    for (const id of [
+      "t3.server-trace",
+      "gemini.background-log",
+      "pi.tool-archive",
+      "hermes.rotated-log",
+      "opencode.dated-log",
+      "copilot.process-log",
+    ]) {
+      const rule = providerFileRuleSchema.parse(rules.get(id));
+      for (const change of [
+        { provider: "claude", id: "claude.misplaced" },
+        { directory: ["unrelated"] },
+        { match: { suffix: ".log" } },
+        { resourceKind: rule.resourceKind === "agent-cache" ? "agent-log-store" : "agent-cache" },
+      ])
+        expect(providerFileRuleSchema.safeParse({ ...rule, ...change }).success).toBe(false);
+    }
+  });
+
   it("refuses duplicate owners of a candidate and unbound native discovery", () => {
     const exact = rules.get("claude.changelog-cache") as Record<string, unknown>;
     const children = rules.get("claude.debug-log") as Record<string, unknown>;

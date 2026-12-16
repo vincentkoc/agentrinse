@@ -3425,6 +3425,7 @@ Exit criteria:
 | Hermes Agent rotated logs       |         30d | quarantine            | recoverable | 7d undo         |
 | Pi tool archives                |         30d | quarantine            | recoverable | 7d undo         |
 | Gemini CLI background logs      |         30d | quarantine            | recoverable | 7d undo         |
+| T3 Code rotated server traces   |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10   |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state  |         any | report only           | n/a         | provider-owned  |

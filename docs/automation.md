@@ -237,6 +237,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `hermes`   | Numbered agent, errors, gateway and GUI log backups       |
 | `pi`       | Leftover `fd` and `ripgrep` archives in `bin/`            |
 | `gemini`   | Background process logs with an inactive PID              |
+| `t3`       | Numbered T3 Code server trace backups                     |
 | `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 
