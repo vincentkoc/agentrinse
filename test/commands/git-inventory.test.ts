@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+  appendFile,
   lstat,
   link,
   mkdir,
@@ -23,9 +25,14 @@ import * as pinned from "../../src/core/pinned-file.js";
 import * as projectFile from "../../src/core/project-file.js";
 import * as gitCommand from "../../src/adapters/git/inventory-command.js";
 import { observePackHeader } from "../../src/rules/git/temporary-pack-header.js";
+import * as apfsPacks from "../../src/rules/git/temporary-pack-apfs.js";
 import * as loose from "../../src/rules/git/inventory-loose.js";
 import { executeWorktreeGrades } from "../../src/commands/worktree-grades.js";
-import { parseStorageMounts } from "../../src/core/storage-mounts.js";
+import {
+  coveringMount,
+  parseStorageMounts,
+  readStorageMounts,
+} from "../../src/core/storage-mounts.js";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { runFixtureGit } from "../helpers/git.js";
 
@@ -158,6 +165,104 @@ describe("git-inventory", () => {
       });
     }
   });
+
+  it("leaves APFS measurement opt-in and withholds it on other filesystems", async () => {
+    const { repo, options } = await setup();
+    await writeFile(join(repo, ".git/objects/pack/tmp_pack_fixture"), "fixture");
+    const plain = await inventoryGitOwners(options, { mounts });
+    const requested = await inventoryGitOwners(
+      { ...options, apfsPrivatePackBytes: true },
+      { mounts },
+    );
+    expect(plain.data.repositories[0]?.packs).not.toHaveProperty("apfsPrivate");
+    expect(requested.status).toBe("degraded");
+    expect(requested.data.repositories[0]?.coverage).toBe("partial");
+    expect(requested.data.repositories[0]?.packs?.apfsPrivate).toEqual({
+      coverage: "unavailable",
+    });
+    expect(requested.data.bytes.byKind).toEqual(plain.data.bytes.byKind);
+    expect(requested.data.bytes.uniqueFiles).toEqual(plain.data.bytes.uniqueFiles);
+    expect(requested.data.bytes.reclaimableBytes).toBeNull();
+  });
+
+  it.skipIf(process.platform !== "darwin")(
+    "reports native private bytes separately from allocated blocks for an APFS clone",
+    async (context) => {
+      const { home, repo, options } = await setup();
+      const actualMounts = await readStorageMounts("darwin");
+      if (!actualMounts || coveringMount(home, actualMounts)?.filesystem !== "apfs")
+        return context.skip("APFS fixture filesystem required");
+      const directory = join(repo, ".git", "objects", "pack");
+      const shared = join(directory, "tmp_pack_shared");
+      const sole = join(directory, "tmp_pack_sole");
+      await writeFile(shared, randomBytes(32 * 1024));
+      const { default: koffi } = await import("koffi");
+      const clonefile = koffi
+        .load(null)
+        .func("int clonefile(const char *src, const char *dst, int flags)");
+      expect(clonefile(shared, join(home, "retained"), 0)).toBe(0);
+      await writeFile(sole, randomBytes(64 * 1024));
+      const dir = await lstat(directory, { bigint: true });
+      const sharedStats = await lstat(shared, { bigint: true });
+      const soleStats = await lstat(sole, { bigint: true });
+      expect(sharedStats.blocks).toBeGreaterThan(0n);
+      expect(soleStats.blocks).toBeGreaterThan(sharedStats.blocks);
+      const apfs = async () => parseStorageMounts("darwin", "/dev/disk0 on / (apfs, local)");
+      const result = await inventoryGitOwners(
+        { ...options, apfsPrivatePackBytes: true },
+        { mounts: apfs },
+      );
+      expect(result.data.repositories[0]?.packs?.apfsPrivate).toEqual({
+        coverage: "complete",
+        attempted: 2,
+        measured: 2,
+        withheld: 0,
+        budgetSkipped: 0,
+        measuredAllocatedBytes: String((soleStats.blocks + sharedStats.blocks) * 512n),
+        observedPrivateBytes: String(soleStats.blocks * 512n),
+      });
+      expect(result.data.reclaimableBytes).toBeNull();
+      const sampler = apfsPacks.observeApfsPrivatePacks;
+      const budget = await sampler(
+        [
+          { path: shared, stats: sharedStats },
+          { path: sole, stats: soleStats },
+        ],
+        dir,
+        { remaining: 1 },
+      );
+      expect(apfsPacks.summarizeApfsPrivatePacks(budget, new Set())).toMatchObject({
+        attempted: 1,
+        measured: 1,
+        budgetSkipped: 1,
+        observedPrivateBytes: String(soleStats.blocks * 512n),
+      });
+      vi.spyOn(apfsPacks, "observeApfsPrivatePacks").mockImplementation(async (...args) => {
+        const samples = await sampler(...args);
+        await appendFile(sole, "in-place write");
+        return samples;
+      });
+      const changed = await inventoryGitOwners(
+        { ...options, apfsPrivatePackBytes: true, packHeaders: true },
+        { mounts: apfs },
+      );
+      expect((await lstat(directory, { bigint: true })).mtimeNs).toBe(dir.mtimeNs);
+      expect(changed.status).toBe("degraded");
+      expect(changed.data.repositories[0]?.packs?.apfsPrivate).toMatchObject({
+        coverage: "partial",
+        attempted: 2,
+        measured: 1,
+        withheld: 1,
+        measuredAllocatedBytes: String(sharedStats.blocks * 512n),
+        observedPrivateBytes: "0",
+      });
+      expect(changed.data.bytes.byKind["temporary-pack-name"]?.files).toBe(1);
+      expect(changed.data.summary.packHeaders).toMatchObject({
+        coverage: "partial",
+        observed: { unknown: 1, withheld: 1 },
+      });
+    },
+  );
 
   it("withholds header counts when the pack entry budget or final binding prevents observation", async () => {
     const { repo, home, options } = await setup();
