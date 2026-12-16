@@ -161,8 +161,8 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, Pi, Gemini CLI, T3 Code, Cline CLI, Qwen Code, Goose, Crush, Kimi Code, oh-my-pi, DeepSeek Harness, nanobot, Continue CLI, Kilo Code, Mistral Vibe, and Grok Build
-are enabled for inventory by default. Each accepts an optional `root`. Claude
+AgentRinse inventories the [supported clients](adapters.md) by default, except
+OpenClaw. Set an adapter’s `root` to select a different directory. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
 degrades the Claude adapter rather than auditing the wrong directory. Copilot
@@ -220,6 +220,11 @@ Kilo Code uses `$XDG_DATA_HOME/kilo` or `~/.local/share/kilo`. Set
 
 Mistral Vibe uses `~/.vibe` or `VIBE_HOME`. Set `adapters.vibe.root`
 to select a different Vibe home.
+
+Deep Agents Code keeps update logs in the `deepagents-code` cache under
+`~/Library/Caches` on macOS or `$XDG_CACHE_HOME` (default `~/.cache`) on Linux.
+Set `adapters.deepagents.root` to the `deepagents-code` cache directory.
+Changing `DEEPAGENTS_HOME` only selects a profile.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

@@ -245,6 +245,27 @@ describe("resolveProviderRoot", () => {
     ).toThrow("GROK_HOME must be an absolute path");
   });
 
+  it("uses the Deep Agents Code updater cache independently of the selected profile", () => {
+    const spec = PROVIDER_SPECS.deepagents;
+    const home = "/fixture/home";
+    const environment = {
+      DEEPAGENTS_HOME: "/fixture/profile",
+      XDG_CACHE_HOME: "/fixture/cache",
+      LOCALAPPDATA: "/fixture/local",
+    };
+    const root = (platform: NodeJS.Platform) =>
+      resolveProviderRoot(spec, home, { platform, environment });
+    expect(root("darwin")).toBe("/fixture/home/Library/Caches/deepagents-code");
+    expect(root("linux")).toBe("/fixture/cache/deepagents-code");
+    expect(root("win32")).toBe("/fixture/local/deepagents-code");
+    expect(
+      resolveProviderRoot(spec, home, {
+        platform: "linux",
+        environment: { XDG_CACHE_HOME: "relative" },
+      }),
+    ).toBe("/fixture/home/.cache/deepagents-code");
+  });
+
   it("keeps Kilo and OpenCode data roots separate", () => {
     const home = "/fixture/home";
     const spec = PROVIDER_SPECS.kilo;

@@ -50,6 +50,7 @@ async function fixture() {
     continue: { enabled: true, root: join(home, "continue") },
     kilo: { enabled: true, root: join(home, "kilo") },
     vibe: { enabled: true, root: join(home, "vibe") },
+    deepagents: { enabled: true, root: join(home, "deepagents") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -479,6 +480,21 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
         "logs/session/chat/messages.jsonl",
         "config.toml",
         "projects.toml",
+      ],
+    },
+    {
+      provider: "deepagents",
+      relativePath: "update_logs/20240229-143011-update.log",
+      neighbors: [
+        "update_logs/20240230-143011-update.log",
+        "update_logs/20240229-240000-update.log",
+        "update_logs/20240229-143011-update.log.1",
+        "update_logs/20240229-143011.log",
+        "update_logs/nested/20240229-143012-update.log",
+        "update_logs/custom.log",
+        "install.log",
+        "threads/session.log",
+        "update_logs/29990101-000000-update.log",
       ],
     },
     {

@@ -238,6 +238,7 @@ describe("built-in rule fixtures", () => {
       "nanobot.gateway-rotation",
       "continue.cli-log",
       "kilo.dated-log",
+      "deepagents.update-log",
       "t3.server-trace",
       "gemini.background-log",
       "pi.tool-archive",

@@ -229,30 +229,31 @@ agentrinse clean --remove-provider-files zed --apply
 **Confirmation is permanent.** For a recovery window, use a regular
 [recoverable plan](recovery.md#restore-a-provider-file) instead.
 
-| Provider   | Eligible after 30 days                                                             |
-| ---------- | ---------------------------------------------------------------------------------- |
-| `copilot`  | Direct CLI process logs with a matching timestamp and PID                          |
-| `zed`      | The single rotated log `Zed.log.old`                                               |
-| `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`                                |
-| `hermes`   | Numbered agent, errors, gateway and GUI log backups                                |
-| `pi`       | Leftover `fd` and `ripgrep` archives in `bin/`                                     |
-| `gemini`   | Background process logs with an inactive PID                                       |
-| `t3`       | Numbered T3 Code server trace backups                                              |
-| `cline`    | Default `logs/cline.log` only                                                      |
-| `qwen`     | UUID debug logs except the `latest` target                                         |
-| `goose`    | Timestamped CLI logs in matching date directories                                  |
-| `crush`    | UTC timestamped backups of `logs/crush.log`                                        |
-| `kimi`     | Global `logs/kimi-code.log.1` through `.4`                                         |
-| `cursor`   | Older desktop `main.log` files, excluding the newest launch                        |
-| `grok`     | Default `logs/instrumentation.log` on the [verified build](adapters.md#grok-build) |
-| `omp`      | Dated `omp` logs with a confirmed inactive PID                                     |
-| `dsh`      | Timestamped `startup-…` reports with the Harness warning                           |
-| `nanobot`  | Gateway backups `.1` to `.5`, including instance-specific logs                     |
-| `continue` | Numbered `cn` logs with a valid CLI header                                         |
-| `kilo`     | Dated CLI logs with ten newer logs in the same directory                           |
-| `vibe`     | The single backup `logs/vibe.log.1`                                                |
-| `opencode` | Dated CLI logs older than the newest ten                                           |
-| `openclaw` | Generated shell snapshots when the adapter is enabled                              |
+| Provider     | Eligible after 30 days                                                             |
+| ------------ | ---------------------------------------------------------------------------------- |
+| `copilot`    | Direct CLI process logs with a matching timestamp and PID                          |
+| `zed`        | The single rotated log `Zed.log.old`                                               |
+| `claude`     | Direct `debug/*.txt` files and `cache/changelog.md`                                |
+| `hermes`     | Numbered agent, errors, gateway and GUI log backups                                |
+| `pi`         | Leftover `fd` and `ripgrep` archives in `bin/`                                     |
+| `gemini`     | Background process logs with an inactive PID                                       |
+| `t3`         | Numbered T3 Code server trace backups                                              |
+| `cline`      | Default `logs/cline.log` only                                                      |
+| `qwen`       | UUID debug logs except the `latest` target                                         |
+| `goose`      | Timestamped CLI logs in matching date directories                                  |
+| `crush`      | UTC timestamped backups of `logs/crush.log`                                        |
+| `kimi`       | Global `logs/kimi-code.log.1` through `.4`                                         |
+| `cursor`     | Older desktop `main.log` files, excluding the newest launch                        |
+| `grok`       | Default `logs/instrumentation.log` on the [verified build](adapters.md#grok-build) |
+| `omp`        | Dated `omp` logs with a confirmed inactive PID                                     |
+| `dsh`        | Timestamped `startup-…` reports with the Harness warning                           |
+| `nanobot`    | Gateway backups `.1` to `.5`, including instance-specific logs                     |
+| `continue`   | Numbered `cn` logs with a valid CLI header                                         |
+| `kilo`       | Dated CLI logs with ten newer logs in the same directory                           |
+| `vibe`       | The single backup `logs/vibe.log.1`                                                |
+| `deepagents` | UTC `YYYYMMDD-HHMMSS-update.log` files in `update_logs/`                           |
+| `opencode`   | Dated CLI logs older than the newest ten                                           |
+| `openclaw`   | Generated shell snapshots when the adapter is enabled                              |
 
 Each invocation selects one enabled provider with registered file rules.
 Disabled rules, stricter age limits, pins and live activity still apply.

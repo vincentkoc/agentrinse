@@ -156,6 +156,7 @@ describe("revalidateWorktreeQuarantine", () => {
       "continue",
       "kilo",
       "vibe",
+      "deepagents",
       "grok",
     ] as const) {
       config.adapters[adapter] = { enabled: false };

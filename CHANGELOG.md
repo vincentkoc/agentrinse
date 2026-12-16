@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up timestamped Deep Agents Code update logs in the OS cache, separate from profiles and thread logs.
+
 - Clean up Mistral Vibe’s rotated application log while preserving the current log and session history.
 
 - Clean up dated Kilo Code CLI logs while keeping the newest ten, including under `XDG_DATA_HOME`.
