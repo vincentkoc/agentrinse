@@ -202,7 +202,7 @@ matches the pinned Codex schema contract.
 - configured remote reachability with no unpushed commit
 - no Git operation, submodule, provider/session root, user pin, or live process
 - complete filesystem measurement with no special entry or mount boundary
-- age since the newest measured entry at or above the configured threshold
+- age of both the newest measured entry and the last HEAD reflog entry at or above the configured threshold
 - macOS or Linux
 
 Apply performs a fresh provider and Git audit under the mutation lock. It
@@ -218,9 +218,24 @@ identity, process ownership, mount state, Git cleanliness, registration, or
 recovery ref. It unlocks, renames, repairs, verifies, then deletes only the
 recorded recovery ref.
 
-Purge is a separate destructive command. It repeats the quarantine checks and
+Purge is a separate destructive action. It repeats the quarantine checks and
 uses `git worktree remove` without `--force`. Changed or dirty quarantine state
 is never purged.
+
+Only `clean --remove-finished-worktrees --apply` combines the two actions.
+GitHub lookups are read-only and limited to this option. A merged PR must
+match the source repository, branch and exact HEAD, even for a squash.
+A pushed branch alone, a closed unmerged PR, an open PR or incomplete
+evidence keeps the checkout. Purge verifies the selected manifests and
+rechecks completion, local state, remote identity and authorization before
+Git removes the isolated worktree. Cancellation or expiry stops removal.
+
+If removal stops, inspect the run. Use `agentrinse undo <run-id>` for
+worktrees still in locked quarantine. If a crash interrupted isolation,
+`agentrinse purge --run <run-id>` previews the run. An applied purge
+can return an interrupted one-shot entry to locked quarantine, but cannot
+reuse its original confirmation to finish that removal. Check all entries
+before authorizing a purge. Already purged worktrees have no undo window.
 
 Repository campaigns remain fail-closed without becoming all-or-nothing.
 Each explicit Git repository probes and collects independently: a failed

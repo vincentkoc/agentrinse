@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import type { AgentRinseConfig } from "../config/schema.js";
-import type { AuditAdapter, AuditContext, CollectionObserver } from "../contracts/adapter.js";
+import type {
+  AuditAdapter,
+  AuditContext,
+  CollectionObserver,
+  ResourceInspection,
+} from "../contracts/adapter.js";
 import type { Diagnostic } from "../contracts/diagnostic.js";
 import type { Finding } from "../contracts/finding.js";
 import { auditReportSchema, type AuditReport } from "../contracts/report.js";
@@ -333,7 +338,12 @@ export async function runAudit(options: RunAuditOptions): Promise<AuditReport> {
     const partialDiagnostics: Diagnostic[] = [];
     let acceptPartialCollection = true;
     let collectionSignal: AbortSignal | undefined;
+    const inspections = new Map<ResourceSnapshot, ResourceInspection>();
     const collectionObserver: CollectionObserver = {
+      inspectSeparately(resource, inspect) {
+        if (acceptPartialCollection && !collectionSignal?.aborted)
+          inspections.set(resource, inspect);
+      },
       reportResource(resource) {
         if (acceptPartialCollection && collectionSignal?.aborted !== true) {
           partialResources.push(resource);
@@ -405,23 +415,40 @@ export async function runAudit(options: RunAuditOptions): Promise<AuditReport> {
       });
     }
     for (const resource of collection.resources) {
-      options.onEvent?.({
-        type: "resource.discovered",
-        timestamp: clock().toISOString(),
-        data: resource,
-      });
       let finding: Finding;
+      let snapshot = resource;
+      const phaseOptions = {
+        adapter: adapter.id,
+        context,
+        resourceId: resource.resource.id,
+        clock,
+        monotonicNow,
+        ...(options.phaseTimeoutMs === undefined ? {} : { timeoutMs: options.phaseTimeoutMs }),
+        ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent }),
+      };
       try {
+        const inspect = inspections.get(resource);
+        if (inspect) {
+          const result = await runPhase({ ...phaseOptions, phase: "collect", operation: inspect });
+          snapshot = result.snapshot;
+          for (const diagnostic of result.diagnostics) {
+            diagnostics.push(diagnostic);
+            options.onEvent?.({
+              type: "diagnostic.reported",
+              timestamp: clock().toISOString(),
+              data: diagnostic,
+            });
+          }
+        }
+        options.onEvent?.({
+          type: "resource.discovered",
+          timestamp: clock().toISOString(),
+          data: snapshot,
+        });
         finding = await runPhase({
-          adapter: adapter.id,
+          ...phaseOptions,
           phase: "classify",
-          context,
-          resourceId: resource.resource.id,
-          clock,
-          monotonicNow,
-          ...(options.phaseTimeoutMs === undefined ? {} : { timeoutMs: options.phaseTimeoutMs }),
-          ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent }),
-          operation: (phaseContext) => adapter.classify(phaseContext, resource),
+          operation: (phaseContext) => adapter.classify(phaseContext, snapshot),
         });
       } catch (error) {
         if (!(error instanceof AuditPhaseDeadlineError)) {
@@ -434,7 +461,13 @@ export async function runAudit(options: RunAuditOptions): Promise<AuditReport> {
           timestamp: clock().toISOString(),
           data: diagnostic,
         });
-        finding = incompleteFinding(context, resource, "classify", diagnostic, clock);
+        finding = incompleteFinding(
+          context,
+          snapshot,
+          error.phase === "collect" ? "collect" : "classify",
+          diagnostic,
+          clock,
+        );
       }
       findings.push(finding);
       options.onEvent?.({

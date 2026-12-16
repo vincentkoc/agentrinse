@@ -1,5 +1,6 @@
 import { prWorktreeRule } from "../openclaw/pr-worktrees.js";
 import { laneCacheRules } from "../openclaw/lane-caches.js";
+import { goBuildCacheRule } from "./go-build-cache.js";
 
 // Native evidence is described here so listing rules never wakes a service or inspects a guest.
 export const ownerEvidence = [
@@ -26,6 +27,7 @@ export const ownerEvidence = [
       "Verify wrapper creation, lifetime holds and live consumers with the owner. Names and modification times are review hints only.",
   },
   prWorktreeRule,
+  goBuildCacheRule,
   {
     id: "codebase-memory.registration",
     owner: "Codebase Memory",

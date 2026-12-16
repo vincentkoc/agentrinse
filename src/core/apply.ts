@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { FinishCheck } from "../adapters/git/finished.js";
 import { openClawPathProtection } from "../adapters/openclaw-ownership.js";
 
 import { agentRinseConfigSchema, type AgentRinseConfig } from "../config/schema.js";
@@ -78,6 +79,7 @@ export type ApplyResult = {
 };
 
 export type ApplyDependencies = {
+  finish?: FinishCheck | undefined;
   clock?: () => Date;
   /** Closeout/process cwd used for ARTIFACT_OWNS_CWD revalidation. */
   cwd?: string;
@@ -213,7 +215,10 @@ export async function applyCleanupPlan(options: ApplyCleanupPlanOptions): Promis
             : await options.dependencies.revalidate(action, plan.home, config)
           : action.type === "worktree.quarantine"
             ? options.dependencies?.revalidateWorktree === undefined
-              ? await revalidateWorktreeQuarantine(action, plan.home, config, { now: clock })
+              ? await revalidateWorktreeQuarantine(action, plan.home, config, {
+                  now: clock,
+                  finish: options.dependencies?.finish,
+                })
               : await options.dependencies.revalidateWorktree(action, plan.home, config)
             : action.type === "provider.file-quarantine"
               ? options.dependencies?.revalidateProviderFile === undefined
@@ -402,6 +407,7 @@ export async function applyCleanupPlan(options: ApplyCleanupPlanOptions): Promis
             quarantineDirectory: layout.quarantine,
             dependencies: {
               clock,
+              finish: options.dependencies?.finish,
               maxEntries: config.audit.maxEntries,
               processProbe,
               authorization: {

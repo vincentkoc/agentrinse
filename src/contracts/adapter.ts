@@ -15,7 +15,13 @@ export type CollectionResult = {
   diagnostics: Diagnostic[];
 };
 
+export type ResourceInspection = (context: AuditContext) => Promise<{
+  snapshot: ResourceSnapshot;
+  diagnostics: Diagnostic[];
+}>;
+
 export type CollectionObserver = {
+  inspectSeparately?(resource: ResourceSnapshot, inspect: ResourceInspection): void;
   reportResource(resource: ResourceSnapshot): void;
   reportDiagnostic(diagnostic: Diagnostic): void;
 };

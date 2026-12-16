@@ -222,7 +222,7 @@ automation must authorize explicitly:
 agentrinse clean --profile closeout --apply --yes --max-risk safe --json
 ```
 
-whole-worktree cleanup is recoverable and must be selected separately:
+for recoverable whole-worktree cleanup, select quarantine separately:
 
 ```bash
 agentrinse clean --profile closeout --max-risk recoverable
@@ -251,6 +251,47 @@ agentrinse undo <run-id>
 agentrinse purge --run <run-id>
 agentrinse purge --run <run-id> --apply --yes
 ```
+
+### Remove finished worktrees
+
+On macOS and Linux, preview one or more repositories with absolute paths.
+Repeat `--repo` for additional repositories.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo
+```
+
+To preview, confirm and free space in one run, add `--apply`.
+
+```bash
+agentrinse clean --remove-finished-worktrees --repo /path/to/repo --apply
+```
+
+**Removal is permanent.** The command keeps branches. It only purges the
+worktrees it just quarantined, leaving earlier quarantines and unrelated
+cleanup actions alone. For automation, `--apply --yes` skips the prompt.
+With `--json`, the apply preview goes to stderr and the final result to
+`data.removal` on stdout.
+
+A checkout must be clean, idle, unpinned and at least 14 days old by default.
+Age uses the later of the newest file or directory change and HEAD reflog
+activity. Reading a file does not update this evidence. Ignored files and
+Git flags that hide changes also block removal.
+
+For GitHub.com remotes this option sends repository and branch names to
+the GitHub API, including during preview. It uses `GH_TOKEN` if set. Use
+read-only access to repository metadata and pull requests. Open PRs or
+incomplete lookups keep the checkout. Only a merged PR matching the exact
+source repository, branch and commit qualifies. Squash merges count. A
+closed unmerged PR or a pushed branch alone leaves the worktree in place.
+
+AgentRinse checks the tracked branch, or the local branch name when there
+is just one remote and no upstream. It keeps checkouts with ambiguous
+sources, split fetch and push repositories or unsupported remotes. It
+does not fetch Git history. For recoverable cleanup without GitHub, use
+the fleet or closeout profile.
+
+### Offline database compaction
 
 offline Codex database compaction is a separate experimental workflow. quit
 every Codex CLI and desktop process first:
