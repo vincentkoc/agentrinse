@@ -2073,7 +2073,7 @@ AgentRinse owns:
 
 - storage inventory
 - workspace-path correlation
-- stale log reporting
+- cleanup of old desktop `main.log` files while keeping the newest launch
 - database fragmentation diagnostics
 - explanation of which workspace protects a storage directory
 
@@ -3431,6 +3431,7 @@ Exit criteria:
 | Goose dated CLI logs            |         30d | quarantine            | recoverable | 7d undo         |
 | Crush rotated logs              |         30d | quarantine            | recoverable | 7d undo         |
 | Kimi Code rotated global logs   |         30d | quarantine            | recoverable | 7d undo         |
+| Cursor desktop main logs        |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode dated logs beyond 10   |         30d | quarantine            | recoverable | 7d undo         |
 | OpenCode DB/snapshots/live logs |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state  |         any | report only           | n/a         | provider-owned  |

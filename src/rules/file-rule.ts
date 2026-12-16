@@ -1,5 +1,6 @@
 import { basename, sep } from "node:path";
 
+import { cursorMainLogTime, hasCursorHeader } from "./cursor/main-log.js";
 import { hasQwenHeader, isQwenLog } from "./qwen/debug-log.js";
 import { gooseLogTime } from "./goose/dated-log.js";
 import { crushLogTime } from "./crush/dated-log.js";
@@ -10,6 +11,7 @@ export type { ProviderFileRule } from "./schema.js";
 import { fileRuleDefinitions } from "./builtin.generated.js";
 
 export function matchesRulePath(rule: ProviderFileRule, relativePath: string): boolean {
+  if ("cursorMainLog" in rule.match) return cursorMainLogTime(relativePath) !== undefined;
   if ("gooseDatedLog" in rule.match) return gooseLogTime(relativePath) !== undefined;
   const parts = relativePath.split(sep);
   const name = parts.pop();
@@ -33,6 +35,7 @@ const copilotProcessLog = /^process-([1-9]\d{12})-[1-9]\d{0,9}\.log$/u;
 export function providerFilePrefix(rule: ProviderFileRule) {
   // Only validate source headers during discovery and revalidation. A
   // completed purge is identified by an intentionally empty marker.
+  if ("cursorMainLog" in rule.match) return { length: 34, matches: hasCursorHeader };
   if ("qwenDebugLog" in rule.match) return { length: 36, matches: hasQwenHeader };
   // Pi's installer downloads gzip-compressed tarballs. Check the signature
   // on the pinned file descriptor during both discovery and revalidation.
@@ -43,6 +46,8 @@ export function providerFileActivity(
   rule: ProviderFileRule,
   target: { relativePath: string; mtimeMs: number },
 ) {
+  if ("cursorMainLog" in rule.match)
+    return Math.max(cursorMainLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("gooseDatedLog" in rule.match)
     return Math.max(gooseLogTime(target.relativePath) ?? Infinity, target.mtimeMs);
   if ("crushDatedLog" in rule.match)
@@ -59,7 +64,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
   if ("qwenDebugLog" in match) return isQwenLog(name);
-  if ("gooseDatedLog" in match) return false; // Requires a matching parent date.
+  if ("cursorMainLog" in match || "gooseDatedLog" in match) return false; // Requires a dated parent.
   if ("crushDatedLog" in match) return crushLogTime(name) !== undefined;
   if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
   if ("t3ServerTrace" in match) return /^server\.trace\.ndjson\.(?:[1-9]|10)$/u.test(name);
