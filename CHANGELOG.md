@@ -14,6 +14,8 @@ The project follows semantic versioning after its first supported release.
 
 - `storage --rule go.module-downloads --measure` inventories the default Go module proxy cache separately from extracted modules.
 
+- OpenCode cleanup keeps the ten newest dated CLI logs and considers older ones after 30 days. The shared server log, snapshots and database stay protected.
+
 - `storage --go-build-cache <path>` inventories the standard layout of a selected task-local Go build cache from its immediate shard file metadata. Fuzz and executable directories stay opaque, and mixed or incomplete scans withhold byte totals.
 
 - `git-inventory` reports metadata age and allocated bytes for observed temporary pack inodes, including the single-link subset older than 48 hours.

@@ -1,4 +1,4 @@
-import type { Dirent, Stats } from "node:fs";
+import type { Stats } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
@@ -11,8 +11,8 @@ import {
 } from "../core/provider-file-policy.js";
 import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
 import { fileRules, matchesRulePath, type ProviderFileRule } from "../rules/file-rule.js";
+import { readNames, openCodeLogFloor, type Directory } from "../core/provider-file-names.js";
 
-type Directory = AsyncIterable<Dirent<string>> & { close(): Promise<void> };
 type Dependencies = {
   inspect?: (path: string) => Promise<Stats>;
   openDirectory?: (path: string) => Promise<Directory>;
@@ -20,34 +20,6 @@ type Dependencies = {
 
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
-}
-
-async function closeDirectory(directory: Directory): Promise<void> {
-  try {
-    await directory.close();
-  } catch (error) {
-    if (!hasCode(error, "ERR_DIR_CLOSED")) throw error;
-  }
-}
-
-async function readNames(
-  path: string,
-  limit: number,
-  open: (path: string) => Promise<Directory>,
-  signal?: AbortSignal,
-) {
-  const directory = await open(path);
-  const names: string[] = [];
-  try {
-    for await (const entry of directory) {
-      signal?.throwIfAborted();
-      if (names.length === limit) return undefined;
-      names.push(entry.name);
-    }
-  } finally {
-    await closeDirectory(directory);
-  }
-  return names.sort((a, b) => a.localeCompare(b));
 }
 
 export async function collectProviderFileRule(
@@ -99,7 +71,11 @@ export async function collectProviderFileRule(
         );
         return result;
       }
-      names = entries;
+      if ("openCodeDatedLog" in rule.match) {
+        const floor = await openCodeLogFloor(directory, entries, context.now);
+        if (!floor) return result;
+        names = entries.filter((name) => name < floor);
+      } else names = entries;
     } else {
       throw new Error("Exact discovery requires a literal filename");
     }

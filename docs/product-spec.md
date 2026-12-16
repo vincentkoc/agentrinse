@@ -2256,6 +2256,17 @@ Inventory:
 - active OpenCode, server, desktop, and snapshot Git processes
 - whether the captured project path contains the OpenCode data directory
 
+### Dated CLI logs
+
+[OpenCode 1.4.4](https://github.com/anomalyco/opencode/blob/v1.4.4/packages/opencode/src/util/log.ts#L61-L95)
+wrote `log/YYYY-MM-DDTHHMMSS.log` in UTC and kept the ten newest names.
+The `opencode.dated-log` rule also requires a 30-day minimum for the encoded
+timestamp and mtime. The data root is the explicit adapter root, then
+`$XDG_DATA_HOME/opencode`, then `$HOME/.local/share/opencode`. Only direct
+regular files qualify. Recheck the ten newer names and offline state before
+moving or immediately purging a file. Never apply this rule to the shared
+`opencode.log`, developer logs, desktop logs, databases or snapshots.
+
 ### Snapshot policy
 
 Snapshots are user-visible recovery state, not ordinary build cache.
@@ -3406,7 +3417,8 @@ Exit criteria:
 | GitHub Copilot sessions         |         any | report only           | n/a         | provider-owned  |
 | Zed database/agent state        |         any | report only           | n/a         | editor-owned    |
 | Zed `Zed.log.old`               |         30d | quarantine            | recoverable | 7d undo         |
-| OpenCode database/log/snapshots |         any | report + native facts | n/a         | provider-owned  |
+| OpenCode dated logs beyond 10   |         30d | quarantine            | recoverable | 7d undo         |
+| OpenCode DB/snapshots/live logs |         any | report + native facts | n/a         | provider-owned  |
 | Grok Build sessions/task state  |         any | report only           | n/a         | provider-owned  |
 | Codex logs DB free pages        |   threshold | report only           | n/a         | phase 4         |
 | dangling Docker image           |         any | report only           | n/a         | protected       |

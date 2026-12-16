@@ -11,7 +11,7 @@ the tool handles its own cleanup.
 | <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                            | Workspace state and the global database                          | Read-only                                                                                                                     |
 | <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Local sessions and process logs                                  | Clean up old process logs                                                                                                     |
 | <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state and application logs                                 | Quarantine the rotated log `Zed.log.old`                                                                                      |
-| <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and server logs                           | Read-only                                                                                                                     |
+| <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and logs                                  | Clean up dated CLI logs, keeping the newest ten                                                                               |
 | <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches                     | Quarantine old generated shell snapshots                                                                                      |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
@@ -148,6 +148,13 @@ protected.
 
 ### OpenCode
 
+Older versions of OpenCode wrote one UTC-dated CLI log per run. AgentRinse
+[keeps the newest ten](https://github.com/anomalyco/opencode/blob/v1.4.4/packages/opencode/src/util/log.ts#L61-L95)
+and checks that both the name and modification date are at least 30 days
+old. Only direct `log/YYYY-MM-DDTHHMMSS.log` files qualify. Close OpenCode
+first. An explicit root takes precedence over `$XDG_DATA_HOME/opencode`
+and the default `~/.local/share/opencode`.
+
 Snapshot repositories are recovery state, not ordinary Git cache. AgentRinse
 never runs Git garbage collection inside them.
 
@@ -160,7 +167,8 @@ The same source writes server logs by appending to
 `$XDG_DATA_HOME/opencode/log/opencode.log` and defines no server-log retention
 sweep. OpenCode Desktop's separate seven-day cleanup applies to its Electron
 user-data log runs, not this server log directory. AgentRinse reports the
-distinction and emits no action for either log surface.
+distinction and leaves both surfaces alone. Newer builds can also
+[compact the shared log in place](https://github.com/anomalyco/opencode/blob/d432a06b9c07bab0be4e8d642173b1cb14137f11/packages/util/src/observability/logging.ts#L59-L93).
 
 ### OpenClaw
 

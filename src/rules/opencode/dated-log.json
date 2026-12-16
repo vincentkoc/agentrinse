@@ -1,0 +1,27 @@
+{
+  "id": "opencode.dated-log",
+  "kind": "provider-file",
+  "provider": "opencode",
+  "ownerRoot": "provider-root",
+  "directory": ["log"],
+  "match": {
+    "openCodeDatedLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "OpenCode dated CLI log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a dated OpenCode CLI log after 30 days, keeping the newest ten",
+  "subject": "OpenCode dated CLI logs",
+  "rootCode": "opencode-dated-log-owner-contract",
+  "rootDetail": "OpenCode 1.4.4 retained the ten newest direct timestamped CLI logs. The shared server log has a separate lifecycle.",
+  "tooRecentDetail": "The dated CLI log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "OPENCODE_DATED_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "OPENCODE_LOG_ENUMERATION_FAILED",
+    "truncated": "OPENCODE_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "OpenCode dated log cleanup"
+  }
+}

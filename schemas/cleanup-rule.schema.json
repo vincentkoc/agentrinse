@@ -72,6 +72,17 @@
               },
               "required": ["copilotProcessLog"],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "openCodeDatedLog": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["openCodeDatedLog"],
+              "additionalProperties": false
             }
           ]
         },

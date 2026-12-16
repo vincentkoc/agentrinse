@@ -1,5 +1,6 @@
 import { basename, sep } from "node:path";
 
+import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
 export type { ProviderFileRule } from "./schema.js";
 import { fileRuleDefinitions } from "./builtin.generated.js";
@@ -28,6 +29,8 @@ export function providerFileActivity(
   rule: ProviderFileRule,
   target: { relativePath: string; mtimeMs: number },
 ) {
+  if ("openCodeDatedLog" in rule.match)
+    return Math.max(openCodeLogTime(basename(target.relativePath)) ?? Infinity, target.mtimeMs);
   if (!("copilotProcessLog" in rule.match)) return target.mtimeMs;
   const timestamp = copilotProcessLog.exec(basename(target.relativePath))?.[1];
   return timestamp ? Math.max(Number(timestamp), target.mtimeMs) : Infinity;
@@ -36,6 +39,7 @@ export function providerFileActivity(
 function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
+  if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
   if ("copilotProcessLog" in match) return copilotProcessLog.test(name);
   const suffix = match.sha256Suffix;
   return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
@@ -46,12 +50,13 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
     const name = a.name.toLowerCase();
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
+    if ("openCodeDatedLog" in b) return matchesName(b, name.replace("t", "T"));
     if ("copilotProcessLog" in b) return matchesName(b, name);
     return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }
   if ("name" in b) return overlaps(b, a);
   function suffix(match: Exclude<NameMatch, { name: string }>) {
-    if ("copilotProcessLog" in match) return ".log";
+    if ("copilotProcessLog" in match || "openCodeDatedLog" in match) return ".log";
     return ("suffix" in match ? match.suffix : match.sha256Suffix).toLowerCase();
   }
   return suffix(a) === suffix(b);
