@@ -186,6 +186,10 @@ describe("clean closeout profile", () => {
       access(result.summary.configPath),
     ]);
     const scopedConfig = JSON.parse(await readFile(result.summary.configPath, "utf8"));
+    expect(scopedConfig.adapters).not.toHaveProperty("openclaw");
+    expect(
+      Object.keys(scopedConfig.adapters).filter((id) => scopedConfig.adapters[id].enabled),
+    ).toEqual(["git"]);
     expect(scopedConfig.artifacts.projects).toEqual([
       { root: value.linked, names: ["node_modules"] },
     ]);
