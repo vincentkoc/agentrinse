@@ -93,6 +93,7 @@ describe("provider-file quarantine contracts", () => {
       "zed:zed",
       "opencode:opencode",
       "hermes:hermes",
+      "pi:pi",
       "grok:grok",
       "openclaw:openclaw",
     ]);

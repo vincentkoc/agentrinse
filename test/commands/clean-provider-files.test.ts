@@ -8,6 +8,7 @@ import {
   symlink,
   readdir,
 } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -31,13 +32,14 @@ async function fixture() {
     claude: { enabled: true, root: join(home, "claude") },
     openclaw: { enabled: true, root: join(home, "openclaw") },
     hermes: { enabled: true, root: join(home, "hermes") },
+    pi: { enabled: true, root: join(home, "pi") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
     writeFile(config, JSON.stringify({ schemaVersion: 1, adapters, ...extra }));
   await update();
   await writeFile(join(home, ".claude.json"), JSON.stringify({ projects: {} }));
-  const old = async (file: string, content = "old") => {
+  const old = async (file: string, content: string | Buffer = "old") => {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, content);
     await utimes(file, new Date(0), new Date(0));
@@ -154,6 +156,40 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     expect(JSON.parse(result.output).data).toMatchObject({ removed: [target], reclaimedBytes: 3 });
     await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
     for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("removes only the eligible Pi file and leaves protected neighbors intact", async () => {
+    const { options, old, idle } = await fixture();
+    const root = join(options.home, "pi");
+    const payload = gzipSync("synthetic tool archive");
+    const target = await old(join(root, "bin/fd-v10.3.0-x86_64-apple-darwin.tar.gz"), payload);
+    const keep = await Promise.all(
+      ["bin/fd", "bin/rg", "pi-debug.log", "sessions/old.jsonl", "bin/user.tar.gz"].map((path) =>
+        old(join(root, path)),
+      ),
+    );
+    const selection = { ...options, provider: "pi" };
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    expect(await readFile(target)).toEqual(payload);
+    idle.mockResolvedValue({ status: "idle", pids: [] });
+    const result = await cleanProviderFiles(selection);
+    expect(JSON.parse(result.output).data).toMatchObject({
+      removed: [target],
+      reclaimedBytes: payload.length,
+    });
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("keeps Pi archive lookalikes without a gzip header", async () => {
+    const { options, old } = await fixture();
+    const file = await old(join(options.home, "pi", "bin/fd-v10.3.0-x86_64-apple-darwin.tar.gz"));
+    const result = await cleanProviderFiles({ ...options, provider: "pi" });
+    expect(result.run).toBeUndefined();
+    expect(await readFile(file, "utf8")).toBe("old");
   });
 
   it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {

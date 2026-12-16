@@ -5,7 +5,8 @@ import rule2 from "./copilot/process-log.json" with { type: "json" };
 import rule3 from "./hermes/rotated-log.json" with { type: "json" };
 import rule4 from "./openclaw/shell-snapshot.json" with { type: "json" };
 import rule5 from "./opencode/dated-log.json" with { type: "json" };
-import rule6 from "./zed/rotated-log.json" with { type: "json" };
+import rule6 from "./pi/tool-archive.json" with { type: "json" };
+import rule7 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -16,6 +17,7 @@ export const fileRuleDefinitions = [
   rule4,
   rule5,
   rule6,
+  rule7,
 ];
 // oxfmt-ignore
 export const artifactNames = [

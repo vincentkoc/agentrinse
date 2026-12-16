@@ -16,6 +16,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and logs                                  | Clean up dated CLI logs, keeping the newest ten                                                                               |
 | <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches                     | Clean up old generated shell snapshots                                                                                        |
 | <img width="22" src="client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Sessions, state database and logs                                | Clean up numbered log backups                                                                                                 |
+| <img width="22" src="client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                       | Sessions and downloaded tools                                    | Clean up leftover `fd` and `ripgrep` downloads                                                                                |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -157,6 +158,16 @@ or `~/.hermes` unless you configure a root. It accepts only the
 directly under `logs/` after 30 days. Those are `agent.log.1` through `.3`,
 `errors.log.1` through `.2`, `gateway.log.1` through `.3` and `gui.log.1` through `.5`.
 Current logs, additional rotations, sessions, memories and the database stay in place.
+
+### Pi
+
+[Pi’s installer](https://github.com/earendil-works/pi/blob/db23a5bd88b76becdeeef934e5826e5fcfac6ef7/packages/coding-agent/src/utils/tools-manager.ts#L249-L315)
+normally deletes each download after extraction. Quit Pi to clear leftovers
+from interrupted installs. AgentRinse checks for a gzip header and the exact
+`fd` or `ripgrep` release filename under `bin/` after 30 days. It recognizes
+macOS and Linux musl builds for x64 and arm64. Installed tools, packages,
+sessions and [`pi-debug.log`](https://github.com/earendil-works/pi/blob/db23a5bd88b76becdeeef934e5826e5fcfac6ef7/packages/coding-agent/src/modes/interactive/interactive-mode.ts#L7330-L7348)
+stay in place. The debug file can contain an entire conversation.
 
 ### OpenCode
 

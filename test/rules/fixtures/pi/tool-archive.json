@@ -1,0 +1,19 @@
+{
+  "rule": "pi.tool-archive",
+  "accept": [
+    "bin/fd-v10.3.0-x86_64-apple-darwin.tar.gz",
+    "bin/ripgrep-15.1.0-aarch64-unknown-linux-musl.tar.gz"
+  ],
+  "reject": [
+    "bin/fd",
+    "bin/rg",
+    "bin/ripgrep-latest-aarch64-apple-darwin.tar.gz",
+    "bin/fd-10.3.0-x86_64-apple-darwin.tar.gz",
+    "bin/fd-v10.3.0-x86_64-apple-darwin.tar.gz.bak",
+    "bin/other-v1.2.3-x86_64-apple-darwin.tar.gz",
+    "bin/fd-v10.3.0-arm-apple-darwin.tar.gz",
+    "bin/sub/fd-v10.3.0-x86_64-apple-darwin.tar.gz",
+    "sessions/fd-v10.3.0-x86_64-apple-darwin.tar.gz",
+    "pi-debug.log"
+  ]
+}

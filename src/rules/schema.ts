@@ -22,6 +22,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ sha256Suffix: extension }),
       z.strictObject({ copilotProcessLog: z.literal(true) }),
       z.strictObject({ hermesRotatedLog: z.literal(true) }),
+      z.strictObject({ piToolArchive: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
     ]),
     discovery: z.discriminatedUnion("kind", [
@@ -60,6 +61,12 @@ export const providerFileRuleSchema = z
       !rule.id.startsWith(rule.provider + ".") ||
       (rule.ownerRoot === "zed-log-root" && rule.provider !== "zed") ||
       (rule.discovery.kind === "exact" && !("name" in rule.match)) ||
+      "piToolArchive" in rule.match !== (rule.provider === "pi") ||
+      (rule.provider === "pi" &&
+        (rule.directory.length !== 1 ||
+          rule.directory[0] !== "bin" ||
+          rule.discovery.kind !== "children" ||
+          rule.resourceKind !== "agent-cache")) ||
       "hermesRotatedLog" in rule.match !== (rule.provider === "hermes") ||
       "openCodeDatedLog" in rule.match !== (rule.provider === "opencode") ||
       "copilotProcessLog" in rule.match !== (rule.provider === "copilot") ||

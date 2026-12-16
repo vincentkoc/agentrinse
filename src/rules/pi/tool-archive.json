@@ -1,0 +1,27 @@
+{
+  "id": "pi.tool-archive",
+  "kind": "provider-file",
+  "provider": "pi",
+  "ownerRoot": "provider-root",
+  "directory": ["bin"],
+  "match": {
+    "piToolArchive": true
+  },
+  "resourceKind": "agent-cache",
+  "displayName": "Pi tool archive",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a leftover Pi tool archive after 30 days",
+  "subject": "Pi tool archives",
+  "rootCode": "pi-tool-archive-owner-contract",
+  "rootDetail": "Pi downloads fd and ripgrep release archives in bin and removes them after extraction. The installed tools have separate names.",
+  "tooRecentDetail": "The tool archive is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "PI_TOOL_ARCHIVE_INSPECTION_FAILED",
+    "enumerationFailed": "PI_BIN_ENUMERATION_FAILED",
+    "truncated": "PI_BIN_ENUMERATION_TRUNCATED",
+    "limitLabel": "Pi tool archive cleanup"
+  }
+}

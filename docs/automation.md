@@ -235,6 +235,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `zed`      | The single rotated log `Zed.log.old`                      |
 | `claude`   | Direct `debug/*.txt` files and `cache/changelog.md`       |
 | `hermes`   | Numbered agent, errors, gateway and GUI log backups       |
+| `pi`       | Leftover `fd` and `ripgrep` archives in `bin/`            |
 | `opencode` | Dated CLI logs older than the newest ten                  |
 | `openclaw` | Generated shell snapshots when the adapter is enabled     |
 

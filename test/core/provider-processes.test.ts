@@ -60,6 +60,21 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Pi owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("pi", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/pi --continue",
+            "411 node /opt/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+            "412 node /opt/@mariozechner/pi-coding-agent/dist/cli.js",
+            "413 node /pi/packages/coding-agent/src/cli.ts",
+            "420 node inspect.js /data/pi/bin/fd-v10.3.0-x86_64-apple-darwin.tar.gz",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {
