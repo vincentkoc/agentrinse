@@ -57,12 +57,12 @@ _agentrinse_completion() {
 
   case "\${command}" in
     clean) COMPREPLY=( $(compgen -W "--help --home --config --state-dir --profile --repo --remove-finished-worktrees --remove-provider-files --apply --yes --max-risk --json" -- "\${current}") ) ;;
-    audit) COMPREPLY=( $(compgen -W "--help --home --config --json --ndjson --redact --output --state-dir --no-state --providers --quick --phase-timeout --allow-offline-vacuum" -- "\${current}") ) ;;
+    audit) COMPREPLY=( $(compgen -W "--help --home --config --json --ndjson --redact --output --state-dir --no-state --providers --quick --phase-timeout --allow-offline-vacuum --allow-owner-db-maintenance" -- "\${current}") ) ;;
     completion) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.completion.join(" ")}" -- "\${current}") ) ;;
     config) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.config.join(" ")}" -- "\${current}") ) ;;
     lock) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.lock.join(" ")}" -- "\${current}") ) ;;
     show) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.show.join(" ")}" -- "\${current}") ) ;;
-    *) COMPREPLY=( $(compgen -W "--help --version --home --config --state-dir --json --ndjson --redact --yes --output --audit --plan --since --profile --apply --max-risk --expired --run --action --allow-offline-vacuum" -- "\${current}") ) ;;
+    *) COMPREPLY=( $(compgen -W "--help --version --home --config --state-dir --json --ndjson --redact --yes --output --audit --plan --since --profile --apply --max-risk --expired --run --action --allow-offline-vacuum --allow-owner-db-maintenance" -- "\${current}") ) ;;
   esac
 }
 complete -F _agentrinse_completion agentrinse

@@ -64,6 +64,11 @@ export function buildProgram(): Command {
       "propose experimental offline Codex database compaction",
       false,
     )
+    .option(
+      "--allow-owner-db-maintenance",
+      "propose experimental maintenance through registered owner database hooks",
+      false,
+    )
     .action(
       async (options: {
         home?: string;
@@ -78,6 +83,7 @@ export function buildProgram(): Command {
         output?: string;
         stateDir?: string;
         allowOfflineVacuum: boolean;
+        allowOwnerDbMaintenance: boolean;
       }) => {
         const controller = new AbortController();
         const interrupt = () => {

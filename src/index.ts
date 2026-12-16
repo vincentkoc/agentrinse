@@ -3,6 +3,8 @@ export {
   adapterIdSchema,
   type AdapterId,
   type AgentRinseConfig,
+  ownerDatabaseHookSchema,
+  type OwnerDatabaseHook,
 } from "./config/schema.js";
 export {
   artifactNameSchema,
@@ -12,6 +14,8 @@ export {
   databaseIdentitySchema,
   databaseSidecarIdentitySchema,
   databaseVacuumActionSchema,
+  ownerDatabaseMaintenanceActionSchema,
+  ownerDatabaseMaintenanceTargetSchema,
   pathIdentitySchema,
   plannedActionSchema,
   providerFileIdentitySchema,
@@ -26,6 +30,8 @@ export {
   type DatabaseIdentity,
   type DatabaseSidecarIdentity,
   type DatabaseVacuumAction,
+  type OwnerDatabaseMaintenanceAction,
+  type OwnerDatabaseMaintenanceTarget,
   type PathIdentity,
   type PlannedAction,
   type ProviderFileIdentity,
@@ -46,6 +52,13 @@ export {
   type ProviderFileQuarantineEntry,
   type ProviderFileQuarantineStatus,
 } from "./contracts/provider-file-quarantine.js";
+export {
+  OWNER_DB_MAINTENANCE_SCHEMA,
+  ownerDatabaseApplyResultSchema,
+  ownerDatabaseReportSchema,
+  type OwnerDatabaseApplyResult,
+  type OwnerDatabaseReport,
+} from "./contracts/owner-db-maintenance.js";
 export {
   doctorCheckSchema,
   doctorReportSchema,
@@ -73,6 +86,7 @@ export {
   artifactActionExecutionSchema,
   cleanupRunSchema,
   databaseActionExecutionSchema,
+  ownerDatabaseActionExecutionSchema,
   providerFileActionExecutionSchema,
   worktreeActionExecutionSchema,
   type ActionExecution,

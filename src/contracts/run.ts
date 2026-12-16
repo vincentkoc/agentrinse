@@ -44,6 +44,22 @@ export const databaseActionExecutionSchema = actionExecutionBaseSchema.extend({
   retainedBackupBytes: z.number().int().nonnegative().optional(),
 });
 
+// AgentRinse keeps no rollback copy for owner maintenance. The owner's rollback
+// argv is recorded as manual guidance and is never executed by AgentRinse.
+export const ownerDatabaseActionExecutionSchema = actionExecutionBaseSchema.extend({
+  type: z.literal("database.owner-maintenance"),
+  hookId: z.string().min(1).optional(),
+  owner: z.string().min(1).optional(),
+  ownerStatus: z.enum(["complete", "stopped"]).optional(),
+  originalBytes: z.number().int().nonnegative().optional(),
+  compactedBytes: z.number().int().nonnegative().optional(),
+  ownerFileBytesBefore: z.number().int().nonnegative().optional(),
+  ownerFileBytesAfter: z.number().int().nonnegative().optional(),
+  ownerSteps: z.record(z.string(), z.unknown()).optional(),
+  ownerStderr: z.string().max(2048).optional(),
+  rollback: z.array(z.string()).optional(),
+});
+
 export const providerFileActionExecutionSchema = actionExecutionBaseSchema.extend({
   type: z.literal("provider.file-quarantine"),
   quarantineEntryId: z.string().min(1).optional(),
@@ -55,6 +71,7 @@ export const actionExecutionSchema = z.discriminatedUnion("type", [
   artifactActionExecutionSchema,
   worktreeActionExecutionSchema,
   databaseActionExecutionSchema,
+  ownerDatabaseActionExecutionSchema,
   providerFileActionExecutionSchema,
 ]);
 

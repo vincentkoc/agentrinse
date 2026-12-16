@@ -20,7 +20,9 @@ import { undoWorktreeQuarantine } from "../core/worktree-undo.js";
 import { ensurePrivateDirectory } from "../state/json-file.js";
 import { resolveStateRoot, stateLayout } from "../state/layout.js";
 import { acquireApplyLock } from "../state/lock.js";
-import { listJsonRecordFiles } from "../state/records.js";
+import { listJsonRecordFiles, readJsonRecord } from "../state/records.js";
+import { cleanupRunSchema } from "../contracts/run.js";
+import { ownerRollbackGuidance } from "./show.js";
 import { confirmMutation, type ConfirmationDependencies } from "./confirmation.js";
 
 export type UndoCommandOptions = {
@@ -48,6 +50,37 @@ export type UndoCommandResult = {
   entries: Array<QuarantineEntry | DatabaseBackupEntry | ProviderFileQuarantineEntry>;
   output: string;
 };
+
+// Owner database maintenance has no AgentRinse recovery entry. Report the
+// owner's recorded rollback argv as manual guidance and never execute it.
+async function ownerRollbackLines(
+  runsDirectory: string,
+  runId: string,
+  actionId: string | undefined,
+): Promise<string[]> {
+  let run;
+  try {
+    run = await readJsonRecord(runsDirectory, runId, cleanupRunSchema);
+  } catch {
+    return [];
+  }
+  return run.actions.flatMap((action) => {
+    if (
+      action.type !== "database.owner-maintenance" ||
+      (actionId !== undefined && action.actionId !== actionId) ||
+      !["applied", "failed"].includes(action.status)
+    )
+      return [];
+    const rollback = ownerRollbackGuidance(action);
+    return [
+      `${action.actionId}: ${
+        rollback === undefined
+          ? "the owner recorded no rollback command"
+          : `run manually if needed: ${rollback}`
+      }`,
+    ];
+  });
+}
 
 export async function executeUndoCommand(options: UndoCommandOptions): Promise<UndoCommandResult> {
   if (options.json && !options.yes) {
@@ -107,8 +140,21 @@ export async function executeUndoCommand(options: UndoCommandOptions): Promise<U
       (options.actionId === undefined || value.actionId === options.actionId),
   );
   const entryCount = entries.length + databaseEntries.length + providerFileEntries.length;
+  const ownerRollback = await ownerRollbackLines(layout.runs, options.runId, options.actionId);
+  const ownerGuidance =
+    ownerRollback.length === 0
+      ? ""
+      : [
+          "owner database maintenance is not undone by AgentRinse; the database owner owns rollback:",
+          ...ownerRollback.map((line) => `  ${line}`),
+          "",
+        ].join("\n");
   if (entryCount === 0) {
-    throw new Error(`no live quarantine entries found for run ${options.runId}`);
+    throw new Error(
+      ownerGuidance === ""
+        ? `no live quarantine entries found for run ${options.runId}`
+        : `no live quarantine entries found for run ${options.runId}; ${ownerGuidance.trimEnd()}`,
+    );
   }
   if (
     !options.yes &&
@@ -162,6 +208,6 @@ export async function executeUndoCommand(options: UndoCommandOptions): Promise<U
     entries: restored,
     output: options.json
       ? `${JSON.stringify(restored, null, 2)}\n`
-      : `restored ${restored.length} recoverable action(s) from run ${options.runId}\n`,
+      : `restored ${restored.length} recoverable action(s) from run ${options.runId}\n${ownerGuidance}`,
   };
 }

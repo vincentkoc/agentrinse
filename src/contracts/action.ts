@@ -108,6 +108,31 @@ export const databaseVacuumActionSchema = z.object({
   target: databaseIdentitySchema,
 });
 
+export const ownerDatabaseHookIdSchema = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/u);
+
+export const ownerDatabaseMaintenanceTargetSchema = z.object({
+  hookId: ownerDatabaseHookIdSchema,
+  hookDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+  path: z.string().min(1),
+  device: z.number().int().nonnegative(),
+  inode: z.number().int().nonnegative(),
+  bytes: z.number().int().nonnegative(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/u),
+  rollback: z.array(z.string()),
+});
+
+// The database owner performs the maintenance; AgentRinse only gates the call.
+export const ownerDatabaseMaintenanceActionSchema = z.object({
+  actionId: z.string().min(1),
+  type: z.literal("database.owner-maintenance"),
+  adapter: z.literal("owner-db"),
+  resourceId: z.string().min(1),
+  risk: z.literal("experimental"),
+  description: z.string().min(1),
+  expectedReclaimBytes: z.number().int().nonnegative(),
+  target: ownerDatabaseMaintenanceTargetSchema,
+});
+
 export const providerMutationIdSchema = z.enum([
   "claude",
   "cursor",
@@ -201,6 +226,7 @@ export const plannedActionSchema = z.union([
   artifactRemoveActionSchema,
   worktreeQuarantineActionSchema,
   databaseVacuumActionSchema,
+  ownerDatabaseMaintenanceActionSchema,
   providerFileQuarantineActionSchema,
 ]);
 
@@ -215,6 +241,8 @@ export type CodexDatabaseFilename = z.infer<typeof codexDatabaseFilenameSchema>;
 export type DatabaseIdentity = z.infer<typeof databaseIdentitySchema>;
 export type DatabaseSidecarIdentity = z.infer<typeof databaseSidecarIdentitySchema>;
 export type DatabaseVacuumAction = z.infer<typeof databaseVacuumActionSchema>;
+export type OwnerDatabaseMaintenanceTarget = z.infer<typeof ownerDatabaseMaintenanceTargetSchema>;
+export type OwnerDatabaseMaintenanceAction = z.infer<typeof ownerDatabaseMaintenanceActionSchema>;
 export type ProviderMutationId = z.infer<typeof providerMutationIdSchema>;
 export type ProviderFileIdentity = z.infer<typeof providerFileIdentitySchema>;
 export type ProviderFileQuarantineAction = z.infer<typeof providerFileQuarantineActionSchema>;

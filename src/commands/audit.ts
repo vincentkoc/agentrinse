@@ -32,6 +32,7 @@ export type AuditCommandOptions = {
   quick?: boolean;
   phaseTimeout?: string;
   allowOfflineVacuum?: boolean;
+  allowOwnerDbMaintenance?: boolean;
   signal?: AbortSignal;
   now?: () => Date;
   emit?: (output: string) => void;
@@ -130,6 +131,9 @@ export async function executeAuditCommand(
   if (quick && options.allowOfflineVacuum === true) {
     throw new Error("audit --quick does not accept --allow-offline-vacuum");
   }
+  if (quick && options.allowOwnerDbMaintenance === true) {
+    throw new Error("audit --quick does not accept --allow-owner-db-maintenance");
+  }
   if (!quick && options.phaseTimeout !== undefined) {
     throw new Error("audit --phase-timeout requires --quick");
   }
@@ -197,6 +201,7 @@ export async function executeAuditCommand(
       config: effectiveConfig,
       adapters: createAuditAdapters(effectiveConfig, process.platform, {
         allowOfflineVacuum: options.allowOfflineVacuum ?? false,
+        allowOwnerDbMaintenance: options.allowOwnerDbMaintenance ?? false,
         providerQuickInventory: quick,
         ...(providers === undefined ? {} : { providers }),
       }),
