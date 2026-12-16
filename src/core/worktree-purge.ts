@@ -1,5 +1,6 @@
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
+import { pathExists } from "./path-exists.js";
 import { unlockOwnedWorktree } from "./worktree-lock.js";
 import {
   assertManifestPath,
@@ -8,7 +9,6 @@ import {
   assertTargetRegistrationLock,
   deleteRecoveryRef,
   isImmutableRecoveryProtection,
-  pathExists,
   persist,
   type PurgeWorktreeOptions,
   quarantineLockReason,

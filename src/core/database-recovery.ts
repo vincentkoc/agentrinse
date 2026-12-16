@@ -20,6 +20,7 @@ import {
   lockedFileIdentityMatches,
   type DatabaseExclusion,
 } from "./database-exclusion.js";
+import { pathExists } from "./path-exists.js";
 import { exchangePaths, renameNoReplace } from "./no-clobber-rename.js";
 
 export type DatabaseRecoveryDependencies = CodexDatabaseDependencies & {
@@ -38,22 +39,6 @@ export type DatabaseRecoveryOptions = {
   backupDirectory: string;
   dependencies?: DatabaseRecoveryDependencies;
 };
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 async function persist(
   options: DatabaseRecoveryOptions,

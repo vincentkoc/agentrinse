@@ -23,6 +23,7 @@ import {
   ensurePrivateDirectory,
   writeJsonAtomic,
 } from "../state/json-file.js";
+import { isMissing, pathExists } from "./path-exists.js";
 import { findGitOperations } from "./git-operation-state.js";
 import { measurePath, type Measurement, type MeasureOptions } from "./measure.js";
 import { findMountBoundaries, type MountBoundaryResult } from "./mount-boundaries.js";
@@ -93,27 +94,6 @@ export type ExecuteWorktreeQuarantineOptions = {
   quarantineDirectory: string;
   dependencies?: WorktreeExecutorDependencies;
 };
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
-async function pathExists(
-  path: string,
-  inspect: (path: string) => Promise<Stats>,
-): Promise<boolean> {
-  try {
-    await inspect(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 function matchesFilesystemIdentity(stats: Stats, action: WorktreeQuarantineAction): boolean {
   return (

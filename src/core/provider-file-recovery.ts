@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import {
@@ -8,6 +7,7 @@ import {
   type ProviderFileQuarantineEntry,
 } from "../contracts/provider-file-quarantine.js";
 import { writeJsonAtomic } from "../state/json-file.js";
+import { pathExists } from "./path-exists.js";
 import { renameAtNoReplace } from "./no-clobber-rename.js";
 import {
   openPinnedProviderFile,
@@ -50,24 +50,6 @@ export function providerFilePurgeIsolationPath(
 }
 
 const EMPTY_FILE_SHA256 = createHash("sha256").digest("hex");
-
-function isMissing(error: unknown): boolean {
-  return (
-    error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
-  );
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 async function openValidatedFile(
   path: string,

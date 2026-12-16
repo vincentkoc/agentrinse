@@ -1,4 +1,4 @@
-import { lstat, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
@@ -10,6 +10,7 @@ import {
   type ProviderFileQuarantineEntry,
 } from "../contracts/provider-file-quarantine.js";
 import { ensurePrivateDirectory, syncDirectory, writeJsonAtomic } from "../state/json-file.js";
+import { pathExists } from "./path-exists.js";
 import { renameAtNoReplace } from "./no-clobber-rename.js";
 import { openPinnedDirectory, openPinnedProviderFile, type PinnedFile } from "./pinned-file.js";
 import {
@@ -72,22 +73,6 @@ export type ProviderFileExecutionResult = {
 
 export function providerFileQuarantinePath(quarantineDirectory: string, entryId: string): string {
   return join(quarantineDirectory, `${entryId}.payload`);
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 async function persist(

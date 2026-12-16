@@ -21,6 +21,7 @@ import {
   lockedFileIdentityMatches,
   type DatabaseExclusion,
 } from "./database-exclusion.js";
+import { pathExists } from "./path-exists.js";
 import { CommandInterruptedError } from "./interruption.js";
 import { exchangePaths, renameNoReplace } from "./no-clobber-rename.js";
 
@@ -112,22 +113,6 @@ function isInterruptionError(error: unknown, signal?: AbortSignal): boolean {
     (signal?.aborted === true &&
       (error === signal.reason || (error instanceof Error && error.name === "AbortError")))
   );
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as NodeJS.ErrnoException).code === "ENOENT"
-    ) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 async function syncFile(path: string): Promise<void> {
