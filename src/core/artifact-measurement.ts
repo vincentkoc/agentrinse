@@ -8,6 +8,7 @@ const agentStateRoots = new Set([
   ".codex",
   ".copilot",
   ".cursor",
+  ".hermes",
   ".grok",
   ".openclaw",
   ".opencode",

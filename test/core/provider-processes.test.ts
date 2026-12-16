@@ -46,6 +46,20 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [211, 212] });
   });
 
+  it("recognizes Hermes Agent owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("hermes", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/hermes gateway run",
+            "411 python -m hermes_cli.main",
+            "412 python /opt/hermes-agent/gateway/run.py",
+            "420 node inspect.js /data/hermes/logs/agent.log.2",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

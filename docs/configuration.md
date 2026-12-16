@@ -161,7 +161,7 @@ protects the unresolved scope instead of allowing an artifact action.
 
 ## Provider Adapters
 
-Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, and Grok Build
+Codex, Claude Code, Cursor, GitHub Copilot CLI, Zed, OpenCode, Hermes Agent, and Grok Build
 are enabled for inventory by default. Each accepts an optional `root`. Claude
 resolves its root from the explicit adapter `root`, then an absolute
 `$CLAUDE_CONFIG_DIR`, then `$HOME/.claude`. A relative `$CLAUDE_CONFIG_DIR`
@@ -171,6 +171,9 @@ uses the same explicit-root precedence with absolute `$COPILOT_HOME`, then
 an explicit adapter `root`, then absolute `$GROK_HOME`, then `$HOME/.grok`; a
 relative value degrades only the Grok adapter. The same resolution is repeated
 before any provider-file action is authorized.
+
+Hermes Agent uses the configured `root`, an absolute `HERMES_HOME`, or `~/.hermes`.
+Select a single profile by pointing the root at its directory.
 
 OpenClaw inventory requires `adapters.openclaw.enabled: true` or a one-time
 `audit --providers openclaw --no-state --json`. An explicit adapter `root`

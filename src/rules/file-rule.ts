@@ -40,6 +40,9 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("name" in match) return name === match.name;
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("openCodeDatedLog" in match) return openCodeLogTime(name) !== undefined;
+  // Bound rotations to the default backup counts in Hermes' setup_logging.
+  if ("hermesRotatedLog" in match)
+    return /^(?:(?:agent|gateway)\.log\.[1-3]|errors\.log\.[12]|gui\.log\.[1-5])$/u.test(name);
   if ("copilotProcessLog" in match) return copilotProcessLog.test(name);
   const suffix = match.sha256Suffix;
   return name.endsWith(suffix) && /^[a-f0-9]{64}$/u.test(name.slice(0, -suffix.length));
@@ -51,11 +54,13 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
     if ("name" in b) return name === b.name.toLowerCase();
     if ("suffix" in b) return name.endsWith(b.suffix.toLowerCase());
     if ("openCodeDatedLog" in b) return matchesName(b, name.replace("t", "T"));
-    if ("copilotProcessLog" in b) return matchesName(b, name);
+    if ("copilotProcessLog" in b || "hermesRotatedLog" in b) return matchesName(b, name);
     return matchesName({ sha256Suffix: b.sha256Suffix.toLowerCase() }, name);
   }
   if ("name" in b) return overlaps(b, a);
-  function suffix(match: Exclude<NameMatch, { name: string }>) {
+  // The owner schema permits only this matcher for Hermes.
+  if ("hermesRotatedLog" in a || "hermesRotatedLog" in b) return true;
+  function suffix(match: Exclude<NameMatch, { name: string } | { hermesRotatedLog: true }>) {
     if ("copilotProcessLog" in match || "openCodeDatedLog" in match) return ".log";
     return ("suffix" in match ? match.suffix : match.sha256Suffix).toLowerCase();
   }

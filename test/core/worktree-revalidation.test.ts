@@ -135,7 +135,15 @@ describe("revalidateWorktreeQuarantine", () => {
     await runFixtureGit(["-C", main, "worktree", "add", linked, "task"], { home });
 
     const config: AgentRinseConfig = structuredClone(DEFAULT_CONFIG);
-    for (const adapter of ["claude", "cursor", "copilot", "zed", "opencode", "grok"] as const) {
+    for (const adapter of [
+      "claude",
+      "cursor",
+      "copilot",
+      "zed",
+      "opencode",
+      "hermes",
+      "grok",
+    ] as const) {
       config.adapters[adapter] = { enabled: false };
     }
     config.adapters.codex = { enabled: true, root: codexRoot };

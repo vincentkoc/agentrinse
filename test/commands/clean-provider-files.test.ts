@@ -30,6 +30,7 @@ async function fixture() {
     zed: { enabled: true, root: join(home, "zed") },
     claude: { enabled: true, root: join(home, "claude") },
     openclaw: { enabled: true, root: join(home, "openclaw") },
+    hermes: { enabled: true, root: join(home, "hermes") },
     opencode: { enabled: true, root: join(home, "opencode") },
   };
   const update = async (extra = {}) =>
@@ -127,6 +128,32 @@ describe.skipIf(process.platform === "win32")("clean --remove-provider-files", (
     const original = restored.entries[0]!.originalPath;
     expect([debug, changelog]).toContain(original);
     expect(await readFile(original, "utf8")).toBe("old");
+  });
+
+  it("removes only the eligible Hermes Agent file and leaves protected neighbors intact", async () => {
+    const { options, old, idle } = await fixture();
+    const root = join(options.home, "hermes");
+    const target = await old(join(root, "logs/agent.log.2"));
+    const keep = await Promise.all(
+      [
+        "logs/agent.log",
+        "logs/agent.log.4",
+        "logs/old.log.1",
+        "sessions/agent.log.2",
+        "state.db",
+      ].map((path) => old(join(root, path))),
+    );
+    const selection = { ...options, provider: "hermes" };
+    idle.mockResolvedValue({ status: "busy", pids: [123] });
+    expect((await cleanProviderFiles(selection)).run?.actions[0]?.diagnostic?.code).toBe(
+      "PROVIDER_ACTIVE",
+    );
+    expect(await readFile(target, "utf8")).toBe("old");
+    idle.mockResolvedValue({ status: "idle", pids: [] });
+    const result = await cleanProviderFiles(selection);
+    expect(JSON.parse(result.output).data).toMatchObject({ removed: [target], reclaimedBytes: 3 });
+    await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const file of keep) expect(await readFile(file, "utf8")).toBe("old");
   });
 
   it("keeps the dated log recoverable when OpenCode loses a newer log during removal", async () => {

@@ -63,7 +63,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -177,7 +186,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -308,7 +326,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -422,7 +449,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -554,7 +590,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -668,7 +713,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -800,7 +854,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -914,7 +977,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1045,7 +1117,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1159,7 +1240,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1291,7 +1381,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1405,7 +1504,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1536,7 +1644,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",
@@ -1650,7 +1767,16 @@
             },
             "provider": {
               "type": "string",
-              "enum": ["claude", "cursor", "copilot", "zed", "opencode", "grok", "openclaw"]
+              "enum": [
+                "claude",
+                "cursor",
+                "copilot",
+                "zed",
+                "opencode",
+                "hermes",
+                "grok",
+                "openclaw"
+              ]
             },
             "device": {
               "type": "integer",

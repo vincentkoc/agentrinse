@@ -15,6 +15,7 @@ export const DEFAULT_CONFIG: AgentRinseConfig = {
     copilot: { enabled: true },
     zed: { enabled: true },
     opencode: { enabled: true },
+    hermes: { enabled: true },
     grok: { enabled: true },
     runtime: { enabled: false },
     git: { enabled: false },

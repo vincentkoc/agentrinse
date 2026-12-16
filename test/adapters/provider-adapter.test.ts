@@ -328,7 +328,7 @@ describe("ProviderAuditAdapter", () => {
     expect(finding.roots.map((root) => root.code)).toContain("unsupported-database-contract");
   });
 
-  it.each(["codex", "claude", "cursor", "copilot", "zed", "opencode", "grok"] as const)(
+  it.each(["codex", "claude", "cursor", "copilot", "zed", "opencode", "hermes", "grok"] as const)(
     "defines a %s adapter root inside the synthetic home",
     (id) => {
       const root = PROVIDER_SPECS[id].defaultRoot("/fixture/home", "darwin");

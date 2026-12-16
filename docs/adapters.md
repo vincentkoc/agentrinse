@@ -15,6 +15,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state and application logs                                 | Clean up the rotated log `Zed.log.old`                                                                                        |
 | <img width="22" src="client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Local state, snapshots and logs                                  | Clean up dated CLI logs, keeping the newest ten                                                                               |
 | <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees, logs and caches                     | Clean up old generated shell snapshots                                                                                        |
+| <img width="22" src="client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Sessions, state database and logs                                | Clean up numbered log backups                                                                                                 |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory and native maintenance for supported versions   | Read-only                                                                                                                     |
 | Git                                                                                                            | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                  | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -147,6 +148,15 @@ requires all Zed and headless Zed processes stopped with no open descriptor.
 The active `Zed.log`, ACP logs, neighboring files, databases, threads, crash
 reports, settings, credentials, extensions, and every unknown Zed path remain
 protected.
+
+### Hermes Agent
+
+Quit Hermes and stop its gateway before cleanup. AgentRinse checks `HERMES_HOME`
+or `~/.hermes` unless you configure a root. It accepts only the
+[default backup slots](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/hermes_logging.py#L388-L406)
+directly under `logs/` after 30 days. Those are `agent.log.1` through `.3`,
+`errors.log.1` through `.2`, `gateway.log.1` through `.3` and `gui.log.1` through `.5`.
+Current logs, additional rotations, sessions, memories and the database stay in place.
 
 ### OpenCode
 

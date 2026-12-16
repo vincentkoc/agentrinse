@@ -25,9 +25,10 @@ agentrinse clean --profile closeout --max-risk recoverable
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                         | Agent state, logs              | Clean up `Zed.log.old`                                                                                                               |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                           | Snapshots, logs                | Clean up dated CLI logs, keep the newest ten                                                                                         |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                      | Sessions, memory, worktrees    | Clean up old shell snapshots                                                                                                         |
+| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Sessions, database, logs       | Clean up numbered log backups                                                                                                        |
 | <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)           | Sessions, memory, logs         | Read-only                                                                                                                            |
 
-Preview one client’s files with `agentrinse clean --remove-provider-files zed`. Replace `zed` with `claude`, `copilot`, `opencode` or `openclaw`. Add `--apply` to confirm permanent removal.
+Preview one client’s files with `agentrinse clean --remove-provider-files zed`. Replace `zed` with `claude`, `copilot`, `hermes`, `opencode` or `openclaw`. Add `--apply` to confirm permanent removal.
 
 ## cleanup and recovery
 

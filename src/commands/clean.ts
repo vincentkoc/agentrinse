@@ -179,7 +179,16 @@ function scopedConfig(
   worktreesOnly = false,
 ): AgentRinseConfig {
   const scoped = structuredClone(config);
-  for (const id of ["cursor", "copilot", "zed", "opencode", "grok", "runtime", "docker"] as const) {
+  for (const id of [
+    "cursor",
+    "copilot",
+    "zed",
+    "opencode",
+    "hermes",
+    "grok",
+    "runtime",
+    "docker",
+  ] as const) {
     scoped.adapters[id] = { enabled: false };
   }
   scoped.adapters.git = { enabled: true, root: gitRoot };
