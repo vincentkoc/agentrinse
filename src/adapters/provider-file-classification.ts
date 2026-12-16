@@ -7,7 +7,7 @@ import {
   providerFileQuarantineActionSchema,
 } from "../contracts/action.js";
 import { sha256 } from "../core/digest.js";
-import { matchProviderFilePolicy } from "../rules/file-rule.js";
+import { matchProviderFilePolicy, providerFileActivity } from "../rules/file-rule.js";
 import type { ProviderAdapterId } from "./provider-specs.js";
 
 export function classifyProviderFile(
@@ -27,7 +27,8 @@ export function classifyProviderFile(
   if (!rule) return undefined;
   const policy = providerFilePolicy(rule, rules);
 
-  const oldEnough = context.now.getTime() - identity.mtimeMs >= policy.minAgeMinutes * 60_000;
+  const oldEnough =
+    context.now.getTime() - providerFileActivity(rule, identity) >= policy.minAgeMinutes * 60_000;
   const eligible = policy.enabled && oldEnough;
   const candidateActions = eligible
     ? [

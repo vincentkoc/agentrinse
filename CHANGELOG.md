@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Copilot CLI process logs can now enter recoverable cleanup after 30 days. Session history, extension logs and recent files stay in place.
+
 - `clean --remove-finished-worktrees` previews old, clean and idle linked worktrees. With `--apply`, it confirms and permanently removes only checkouts with a merged GitHub PR at the exact source branch and commit. Squash merges count. Branches stay.
 
 - `clean --remove-provider-files <id>` previews one provider’s eligible logs and caches. Confirm `--apply` to free the space immediately. Earlier backups stay in place.
@@ -34,7 +36,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Changed
 
-- The README now walks through a cleanup preview, applying the reviewed plan and restoring a worktree. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
+- The README compares eight agent integrations and shows which cleanup actions you can undo. It also explains how to extend the rules and schedule cleanup with cron. The [Git inventory guide](docs/worktrees.md) explains missing registrations and disk usage.
 
 ### Fixed
 

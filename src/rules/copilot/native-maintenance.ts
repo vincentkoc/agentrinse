@@ -23,7 +23,8 @@ export function classifyOwnership(
     },
     {
       code: "provider-owned-report-only",
-      detail: "Copilot owns this maintenance path; AgentRinse does not mutate the resource.",
+      detail:
+        "Copilot owns this maintenance path. Only separately classified process logs can qualify for cleanup.",
     },
   ]);
 }

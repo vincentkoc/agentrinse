@@ -1,4 +1,5 @@
 import { PROVIDER_SPECS } from "../adapters/provider-specs.js";
+import { fileRules } from "../rules/file-rule.js";
 
 export function renderAdapters(): string {
   const lines = [
@@ -6,13 +7,14 @@ export function renderAdapters(): string {
     "",
     ...Object.values(PROVIDER_SPECS)
       .sort((left, right) => left.id.localeCompare(right.id))
-      .map((spec) =>
-        spec.id === "codex"
-          ? `${spec.id.padEnd(10)} experimental ${spec.displayName} (offline DB vacuum)`
-          : spec.id === "openclaw"
-            ? `${spec.id.padEnd(10)} recoverable  ${spec.displayName} (opt-in shell snapshot quarantine)`
-            : `${spec.id.padEnd(10)} audit-only   ${spec.displayName}`,
-      ),
+      .map((spec) => {
+        const id = spec.id.padEnd(10);
+        if (spec.id === "codex")
+          return `${id} experimental ${spec.displayName} (offline DB vacuum)`;
+        const rules = fileRules.filter((rule) => rule.provider === spec.id);
+        if (rules.length === 0) return `${id} audit-only   ${spec.displayName}`;
+        return `${id} recoverable  ${spec.displayName} (${rules.map((rule) => rule.id).join(", ")})`;
+      }),
     "",
     "git        audit-only  Git worktrees (explicit root)",
     "runtime    audit-only  Installed agent runtimes",
