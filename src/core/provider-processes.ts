@@ -108,6 +108,10 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|\s)(?:\S*[/\\])?@continuedev[/\\]cli[/\\]dist[/\\]cn\.js(?:\s|$)/iu,
   ],
   kilo: [/(?:^|\s)(?:\S*[/\\])?kilo(?:code)?(?:\.exe)?(?:\s|$)/iu, /[/\\]bin[/\\]\.kilo(?:\s|$)/iu],
+  vibe: [
+    /(?:^|\s)(?:\S*[/\\])?vibe(?:-acp|-rs|-app-server)?(?:\.exe)?(?:\s|$)/iu,
+    /(?:^|\s)-m\s+vibe(?:\.\w+)*(?:\s|$)/iu,
+  ],
   grok: [/(?:^|\s)(?:\S*[/\\])?grok(?:\.exe)?(?:\s|$)/iu, /grok-build/iu],
 };
 

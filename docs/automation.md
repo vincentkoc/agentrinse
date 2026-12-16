@@ -250,6 +250,7 @@ agentrinse clean --remove-provider-files zed --apply
 | `nanobot`  | Gateway backups `.1` to `.5`, including instance-specific logs                     |
 | `continue` | Numbered `cn` logs with a valid CLI header                                         |
 | `kilo`     | Dated CLI logs with ten newer logs in the same directory                           |
+| `vibe`     | The single backup `logs/vibe.log.1`                                                |
 | `opencode` | Dated CLI logs older than the newest ten                                           |
 | `openclaw` | Generated shell snapshots when the adapter is enabled                              |
 

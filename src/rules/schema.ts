@@ -103,12 +103,12 @@ export const providerFileRuleSchema = z
               rule.resourceKind !== kind)),
       ) ||
       (rule.provider === "dsh" && !rule.contentPrefix) ||
-      (rule.provider === "grok" &&
+      ((rule.provider === "grok" || rule.provider === "vibe") &&
         (rule.discovery.kind !== "exact" ||
           rule.directory.join("/") !== "logs" ||
           rule.resourceKind !== "agent-log-store" ||
           !("name" in rule.match) ||
-          rule.match.name !== "instrumentation.log")) ||
+          rule.match.name !== (rule.provider === "grok" ? "instrumentation.log" : "vibe.log.1"))) ||
       (rule.provider === "openclaw" && rule.discovery.kind !== "native") ||
       (rule.discovery.kind === "native" &&
         (rule.provider !== "openclaw" ||

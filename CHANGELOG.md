@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Clean up Mistral Vibe’s rotated application log while preserving the current log and session history.
+
 - Clean up dated Kilo Code CLI logs while keeping the newest ten, including under `XDG_DATA_HOME`.
 
 - Clean up old numbered Continue CLI logs with a verified timestamp, session ID and level.

@@ -20,7 +20,8 @@ import rule17 from "./opencode/dated-log.json" with { type: "json" };
 import rule18 from "./pi/tool-archive.json" with { type: "json" };
 import rule19 from "./qwen/debug-log.json" with { type: "json" };
 import rule20 from "./t3/server-trace.json" with { type: "json" };
-import rule21 from "./zed/rotated-log.json" with { type: "json" };
+import rule21 from "./vibe/rotated-log.json" with { type: "json" };
+import rule22 from "./zed/rotated-log.json" with { type: "json" };
 
 // oxfmt-ignore
 export const fileRuleDefinitions = [
@@ -46,6 +47,7 @@ export const fileRuleDefinitions = [
   rule19,
   rule20,
   rule21,
+  rule22,
 ];
 // oxfmt-ignore
 export const artifactNames = [

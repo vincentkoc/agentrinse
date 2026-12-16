@@ -198,6 +198,7 @@ function scopedConfig(
     "nanobot",
     "continue",
     "kilo",
+    "vibe",
     "grok",
     "runtime",
     "docker",

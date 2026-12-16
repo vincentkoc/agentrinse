@@ -1,0 +1,14 @@
+{
+  "rule": "vibe.rotated-log",
+  "accept": ["logs/vibe.log.1"],
+  "reject": [
+    "logs/vibe.log",
+    "logs/vibe.log.2",
+    "logs/vibe.log.01",
+    "logs/vibe.log.1.gz",
+    "logs/session/vibe.log.1",
+    "logs/session/chat/messages.jsonl",
+    "config.toml",
+    "projects.toml"
+  ]
+}

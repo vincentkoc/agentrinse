@@ -29,6 +29,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                     | Gateway logs in the selected home                                | Clean up rotated gateway logs                                                                                                 |
 | <img width="22" src="client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)        | Logs under the Continue home                                     | Clean up numbered CLI logs                                                                                                    |
 | <img width="22" src="client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                  | CLI logs in the Kilo data directory                              | Keep the newest ten, clean up older logs                                                                                      |
+| <img width="22" src="client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)          | Logs in the Vibe home                                            | Clean up the rotated log                                                                                                      |
 | <img width="22" src="client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)               | Sessions, memory and logs                                        | Clean up instrumentation logs on supported builds                                                                             |
 | Git                                                                                                                | Linked worktrees                                                 | [Quarantine](safety.md#recoverable-worktree-boundary) or [remove finished worktrees](automation.md#remove-finished-worktrees) |
 | Build outputs                                                                                                      | Directories you [configured](configuration.md#artifact-projects) | Remove eligible directories permanently                                                                                       |
@@ -283,6 +284,13 @@ Kilo Code [names CLI logs by UTC time](https://github.com/Kilo-Org/kilocode/blob
 AgentRinse keeps the newest ten in `log/` and checks again before removal.
 Both the filename and last write must be at least 30 days old. Developer logs,
 rotation history, sessions and databases stay in place.
+
+### Mistral Vibe
+
+Mistral Vibe [keeps one backup](https://github.com/mistralai/mistral-vibe/blob/v3.2.4/vibe/observability/logging.py#L87-L128)
+at `logs/vibe.log.1`. Quit Vibe first because another process can still have
+that file open after rotation. Only this backup is eligible after 30 days.
+The current log, session transcripts and project settings stay in place.
 
 ### OpenCode
 

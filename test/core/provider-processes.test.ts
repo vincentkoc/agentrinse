@@ -241,6 +241,22 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Mistral Vibe owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("vibe", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/vibe",
+            "411 vibe-acp",
+            "412 vibe-app-server",
+            "413 /pkg/_bin/vibe-rs",
+            "414 python -m vibe.cli.launcher",
+            "420 node inspect.js /data/vibe/logs/vibe.log.1",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411, 412, 413, 414] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

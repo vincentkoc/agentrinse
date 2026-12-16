@@ -217,16 +217,19 @@ describe("built-in rule fixtures", () => {
     });
   }
 
-  it("limits Grok Build to the default instrumentation log", () => {
-    const rule = providerFileRuleSchema.parse(rules.get("grok.instrumentation-log"));
-    for (const change of [
-      { match: { name: "unified.jsonl" } },
-      { directory: ["sessions"] },
-      { discovery: { ...rule.discovery, kind: "children" } },
-    ]) {
-      expect(providerFileRuleSchema.safeParse({ ...rule, ...change }).success).toBe(false);
-    }
-  });
+  it.each(["grok.instrumentation-log", "vibe.rotated-log"])(
+    "limits %s to its exact log path",
+    (id) => {
+      const rule = providerFileRuleSchema.parse(rules.get(id));
+      for (const change of [
+        { match: { name: "unified.jsonl" } },
+        { directory: ["sessions"] },
+        { discovery: { ...rule.discovery, kind: "children" } },
+      ]) {
+        expect(providerFileRuleSchema.safeParse({ ...rule, ...change }).success).toBe(false);
+      }
+    },
+  );
 
   it("binds specialized file matchers to their owner, location and resource kind", () => {
     for (const id of [
