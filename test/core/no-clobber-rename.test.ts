@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   exchangePaths,
+  prepareRenameNoReplace,
   renameAtNoReplace,
   renameNoReplace,
 } from "../../src/core/no-clobber-rename.js";
@@ -66,6 +67,20 @@ describe("renameNoReplace", () => {
 
     await expect(readFile(source, "utf8")).resolves.toBe("destination\n");
     await expect(readFile(destination, "utf8")).resolves.toBe("source\n");
+  });
+
+  it("keeps prepared moves exclusive after loading the swap binding", async () => {
+    const root = await tempRoot("agentrinse-move-swap-");
+    const a = join(root, "a");
+    const b = join(root, "b");
+    await writeFile(a, "one");
+    await writeFile(b, "two");
+    const move = await prepareRenameNoReplace();
+    await exchangePaths(a, b);
+    await expect(move(a, b)).rejects.toMatchObject({ code: "EEXIST" });
+    await expect(renameNoReplace(a, b)).rejects.toMatchObject({ code: "EEXIST" });
+    expect(await readFile(a, "utf8")).toBe("two");
+    expect(await readFile(b, "utf8")).toBe("one");
   });
 
   it("reports a missing source as a rename errno error with both paths", async () => {

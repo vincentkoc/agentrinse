@@ -1,28 +1,36 @@
+import type { LibraryHandle } from "koffi";
+
 import { nativeError, unsupportedOperation } from "./native-error.js";
 
-type NativeRename = (
-  source: string,
-  destination: string,
-) => {
+type RenameResult = {
   result: number;
   errno: number;
   errnoNames: Record<string, number>;
 };
 
+type NativeRename = (source: string, destination: string) => RenameResult;
 type NativeRenameAt = (
   sourceDirectoryFd: number,
   source: string,
   destinationDirectoryFd: number,
   destination: string,
-) => {
-  result: number;
-  errno: number;
-  errnoNames: Record<string, number>;
-};
+) => RenameResult;
 
-const nativeRenamePromises = new Map<NodeJS.Platform, Promise<NativeRename>>();
-const nativeExchangePromises = new Map<NodeJS.Platform, Promise<NativeRename>>();
-const nativeRenameAtPromises = new Map<NodeJS.Platform, Promise<NativeRenameAt>>();
+function bindByPlatform<T>(load: (platform: NodeJS.Platform) => Promise<T>) {
+  const bindings = new Map<NodeJS.Platform, Promise<T>>();
+  return (platform: NodeJS.Platform) => {
+    let binding = bindings.get(platform);
+    if (!binding) {
+      binding = load(platform);
+      bindings.set(platform, binding);
+    }
+    return binding;
+  };
+}
+
+const nativeMove = bindByPlatform((platform) => loadNativeRename(platform, "move"));
+const nativeSwap = bindByPlatform((platform) => loadNativeRename(platform, "exchange"));
+const nativeMoveAt = bindByPlatform(loadNativeRenameAt);
 
 function renameError(
   source: string,
@@ -38,73 +46,53 @@ function renameError(
   );
 }
 
-async function loadNativeRename(platform: NodeJS.Platform): Promise<NativeRename> {
-  if (!["darwin", "linux"].includes(platform)) {
-    throw unsupportedOperation(`atomic no-replace rename is unsupported on ${platform}`);
-  }
-
-  const { default: koffi } = await import("koffi");
-  const libc = koffi.load(null);
-  if (platform === "darwin") {
-    const renameExclusive = libc.func(
-      "int renamex_np(const char *source, const char *destination, unsigned int flags)",
-    );
-    return (source, destination) => ({
-      result: renameExclusive(source, destination, 0x0000_0004) as number,
-      errno: koffi.errno(),
-      errnoNames: koffi.os.errno,
-    });
-  }
-
-  let renameNoReplace: ReturnType<typeof libc.func>;
+function linuxRenameAt(libc: LibraryHandle, operation: string) {
   try {
-    renameNoReplace = libc.func(
+    return libc.func(
       "int renameat2(int olddirfd, const char *source, int newdirfd, const char *destination, unsigned int flags)",
     );
   } catch (error) {
-    throw unsupportedOperation(
-      "the Linux C library does not expose renameat2 for atomic no-replace moves",
-      { cause: error },
-    );
+    throw unsupportedOperation(`the Linux C library does not expose renameat2 for ${operation}`, {
+      cause: error,
+    });
   }
-  return (source, destination) => ({
-    result: renameNoReplace(-100, source, -100, destination, 0x0000_0001) as number,
-    errno: koffi.errno(),
-    errnoNames: koffi.os.errno,
-  });
 }
 
-async function loadNativeExchange(platform: NodeJS.Platform): Promise<NativeRename> {
-  if (!["darwin", "linux"].includes(platform)) {
-    throw unsupportedOperation(`atomic path exchange is unsupported on ${platform}`);
+// Linux resolves ordinary paths relative to AT_FDCWD. The two platforms
+// agree on the swap flag but use different values for exclusive moves.
+const AT_FDCWD = -100;
+const RENAME_SWAP = 0x0000_0002;
+const DARWIN_EXCLUSIVE = 0x0000_0004;
+const LINUX_NOREPLACE = 0x0000_0001;
+
+async function loadNativeRename(
+  platform: NodeJS.Platform,
+  operation: "move" | "exchange",
+): Promise<NativeRename> {
+  const exchange = operation === "exchange";
+  if (platform !== "darwin" && platform !== "linux") {
+    const label = exchange ? "atomic path exchange" : "atomic no-replace rename";
+    throw unsupportedOperation(`${label} is unsupported on ${platform}`);
   }
 
   const { default: koffi } = await import("koffi");
   const libc = koffi.load(null);
   if (platform === "darwin") {
-    const renameSwap = libc.func(
+    const rename = libc.func(
       "int renamex_np(const char *source, const char *destination, unsigned int flags)",
     );
+    const flags = exchange ? RENAME_SWAP : DARWIN_EXCLUSIVE;
     return (source, destination) => ({
-      result: renameSwap(source, destination, 0x0000_0002) as number,
+      result: rename(source, destination, flags) as number,
       errno: koffi.errno(),
       errnoNames: koffi.os.errno,
     });
   }
 
-  let renameExchange: ReturnType<typeof libc.func>;
-  try {
-    renameExchange = libc.func(
-      "int renameat2(int olddirfd, const char *source, int newdirfd, const char *destination, unsigned int flags)",
-    );
-  } catch (error) {
-    throw unsupportedOperation(
-      "the Linux C library does not expose renameat2 for atomic path exchange",
-      { cause: error },
-    );
-  }
+  const rename = linuxRenameAt(libc, exchange ? "atomic path exchange" : "atomic no-replace moves");
+  const flags = exchange ? RENAME_SWAP : LINUX_NOREPLACE;
   return (source, destination) => ({
-    result: renameExchange(-100, source, -100, destination, 0x0000_0002) as number,
+    result: rename(AT_FDCWD, source, AT_FDCWD, destination, flags) as number,
     errno: koffi.errno(),
     errnoNames: koffi.os.errno,
   });
@@ -119,62 +107,31 @@ async function loadNativeRenameAt(platform: NodeJS.Platform): Promise<NativeRena
 
   const { default: koffi } = await import("koffi");
   const libc = koffi.load(null);
-  if (platform === "darwin") {
-    const renameExclusive = libc.func(
-      "int renameatx_np(int sourceDirectoryFd, const char *source, int destinationDirectoryFd, const char *destination, unsigned int flags)",
-    );
-    return (sourceDirectoryFd, source, destinationDirectoryFd, destination) => ({
-      result: renameExclusive(
-        sourceDirectoryFd,
-        source,
-        destinationDirectoryFd,
-        destination,
-        0x0000_0004,
-      ) as number,
-      errno: koffi.errno(),
-      errnoNames: koffi.os.errno,
-    });
-  }
-
-  let renameNoReplace: ReturnType<typeof libc.func>;
-  try {
-    renameNoReplace = libc.func(
-      "int renameat2(int sourceDirectoryFd, const char *source, int destinationDirectoryFd, const char *destination, unsigned int flags)",
-    );
-  } catch (error) {
-    throw unsupportedOperation(
-      "the Linux C library does not expose renameat2 for fd-relative no-replace moves",
-      { cause: error },
-    );
-  }
+  const rename =
+    platform === "darwin"
+      ? libc.func(
+          "int renameatx_np(int sourceDirectoryFd, const char *source, int destinationDirectoryFd, const char *destination, unsigned int flags)",
+        )
+      : linuxRenameAt(libc, "fd-relative no-replace moves");
+  const flags = platform === "darwin" ? DARWIN_EXCLUSIVE : LINUX_NOREPLACE;
   return (sourceDirectoryFd, source, destinationDirectoryFd, destination) => ({
-    result: renameNoReplace(
-      sourceDirectoryFd,
-      source,
-      destinationDirectoryFd,
-      destination,
-      0x0000_0001,
-    ) as number,
+    result: rename(sourceDirectoryFd, source, destinationDirectoryFd, destination, flags) as number,
     errno: koffi.errno(),
     errnoNames: koffi.os.errno,
   });
 }
 
+function checkRename(source: string, destination: string, result: RenameResult) {
+  if (result.result !== 0) throw renameError(source, destination, result.errnoNames, result.errno);
+}
+
 export async function prepareRenameNoReplace(
   platform: NodeJS.Platform = process.platform,
 ): Promise<(source: string, destination: string) => Promise<void>> {
-  let nativeRenamePromise = nativeRenamePromises.get(platform);
-  if (nativeRenamePromise === undefined) {
-    nativeRenamePromise = loadNativeRename(platform);
-    nativeRenamePromises.set(platform, nativeRenamePromise);
-  }
-  const nativeRename = await nativeRenamePromise;
+  const rename = await nativeMove(platform);
   // Dispatch the prepared syscall before yielding to any other asynchronous work.
   return async (source, destination) => {
-    const result = nativeRename(source, destination);
-    if (result.result !== 0) {
-      throw renameError(source, destination, result.errnoNames, result.errno);
-    }
+    checkRename(source, destination, rename(source, destination));
   };
 }
 
@@ -194,16 +151,12 @@ export async function renameAtNoReplace(
   destination: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
-  let nativeRenameAtPromise = nativeRenameAtPromises.get(platform);
-  if (nativeRenameAtPromise === undefined) {
-    nativeRenameAtPromise = loadNativeRenameAt(platform);
-    nativeRenameAtPromises.set(platform, nativeRenameAtPromise);
-  }
-  const nativeRenameAt = await nativeRenameAtPromise;
-  const result = nativeRenameAt(sourceDirectoryFd, source, destinationDirectoryFd, destination);
-  if (result.result !== 0) {
-    throw renameError(source, destination, result.errnoNames, result.errno);
-  }
+  const rename = await nativeMoveAt(platform);
+  checkRename(
+    source,
+    destination,
+    rename(sourceDirectoryFd, source, destinationDirectoryFd, destination),
+  );
 }
 
 export async function exchangePaths(
@@ -211,14 +164,6 @@ export async function exchangePaths(
   destination: string,
   platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
-  let nativeExchangePromise = nativeExchangePromises.get(platform);
-  if (nativeExchangePromise === undefined) {
-    nativeExchangePromise = loadNativeExchange(platform);
-    nativeExchangePromises.set(platform, nativeExchangePromise);
-  }
-  const nativeExchange = await nativeExchangePromise;
-  const result = nativeExchange(source, destination);
-  if (result.result !== 0) {
-    throw renameError(source, destination, result.errnoNames, result.errno);
-  }
+  const exchange = await nativeSwap(platform);
+  checkRename(source, destination, exchange(source, destination));
 }
