@@ -214,6 +214,19 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("recognizes Continue CLI owners and ignores log readers", async () => {
+    await expect(
+      inspectProviderProcesses("continue", {
+        runPs: async () =>
+          [
+            "410 /opt/bin/cn",
+            "411 node /lib/node_modules/@continuedev/cli/dist/cn.js",
+            "420 node inspect.js /data/continue/logs/cn1.log",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [410, 411] });
+  });
+
   it("recognizes OpenCode CLI wrappers and desktop owners", async () => {
     expect(
       await inspectProviderProcesses("opencode", {

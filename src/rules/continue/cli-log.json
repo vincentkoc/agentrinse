@@ -1,0 +1,27 @@
+{
+  "id": "continue.cli-log",
+  "kind": "provider-file",
+  "provider": "continue",
+  "ownerRoot": "provider-root",
+  "directory": ["logs"],
+  "match": {
+    "continueCliLog": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Continue CLI numbered log",
+  "minAgeDays": 30,
+  "quarantineDays": 7,
+  "description": "Quarantine a Continue CLI numbered log after 30 days",
+  "subject": "Continue CLI numbered logs",
+  "rootCode": "continue-cli-log-owner-contract",
+  "rootDetail": "Continue CLI writes numbered cn logs through Winston. Check the timestamp, session ID and log level because a numbered file can still be a writer's target.",
+  "tooRecentDetail": "The numbered log is newer than the 30-day cleanup threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "CONTINUE_CLI_LOG_INSPECTION_FAILED",
+    "enumerationFailed": "CONTINUE_CLI_LOG_ENUMERATION_FAILED",
+    "truncated": "CONTINUE_CLI_LOG_ENUMERATION_TRUNCATED",
+    "limitLabel": "Continue CLI numbered log cleanup"
+  }
+}

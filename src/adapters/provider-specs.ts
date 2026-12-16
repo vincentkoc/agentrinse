@@ -19,6 +19,7 @@ import { kimiRuleset } from "../rules/kimi/inventory.js";
 import { ompRuleset } from "../rules/omp/inventory.js";
 import { dshRuleset } from "../rules/dsh/inventory.js";
 import { nanobotRuleset } from "../rules/nanobot/inventory.js";
+import { continueRuleset } from "../rules/continue/inventory.js";
 import { grokRuleset } from "../rules/grok/inventory.js";
 import { openclawRuleset } from "../rules/openclaw/inventory.js";
 export type { ProviderAdapterId, ProviderSpec } from "../rules/provider.js";
@@ -42,6 +43,7 @@ export const PROVIDER_SPECS: Record<ProviderAdapterId, ProviderSpec> = {
   omp: ompRuleset,
   dsh: dshRuleset,
   nanobot: nanobotRuleset,
+  continue: continueRuleset,
   grok: grokRuleset,
   openclaw: openclawRuleset,
 };

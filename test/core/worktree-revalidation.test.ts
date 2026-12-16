@@ -153,6 +153,7 @@ describe("revalidateWorktreeQuarantine", () => {
       "omp",
       "dsh",
       "nanobot",
+      "continue",
       "grok",
     ] as const) {
       config.adapters[adapter] = { enabled: false };
