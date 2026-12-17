@@ -32,6 +32,7 @@ import {
 import { shouldDeferProcessOwnership } from "../../rules/git/registration.js";
 import { worktreeGit } from "./inventory-command.js";
 import { parseWorktreePorcelain, type GitWorktreeRecord } from "./porcelain.js";
+import { inspectStashes, type StashFacts } from "./stash.js";
 import type { FinishCheck, Completion } from "./finished.js";
 import { branchRef, headActivity, isPushedHead, matchingGitRefPins, upstreamRef } from "./refs.js";
 import {
@@ -311,6 +312,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
       };
       let hasSubmodules = false;
       let statusSuppressedEntries = 0;
+      let stashes: StashFacts | undefined;
       const operations = new Set<string>();
       let processOwnership: ProcessOwnershipResult = {
         status: "unknown",
@@ -338,6 +340,10 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
             ]),
           );
           remotes = lines(await runGit(["-C", worktreePath, "remote"]));
+          stashes = await inspectStashes(
+            (args) => runGit(["-C", worktreePath, ...args]),
+            status.branch,
+          );
           const commonDirOutput = (
             await runGit([
               "-C",
@@ -542,6 +548,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           conflicted,
           ignored,
           statusSuppressedEntries,
+          ...stashes,
           dirty: staged + modified + untracked + conflicted + ignored > 0,
           ahead,
           behind: status?.behind ?? 0,

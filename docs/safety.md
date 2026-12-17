@@ -258,6 +258,16 @@ recorded rollback argv as manual guidance. See
 `recoverable`, excluded by the default `safe` risk ceiling, and requires:
 
 - a linked, branch-attached, unlocked, clean worktree
+- no stash labeled for the worktree's branch and no stash with unknown branch ownership;
+  recognized stashes on other branches do not block that checkout. Stash-store subjects
+  without a recognized branch prefix, impossible branch labels, and detached stashes are
+  held separately as `stash-ownership-unknown`. Labels are compared as literal short
+  branch names: `task` and `refs/heads/task` name different branches. This classification
+  uses Git's subject convention; a manually customized subject can imitate a valid label
+  and cannot authenticate branch ownership.
+  Failed stash inspection also blocks cleanup. These checks run again immediately
+  before quarantine and fresh or resumed purge removal, including finish mode.
+  Stashes remain untouched, and the checks do not prevent rollback or undo.
 - no ignored content; ignored files have a distinct hard blocker because
   whole-worktree quarantine would move data outside the active checkout
 - configured remote reachability with no unpushed commit
