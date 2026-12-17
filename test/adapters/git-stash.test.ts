@@ -27,12 +27,50 @@ describe("classifyStashes", () => {
     });
   });
 
-  it.each(["task", "refs/heads/task"])("canonicalizes the branch %s", (branch) => {
+  it.each(["task", "refs/heads/task"])("preserves the literal short branch %s", (branch) => {
     expect(
       classifyStashes("On task: one\0WIP on refs/heads/task: two\0On task-2: other\0", branch),
     ).toEqual({
-      stashedEntries: 2,
-      otherBranchStashedEntries: 1,
+      stashedEntries: 1,
+      otherBranchStashedEntries: 2,
+      unclassifiedStashedEntries: 0,
+    });
+  });
+
+  it("holds native-looking subjects with impossible branch labels", () => {
+    const labels = [
+      "task..backup",
+      "HEAD",
+      "-task",
+      "task.",
+      ".task",
+      "task/.hidden",
+      "task.lock/backup",
+      "task//backup",
+      "/task",
+      "task/",
+      "task@{1}",
+      "task~1",
+      "task^",
+      "task?",
+      "task*",
+      "task[1]",
+      "task\\backup",
+      "task\u007f",
+    ];
+    expect(
+      classifyStashes(labels.map((label) => `On ${label}: parked`).join("\0"), "task"),
+    ).toEqual({
+      stashedEntries: 0,
+      otherBranchStashedEntries: 0,
+      unclassifiedStashedEntries: labels.length,
+    });
+  });
+
+  it.each(["@", "task./backup", "task\u00a0backup"])("accepts Git-valid label %s", (branch) => {
+    expect(classifyStashes(`On ${branch}: parked\0`, branch)).toEqual({
+      stashedEntries: 1,
+      otherBranchStashedEntries: 0,
       unclassifiedStashedEntries: 0,
     });
   });

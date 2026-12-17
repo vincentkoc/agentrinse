@@ -9,6 +9,7 @@ import {
 import { purgeWorktreeQuarantine } from "../../src/core/worktree-purge.js";
 import { undoWorktreeQuarantine } from "../../src/core/worktree-undo.js";
 import { renameNoReplace } from "../../src/core/no-clobber-rename.js";
+import { currentStashProtectionRoots } from "../../src/core/worktree-revalidation.js";
 import { readJsonFile, writeJsonAtomic } from "../../src/state/json-file.js";
 import {
   gitFixture,
@@ -36,6 +37,23 @@ const cases = [
   { subject: null, code: "git-inspection-incomplete", finish: true },
 ];
 const finished = async () => ({ state: "finished" as const, reason: "fixture" });
+
+describe("stash action branch representation", () => {
+  it.each([
+    ["refs/heads/task", "task", ["stashed-worktree"]],
+    ["refs/heads/refs/heads/task", "refs/heads/task", ["stashed-worktree"]],
+    ["refs/heads/task", "refs/heads/task", []],
+    ["refs/heads/refs/heads/task", "task", []],
+    ["refs/heads/task", "task..backup", ["stash-ownership-unknown"]],
+  ] as const)("compares action %s with stash label %s", async (branch, label, expected) => {
+    const roots = await currentStashProtectionRoots(
+      { branch, repositoryCommonDir: "/fixture/repo.git" },
+      new Date("2026-07-24T00:00:00.000Z"),
+      async () => `On ${label}: parked\0`,
+    );
+    expect(roots.map((root) => root.code)).toEqual(expected);
+  });
+});
 
 describe("stash protection at mutation boundaries", () => {
   it.each(cases)("refuses quarantine after admission: $code", async ({ subject, code, finish }) => {
@@ -210,7 +228,7 @@ describe("stash protection at mutation boundaries", () => {
       allowUnexpired: true,
       finish: finished,
       revalidateProtection: async () => {
-        stash = await parkOnMain(fixture, "On refs/heads/main: more parked work");
+        stash = await parkOnMain(fixture, "On main: more parked work");
       },
       dependencies: { ...idle, runGit: fixture.runGit },
     });

@@ -12,7 +12,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
-- Keep a linked worktree out of quarantine and purge when Git has a stash made on its branch or a stash whose branch ownership is unknown. Recheck stashes at the final quarantine and removal boundaries, including resumed and finish-mode purge; known other-branch stashes remain allowed and undo remains available.
+- Keep a linked worktree out of quarantine and purge when Git has a stash labeled for its branch or a stash whose branch ownership is unknown. Reject impossible branch labels and distinguish literal names such as `task` and `refs/heads/task`. Recheck stashes at the final quarantine and removal boundaries, including resumed and finish-mode purge; recognized other-branch labels remain allowed and undo remains available. Customized valid-looking labels cannot authenticate branch ownership.
 
 ## [1.4.0]
 

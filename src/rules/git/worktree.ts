@@ -14,7 +14,7 @@ export function stashProtectionRoots(
       code: "stashed-worktree",
       source: "git",
       observedAt,
-      detail: "Git has a stash made on this worktree's branch.",
+      detail: "Git has a stash labeled for this worktree's branch.",
     });
   }
   if (

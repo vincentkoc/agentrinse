@@ -1681,7 +1681,8 @@ Resource facts include:
 - Git operation state
 - dirty tracked, staged, untracked, and ignored counts
 - assume-unchanged and skip-worktree index flags
-- stash counts for the worktree branch, recognized other branches, and unknown ownership
+- stash counts for literal branch-label matches, recognized other branches, and unknown ownership;
+  impossible branch labels are unknown, and customized valid-looking labels cannot authenticate ownership
 - upstream and ahead/behind counts where configured
 - reachability of HEAD from durable refs
 - provider session references

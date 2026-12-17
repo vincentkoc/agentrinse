@@ -22,9 +22,13 @@ export async function currentStashProtectionRoots(
 ): Promise<RootEvidence[]> {
   const observedAt = now.toISOString();
   try {
+    // Action targets carry full refs; stash subjects and porcelain status carry literal names.
+    const branch = target.branch?.startsWith("refs/heads/")
+      ? target.branch.slice("refs/heads/".length)
+      : undefined;
     const facts = await inspectStashes(
       (args) => runGit(["--git-dir", target.repositoryCommonDir, ...args]),
-      target.branch,
+      branch,
     );
     return stashProtectionRoots(facts, observedAt);
   } catch {
