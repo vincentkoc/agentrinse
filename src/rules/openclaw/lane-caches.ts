@@ -2,10 +2,10 @@ import type { BigIntStats } from "node:fs";
 
 export const crabboxStagingRule = {
   id: "crabbox.staging",
-  owner: "Crabbox",
+  owner: "OpenClaw Crabbox wrapper",
   inventory: "storage --rule crabbox.staging --measure",
   requires:
-    "The native staging inspector verifies last use, leases, live holders and retirement. Directory modification time is only a review hint.",
+    "Run node scripts/crabbox-wrapper.mjs staging inspect from the trusted OpenClaw checkout with the same sync root. Only the owner can verify holders and retire mirrors.",
 };
 
 export const prDependenciesRule = {

@@ -223,6 +223,7 @@ export async function inventoryStorage(
         measureCrabbox,
         undefined,
         reviewAges[crabboxStagingRule.id],
+        home,
       ),
     );
   }
@@ -263,7 +264,8 @@ export async function inventoryStorage(
   for (const { id, owner, path, scope, reason, measureTree, optIn, base, selectFile } of catalog) {
     const requested = rules.has(id) || (base === "system" && options.system);
     if (!requested && (explicitLocations || optIn)) continue;
-    if (!selected(storageFamily(scope))) continue;
+    const crabboxRule = requested && id.startsWith("crabbox.") && selected("crabbox");
+    if (!selected(storageFamily(scope)) && !crabboxRule) continue;
     const area = { rule: id, owner, path, scope, reason };
     // System-wide discovery keeps retained roots opaque unless a named rule opts in.
     const measure = Boolean(
