@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   appendFile,
   link,
@@ -283,7 +283,11 @@ it("accounts pack names per durable owner and deduplicates global files and comm
     expect(out).not.toContain("first repo");
   }
 });
-async function capsule(root: string, extra: Record<string, unknown> = {}) {
+async function capsule(
+  root: string,
+  extra: Record<string, unknown> = {},
+  mirror: Record<string, unknown> = {},
+) {
   const id = randomUUID(),
     path = join(root, "openclaw-crabbox-sync-" + id);
   const payload = join(path, "payload");
@@ -321,13 +325,149 @@ async function capsule(root: string, extra: Record<string, unknown> = {}) {
       manifest: "b".repeat(64),
       users: "settled",
       state: "preserved",
-      mirror: { key: "a".repeat(64), slotIdentity: identity, idle: true, lastUsed: 1000 },
+      mirror: {
+        key: "a".repeat(64),
+        slotIdentity: identity,
+        idle: true,
+        lastUsed: 1000,
+        ...mirror,
+      },
       privateField: "secret marker",
       ...extra,
     }),
   );
   return { path, file };
 }
+
+it("keeps the idle payload budget and 24-hour clock separate from measured allocation and review age", async () => {
+  const home = await fixture();
+  const root = join(home, "staging");
+  const budget = 8 * 1024 ** 3;
+  const now = 1000 + 24 * 60 * 60_000;
+  const inspect = (limit = 20) =>
+    collectCrabboxStorage(
+      root,
+      local,
+      { remaining: 100 },
+      now,
+      { remaining: limit },
+      true,
+      undefined,
+      4320,
+    );
+  await capsule(root, {}, { payloadBytes: budget });
+  const exact = await inspect();
+  expect(exact.summary).toMatchObject({
+    budgetStatus: "within",
+    knownIdlePayloadBytes: String(budget),
+    ageReached: 1,
+  });
+  expect(exact.entries[0]).toMatchObject({
+    idleAgeReached: true,
+    lastUseReview: "under-configured-age",
+    measurement: { extent: "complete" },
+  });
+  expect(exact.entries[0]?.measurement).toMatchObject({
+    fileBytes: { logicalBytes: expect.not.stringMatching(/^8589934592$/u) },
+  });
+  await capsule(root, { users: "admitted", state: "admitted" }, { payloadBytes: 100 });
+  await capsule(root, { hold: "claims" }, { payloadBytes: 100 });
+  await capsule(root, {}, { disposing: true, payloadBytes: 100 });
+  await capsule(root, { manifest: undefined });
+  const locked = await capsule(root, {}, { payloadBytes: 100 });
+  await mkdir(join(locked.path, "recovery.lock"));
+  expect((await inspect()).summary).toMatchObject({
+    budgetStatus: "within",
+    knownIdlePayloadBytes: String(budget),
+    counts: {
+      "reported-idle": 1,
+      "recovery-locked": 1,
+      "writers-unverified": 1,
+      held: 1,
+      disposing: 1,
+      incomplete: 1,
+    },
+  });
+  expect((await inspect(1)).summary.budgetStatus).toBe("unknown");
+  await capsule(root);
+  expect((await inspect()).summary).toMatchObject({ idleWithoutSize: 1, budgetStatus: "unknown" });
+  await capsule(root, {}, { payloadBytes: 1, lastUsed: 1001 });
+  expect((await inspect()).summary).toMatchObject({
+    budgetStatus: "over",
+    ageReached: 2,
+    knownIdlePayloadBytes: String(budget + 1),
+  });
+  const invalid = await capsule(root, {}, { payloadBytes: -1 });
+  expect((await inspect()).entries.find((e) => e.path === invalid.path)).toMatchObject({
+    receipt: "invalid-or-changed",
+    measurement: { extent: "unknown" },
+  });
+});
+
+it("restricts missing-source hints to managed worktree paths bound to the mirror key", async () => {
+  const home = await fixture();
+  const root = join(home, ".cache/openclaw/crabbox-sync");
+  const parent = join(home, ".codex/worktrees/example");
+  await mkdir(parent, { recursive: true });
+  const make = (repository: string, key = createHash("sha256").update(repository).digest("hex")) =>
+    capsule(root, { repository }, { key });
+  const gone = await make(join(parent, "removed"));
+  const wrong = await make(join(parent, "unverified"), "a".repeat(64));
+  const outside = await make(join(home, "elsewhere"));
+  const live = join(parent, "checkout");
+  await mkdir(live);
+  const present = await make(live);
+  const alias = join(home, ".codex/worktrees/alias");
+  await symlink(parent, alias);
+  const linked = await make(join(alias, "removed"));
+  const result = await inventoryStorage({ home, family: ["crabbox"] }, deps);
+  const staging = result.data.crabbox[0]!;
+  const source = (path: string) => staging.entries.find((e) => e.path === path)?.sourceDirectory;
+  expect(source(gone.path)).toBe("missing");
+  expect(source(present.path)).toBe("present");
+  for (const item of [wrong, outside, linked]) expect(source(item.path)).toBe("unknown");
+  expect(staging.summary).toMatchObject({
+    missingSources: 1,
+    knownIdlePayloadBytes: null,
+    budgetStatus: "unknown",
+  });
+  expect(staging.reclaimableBytes).toBeNull();
+  expect(JSON.stringify(result)).not.toContain(parent);
+  const text = formatStorageReport(result.data, result.status);
+  expect(text).toContain("source directory missing");
+  expect(text).toContain("node scripts/crabbox-wrapper.mjs staging inspect");
+});
+
+it.each([
+  ["darwin", "crabbox.webvnc-logs", "Library/Application Support/crabbox/state/webvnc"],
+  ["linux", "crabbox.webvnc-logs-linux", ".config/crabbox/state/webvnc"],
+] as const)(
+  "counts only direct WebVNC log metadata on %s by explicit rule",
+  async (platform, id, path) => {
+    const home = await fixture();
+    const directory = join(home, path);
+    await mkdir(join(directory, "subdir"), { recursive: true });
+    const log = join(directory, "private-lease.log");
+    await writeFile(log, "secret");
+    await link(log, join(directory, "alias.log"));
+    await writeFile(join(directory, "private-lease.pid"), "1234");
+    await writeFile(join(directory, "other name.log"), "unknown");
+    await writeFile(join(directory, "subdir", "nested.log"), "nested");
+    await symlink(log, join(directory, "linked.log"));
+    const options = { home, family: ["crabbox"] };
+    const env = { ...deps, platform };
+    const plain = await inventoryStorage(options, env);
+    expect(plain.data.areas.some((area) => area.rule === id)).toBe(false);
+    const result = await inventoryStorage({ ...options, rule: [id], measure: true }, env);
+    expect(result.data.crabbox).toEqual([]);
+    expect(result.data.areas).toMatchObject([
+      { rule: id, scope: "file-group", fileBytes: { files: 1, logicalBytes: "6" }, excluded: 1 },
+    ]);
+    expect(result.data.reclaimableBytes).toBeNull();
+    expect(JSON.stringify(result)).not.toMatch(/secret|private-lease/u);
+  },
+);
+
 it("lists both OpenClaw lanes before recursive measurement spends the shared cap", async () => {
   const home = await fixture();
   const openclaw = join(home, ".cache/openclaw");

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { join, parse } from "node:path";
+import { join, parse, relative, resolve, sep } from "node:path";
 import { lstat } from "node:fs/promises";
 import { z } from "zod";
 import { measureCacheTree } from "../../core/storage-measurement.js";
@@ -12,6 +12,8 @@ import {
   type EntryBudget,
 } from "../../core/storage-observation.js";
 import { coveringMount, type StorageMount } from "../../core/storage-mounts.js";
+import { isPathInside } from "../../core/safety.js";
+import { managedWorktreeRoots } from "../git/checkout-age.js";
 
 import { currentStagingIdentity, directoryIdentity } from "./crabbox-identity.js";
 import { directoryMtimeReview, defaultReviewAgeMinutes, lastUseReview } from "./lane-caches.js";
@@ -46,10 +48,56 @@ const receipt = z.object({
       slotIdentity: directoryIdentity,
       idle: z.boolean(),
       lastUsed: z.number().int().nonnegative(),
+      payloadBytes: z.number().int().nonnegative().optional(),
       disposing: z.literal(true).optional(),
     })
     .optional(),
 });
+
+const idleAgeMinutes = 24 * 60;
+const idleBudget = 8n * 1024n ** 3n;
+
+function retention(data: z.infer<typeof receipt>, lock: string, now: number) {
+  if (lock === "stat-only") return "recovery-locked";
+  if (lock !== "missing") return "unverified";
+  if (data.mirror?.disposing) return "disposing";
+  if (data.hold === "writers" || data.users === "admitted") return "writers-unverified";
+  if (data.hold) return "held";
+  if (!data.durable || !data.manifest || data.state === "preparing") return "incomplete";
+  if (data.mirror?.idle && (data.mirror.lastUsed <= 0 || data.mirror.lastUsed > now))
+    return "unverified";
+  if (
+    data.kind === "capsule" &&
+    data.mirror?.idle &&
+    ((data.state === "preserved" && data.users === "settled") ||
+      (data.state === "prepared" && data.users === "none"))
+  )
+    return "reported-idle";
+  return "other";
+}
+
+// A receipt cannot select an arbitrary path to probe. Only check directory presence
+// under the selected home's managed worktrees, without opening the source or its Git state.
+async function sourceDirectory(
+  home: string | undefined,
+  repository: string,
+  key: string,
+  mounts: StorageMount[],
+) {
+  if (!home) return "unknown";
+  const root = managedWorktreeRoots(home).find((path) => isPathInside(path, repository));
+  if (
+    !root ||
+    resolve(repository) !== repository ||
+    relative(root, repository).split(sep).length !== 2 ||
+    coveringMount(home, mounts) !== coveringMount(repository, mounts) ||
+    createHash("sha256").update(repository).digest("hex") !== key
+  )
+    return "unknown";
+  const observed = await observeStoragePath(repository, mounts);
+  if (observed.status === "missing") return "missing";
+  return observed.stats?.isDirectory() ? "present" : "unknown";
+}
 
 type ReceiptObservation = {
   classification: string;
@@ -63,12 +111,47 @@ type ReceiptObservation = {
   lastUseReview?: ReturnType<typeof lastUseReview>;
   idle?: boolean;
   lastUsedMs?: number | null;
+  retention?: ReturnType<typeof retention>;
+  hold?: string;
+  sourceDirectory?: Awaited<ReturnType<typeof sourceDirectory>>;
+  idleAgeReached?: boolean;
+  reportedPayloadBytes?: number;
 };
+
+function summarize(entries: ReceiptObservation[], complete: boolean) {
+  const counts: Partial<Record<ReturnType<typeof retention>, number>> = {};
+  let knownBytes = 0n;
+  let missingBytes = 0,
+    missingSources = 0,
+    ageReached = 0;
+  for (const entry of entries) {
+    const reason = entry.retention ?? "unverified";
+    counts[reason] = (counts[reason] ?? 0) + 1;
+    if (reason !== "reported-idle") continue;
+    if (entry.sourceDirectory === "missing") missingSources++;
+    if (entry.idleAgeReached) ageReached++;
+    if (entry.reportedPayloadBytes === undefined) missingBytes++;
+    else knownBytes += BigInt(entry.reportedPayloadBytes);
+  }
+  return {
+    counts,
+    idleAgeMinutes,
+    ageReached,
+    missingSources,
+    idleBudgetBytes: String(idleBudget),
+    knownIdlePayloadBytes: missingBytes === counts["reported-idle"] ? null : String(knownBytes),
+    idleWithoutSize: missingBytes,
+    budgetStatus:
+      knownBytes > idleBudget ? "over" : !complete || missingBytes ? "unknown" : "within",
+  };
+}
+
 async function inspectReceipt(
   entry: DirectEntry,
   mounts: StorageMount[],
   now: number,
   reviewAgeMinutes: number,
+  home?: string,
 ): Promise<ReceiptObservation> {
   const path = join(entry.path, "staging.json");
   if (coveringMount(path, mounts) !== coveringMount(entry.path, mounts))
@@ -111,6 +194,7 @@ async function inspectReceipt(
       const data = receipt.parse(
         JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer)),
       );
+      if (entry.name !== prefix + data.id) throw new Error("mismatched receipt");
       const recorded = data.identityRecordedAtNs
         ? BigInt(data.identityRecordedAtNs)
         : before.mtimeNs;
@@ -121,25 +205,23 @@ async function inspectReceipt(
           receipt: "current-identity-mismatch",
           identityReview: "producer-stable-identity-required",
         };
+      const mirror = data.mirror;
+      const lock = await observeStoragePath(join(entry.path, "recovery.lock"), mounts);
+      const reason = retention(data, lock.status, now);
+      const reuse = reason === "reported-idle" ? mirror : undefined;
+      const idleEvidence: Partial<ReceiptObservation> = reuse
+        ? {
+            lastUseReview: lastUseReview(now, reuse.lastUsed, reviewAgeMinutes),
+            idleAgeReached: now - reuse.lastUsed >= idleAgeMinutes * 60_000,
+            sourceDirectory: await sourceDirectory(home, data.repository, reuse.key, mounts),
+          }
+        : {};
       if (
-        entry.name !== prefix + data.id ||
         !sameObservation(before, await lstat(path, { bigint: true })) ||
         !sameObservation(entry.stats, await lstat(entry.path, { bigint: true }))
       )
         throw new Error("stale receipt");
-      const mirror = data.mirror;
       const validLastUse = mirror && mirror.lastUsed > 0 && mirror.lastUsed <= now;
-      const lock = await observeStoragePath(join(entry.path, "recovery.lock"), mounts);
-      const reuse =
-        mirror?.idle &&
-        validLastUse &&
-        data.durable &&
-        data.manifest &&
-        lock.status === "missing" &&
-        ((data.state === "preserved" && data.users === "settled") ||
-          (data.state === "prepared" && data.users === "none")) &&
-        !data.hold &&
-        !mirror.disposing;
       return {
         classification: reuse
           ? "reported-reusable-mirror"
@@ -150,14 +232,15 @@ async function inspectReceipt(
         fingerprint: createHash("sha256").update(buffer).digest("hex"),
         state: data.state,
         users: data.users,
+        retention: reason,
+        ...(data.hold ? { hold: data.hold } : {}),
         recordedLeaseCount: data.leases?.length ?? 0,
         liveHolders: "unverified",
-        ...(reuse
-          ? {
-              lastUseReview: lastUseReview(now, mirror!.lastUsed, reviewAgeMinutes),
-            }
-          : {}),
+        ...idleEvidence,
         ...(mirror ? { idle: mirror.idle, lastUsedMs: validLastUse ? mirror.lastUsed : null } : {}),
+        ...(mirror?.payloadBytes !== undefined
+          ? { reportedPayloadBytes: mirror.payloadBytes }
+          : {}),
       };
     } finally {
       await handle.close();
@@ -176,8 +259,11 @@ export async function discoverCrabboxStorage(
   measure = false,
   measureTree = measureCacheTree,
   reviewAgeMinutes = defaultReviewAgeMinutes,
+  home?: string,
 ) {
   const scan = await directStorageEntries(root, mounts, budget);
+  const inspect = (entry: DirectEntry) =>
+    inspectReceipt(entry, mounts!, now, reviewAgeMinutes, home);
   const staged: { entry: DirectEntry; observation: ReceiptObservation }[] = [];
   let otherEntries = 0,
     mirrorIndex = false,
@@ -199,7 +285,7 @@ export async function discoverCrabboxStorage(
     }
     if (validId) receiptBudget.remaining--;
     const observation: ReceiptObservation = validId
-      ? await inspectReceipt(entry, mounts!, now, reviewAgeMinutes)
+      ? await inspect(entry)
       : { classification: "legacy-or-unidentified", receipt: "uninspected" };
     staged.push({ entry, observation });
   }
@@ -211,10 +297,10 @@ export async function discoverCrabboxStorage(
       let measurement;
       if (measure && initial.fingerprint) {
         // Discovery can wait while other lanes are listed. Rebind the receipt before entering it.
-        let current = await inspectReceipt(entry, mounts!, now, reviewAgeMinutes);
+        let current = await inspect(entry);
         if (current.fingerprint === initial.fingerprint) {
           measurement = await measureTree(entry.path, entry.stats, mounts!, budget);
-          current = await inspectReceipt(entry, mounts!, now, reviewAgeMinutes);
+          current = await inspect(entry);
           observation = current;
         }
         if (current.fingerprint !== initial.fingerprint) {
@@ -225,7 +311,7 @@ export async function discoverCrabboxStorage(
           measurement = undefined;
         }
       }
-      if (!observation.fingerprint) unverifiedEntries++;
+      if (!observation.fingerprint || observation.retention === "unverified") unverifiedEntries++;
       const { fingerprint: _, ...evidence } = observation;
       entries.push({
         path: entry.path,
@@ -236,13 +322,14 @@ export async function discoverCrabboxStorage(
           : {}),
       });
     }
+    const coverage =
+      scan.coverage === "direct-complete" && (scan.excluded || unverifiedEntries || receiptsOmitted)
+        ? "direct-partial"
+        : scan.coverage;
     return {
       root,
-      coverage:
-        scan.coverage === "direct-complete" &&
-        (scan.excluded || unverifiedEntries || receiptsOmitted)
-          ? "direct-partial"
-          : scan.coverage,
+      coverage,
+      summary: summarize(entries, coverage === "direct-complete"),
       entries,
       reviewAgeMinutes,
       mirrorIndex,

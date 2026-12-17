@@ -1,6 +1,14 @@
 import { isCodexDatabaseName } from "../codex/storage-databases.js";
 import type { Location } from "./location.js";
 
+const webVncLogs = {
+  owner: "Crabbox",
+  scope: "file-group",
+  optIn: true,
+  selectFile: (name: string) => /^[a-zA-Z0-9_.-]+\.log$/u.test(name),
+  reason: "WebVNC bridge logs in the default controller state directory. Live logs stay protected.",
+} as const;
+
 export const agentAndSystemStorage: readonly Location[] = [
   {
     id: "codebase-memory.graphs",
@@ -32,6 +40,18 @@ export const agentAndSystemStorage: readonly Location[] = [
     platform: "darwin",
     scope: "retained",
     reason: "Controller state, separate from source staging",
+  },
+  {
+    ...webVncLogs,
+    id: "crabbox.webvnc-logs",
+    platform: "darwin",
+    relative: "Library/Application Support/crabbox/state/webvnc",
+  },
+  {
+    ...webVncLogs,
+    id: "crabbox.webvnc-logs-linux",
+    platform: "linux",
+    relative: ".config/crabbox/state/webvnc",
   },
   {
     id: "codex.artifacts",

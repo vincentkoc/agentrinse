@@ -81,10 +81,28 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
           r.receiptsOmitted +
           "; withheld entries: " +
           r.excluded,
+        ...(r.entries.length
+          ? [
+              "  " +
+                Object.entries(r.summary.counts)
+                  .map(([reason, count]) => count + " " + reason)
+                  .join(", "),
+              `  Idle mirrors  ${r.summary.ageReached} at least 24 hours old, ${r.summary.missingSources} missing source directories`,
+              `  Reported idle payload  ${r.summary.knownIdlePayloadBytes ?? "unknown"} logical bytes, ${r.summary.idleWithoutSize} without size, 8 GiB budget ${r.summary.budgetStatus}`,
+              "  Check ownership in the trusted OpenClaw checkout with the same sync root using node scripts/crabbox-wrapper.mjs staging inspect",
+            ]
+          : []),
         ...r.entries.map(
           (e) =>
             "  " +
             e.classification +
+            (e.retention ? "  " + e.retention : "") +
+            (e.hold ? "  hold " + e.hold : "") +
+            (e.sourceDirectory === "missing" ? "  source directory missing" : "") +
+            (e.idleAgeReached ? "  idle at least 24 hours" : "") +
+            (e.reportedPayloadBytes === undefined
+              ? ""
+              : "  " + e.reportedPayloadBytes + " reported payload bytes") +
             "  " +
             e.path +
             "  directory mtime: " +
