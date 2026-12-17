@@ -258,6 +258,8 @@ recorded rollback argv as manual guidance. See
 `recoverable`, excluded by the default `safe` risk ceiling, and requires:
 
 - a linked, branch-attached, unlocked, clean worktree
+- no stash made on the worktree's branch; the stash stays in the repository,
+  but it marks parked work for that checkout
 - no ignored content; ignored files have a distinct hard blocker because
   whole-worktree quarantine would move data outside the active checkout
 - configured remote reachability with no unpushed commit

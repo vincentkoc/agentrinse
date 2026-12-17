@@ -204,6 +204,7 @@ describe("GitWorktreeAuditAdapter", () => {
       if (command === "rev-parse" && args.includes("--git-common-dir")) {
         return `${join(main, ".git")}\n`;
       }
+      if (command === "stash") return "";
       throw new Error(`unexpected Git command: ${args.join(" ")}`);
     };
     const reachability = new ReachabilityIndex();
@@ -333,6 +334,7 @@ describe("GitWorktreeAuditAdapter", () => {
       if (command === "rev-parse" && args.includes("--git-common-dir")) {
         return `${join(main, ".git")}\n`;
       }
+      if (command === "stash") return "";
       throw new Error(`unexpected Git command: ${args.join(" ")}`);
     };
     const adapter = new GitWorktreeAuditAdapter(
@@ -416,6 +418,7 @@ describe("GitWorktreeAuditAdapter", () => {
       if (command === "rev-parse" && args.includes("--git-common-dir")) {
         return `${join(main, ".git")}\n`;
       }
+      if (command === "stash") return "";
       throw new Error(`unexpected Git command: ${args.join(" ")}`);
     };
     const reachability = new ReachabilityIndex();
@@ -610,6 +613,31 @@ describe("GitWorktreeAuditAdapter", () => {
       state: "protected",
       roots: expect.arrayContaining([expect.objectContaining({ code: "git-status-suppressed" })]),
     });
+    await runFixtureGit(["-C", linked, "update-index", "--no-assume-unchanged", "README.md"], {
+      home,
+    });
+
+    const linkedFinding = async () => {
+      const collected = await adapter.collect(context, await adapter.probe(context));
+      return adapter.classify(
+        context,
+        collected.resources.find((resource) => resource.facts.isMain === false)!,
+      );
+    };
+    await writeFile(join(main, "README.md"), "parked on main\n");
+    await runFixtureGit(["-C", main, "stash", "push", "-m", "main work"], { home });
+    expect((await linkedFinding()).state).toBe("eligible");
+
+    await writeFile(join(linked, "README.md"), "parked on task\n");
+    await runFixtureGit(["-C", linked, "stash", "push", "-m", "task work"], { home });
+    const stashedFinding = await linkedFinding();
+    expect(stashedFinding).toMatchObject({
+      state: "protected",
+      roots: expect.arrayContaining([expect.objectContaining({ code: "stashed-worktree" })]),
+      candidateActions: [],
+    });
+    await runFixtureGit(["-C", linked, "stash", "drop"], { home });
+    await runFixtureGit(["-C", main, "stash", "drop"], { home });
 
     const failingMeasurementAdapter = new GitWorktreeAuditAdapter(
       main,

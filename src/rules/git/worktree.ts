@@ -23,6 +23,7 @@ export function confirmedRetention(root: RootEvidence): boolean {
       "detached-worktree",
       "live-process-worktree",
       "unpushed-commit",
+      "stashed-worktree",
       "ignored-worktree-content",
     ].includes(root.code) || sessionProtection(root)
   );
@@ -80,6 +81,9 @@ export function worktreeProtectionRoots(
       "ignored-worktree-content",
       "Git reports ignored content that would be lost by whole-worktree cleanup.",
     );
+  }
+  if (typeof facts.stashedEntries === "number" && facts.stashedEntries > 0) {
+    protect("stashed-worktree", "Git has a stash made on this worktree's branch.");
   }
   if (typeof facts.statusSuppressedEntries === "number" && facts.statusSuppressedEntries > 0) {
     protect(

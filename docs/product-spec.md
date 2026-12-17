@@ -813,6 +813,7 @@ export type RootEvidence = {
     | "git-lock"
     | "dirty-worktree"
     | "unpushed-commit"
+    | "stashed-worktree"
     | "unreachable-detached-commit"
     | "in-progress-git-operation"
     | "live-process-cwd"

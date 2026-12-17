@@ -10,6 +10,10 @@ The project follows semantic versioning after its first supported release.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
 
+### Fixed
+
+- Keep a linked worktree out of quarantine when Git has a stash made on its branch, as the safety spec already promised.
+
 ## [1.4.0]
 
 ### Added

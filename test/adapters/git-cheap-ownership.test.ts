@@ -170,7 +170,12 @@ describe("GitWorktreeAuditAdapter ownership deferral", () => {
         }
         return `${main}/.git\n`;
       }
-      if (command === "ls-files" || command === "for-each-ref" || command === "rev-list") {
+      if (
+        command === "ls-files" ||
+        command === "for-each-ref" ||
+        command === "rev-list" ||
+        command === "stash"
+      ) {
         return "";
       }
       throw new Error(`unexpected git ${args.join(" ")}`);
