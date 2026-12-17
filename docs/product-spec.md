@@ -814,6 +814,7 @@ export type RootEvidence = {
     | "dirty-worktree"
     | "unpushed-commit"
     | "stashed-worktree"
+    | "stash-ownership-unknown"
     | "unreachable-detached-commit"
     | "in-progress-git-operation"
     | "live-process-cwd"
@@ -1680,7 +1681,7 @@ Resource facts include:
 - Git operation state
 - dirty tracked, staged, untracked, and ignored counts
 - assume-unchanged and skip-worktree index flags
-- stash count associated with the repository
+- stash counts for the worktree branch, recognized other branches, and unknown ownership
 - upstream and ahead/behind counts where configured
 - reachability of HEAD from durable refs
 - provider session references

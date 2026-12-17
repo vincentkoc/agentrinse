@@ -4,6 +4,33 @@ import type { RootEvidence } from "../../contracts/finding.js";
 import type { ReachabilityIndex } from "../../core/reachability.js";
 import { registrationProtections } from "./registration.js";
 
+export function stashProtectionRoots(
+  facts: ResourceSnapshot["facts"],
+  observedAt: string,
+): RootEvidence[] {
+  const roots: RootEvidence[] = [];
+  if (typeof facts.stashedEntries === "number" && facts.stashedEntries > 0) {
+    roots.push({
+      code: "stashed-worktree",
+      source: "git",
+      observedAt,
+      detail: "Git has a stash made on this worktree's branch.",
+    });
+  }
+  if (
+    typeof facts.unclassifiedStashedEntries === "number" &&
+    facts.unclassifiedStashedEntries > 0
+  ) {
+    roots.push({
+      code: "stash-ownership-unknown",
+      source: "git",
+      observedAt,
+      detail: "Git has stashes whose branch ownership cannot be established.",
+    });
+  }
+  return roots;
+}
+
 export function sessionProtection(root: RootEvidence): boolean {
   return [
     "recent-session",
@@ -82,9 +109,7 @@ export function worktreeProtectionRoots(
       "Git reports ignored content that would be lost by whole-worktree cleanup.",
     );
   }
-  if (typeof facts.stashedEntries === "number" && facts.stashedEntries > 0) {
-    protect("stashed-worktree", "Git has a stash made on this worktree's branch.");
-  }
+  roots.push(...stashProtectionRoots(facts, observedAt));
   if (typeof facts.statusSuppressedEntries === "number" && facts.statusSuppressedEntries > 0) {
     protect(
       "git-status-suppressed",

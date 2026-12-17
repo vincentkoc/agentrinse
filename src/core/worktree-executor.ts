@@ -30,6 +30,7 @@ import { findMountBoundaries, type MountBoundaryResult } from "./mount-boundarie
 import { renameNoReplace } from "./no-clobber-rename.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
 import { lockOwnedWorktree, unlockOwnedWorktree } from "./worktree-lock.js";
+import { currentStashProtectionRoots } from "./worktree-revalidation.js";
 
 const QUARANTINE_OWNER_DIRECTORY = ".agentrinse-owner";
 
@@ -721,6 +722,16 @@ export async function executeWorktreeQuarantine(
         { diagnosticCode: "QUARANTINE_REGISTRATION_CHANGED" },
       );
     }
+    const stashRoots = await currentStashProtectionRoots(action.target, clock(), runGit);
+    if (stashRoots.length > 0) {
+      throw new WorktreeExecutionError(
+        `worktree became protected before quarantine: ${stashRoots.map((root) => root.code).join(", ")}`,
+        "skipped-stale",
+        entry,
+        { diagnosticCode: "WORKTREE_PROTECTION_CHANGED" },
+      );
+    }
+    assertAuthorized(dependencies.authorization, entry);
     try {
       await move(action.target.path, quarantinePath);
     } catch (error) {

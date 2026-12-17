@@ -628,6 +628,17 @@ describe("GitWorktreeAuditAdapter", () => {
     await runFixtureGit(["-C", main, "stash", "push", "-m", "main work"], { home });
     expect((await linkedFinding()).state).toBe("eligible");
 
+    await writeFile(join(main, "README.md"), "custom parked work\n");
+    const stashHead = (await runGit(["-C", main, "stash", "create"])).trim();
+    await runGit(["-C", main, "restore", "README.md"]);
+    await runGit(["-C", main, "stash", "store", "-m", "custom parked work", stashHead]);
+    expect(await linkedFinding()).toMatchObject({
+      state: "protected",
+      roots: expect.arrayContaining([expect.objectContaining({ code: "stash-ownership-unknown" })]),
+      candidateActions: [],
+    });
+    await runFixtureGit(["-C", main, "stash", "drop"], { home });
+
     await writeFile(join(linked, "README.md"), "parked on task\n");
     await runFixtureGit(["-C", linked, "stash", "push", "-m", "task work"], { home });
     const stashedFinding = await linkedFinding();

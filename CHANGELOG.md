@@ -12,7 +12,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
-- Keep a linked worktree out of quarantine when Git has a stash made on its branch, as the safety spec already promised.
+- Keep a linked worktree out of quarantine and purge when Git has a stash made on its branch or a stash whose branch ownership is unknown. Recheck stashes at the final quarantine and removal boundaries, including resumed and finish-mode purge; known other-branch stashes remain allowed and undo remains available.
 
 ## [1.4.0]
 

@@ -2,6 +2,7 @@ import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { pathExists } from "./path-exists.js";
 import { unlockOwnedWorktree } from "./worktree-lock.js";
+import { currentStashProtectionRoots } from "./worktree-revalidation.js";
 import {
   assertManifestPath,
   assertNoGitOperations,
@@ -22,6 +23,24 @@ import {
   validateQuarantinedEntry,
   verifyLockedRegistration,
 } from "./worktree-recovery-validation.js";
+
+async function assertNoStashProtection(
+  entry: QuarantineEntry,
+  dependencies: ResolvedRecoveryDependencies,
+): Promise<void> {
+  const roots = await currentStashProtectionRoots(
+    entry.target,
+    dependencies.clock(),
+    dependencies.runGit,
+  );
+  if (roots.length > 0) {
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_PROTECTION_CHANGED",
+      `worktree is protected: ${roots.map((root) => root.code).join(", ")}`,
+      entry,
+    );
+  }
+}
 
 // Fresh and resumed purges must rebind the Git registration and prove isolation again after the live protection check.
 async function removeIsolatedWorktree(
@@ -72,6 +91,7 @@ async function removeIsolatedWorktree(
   await options.revalidateProtection?.(entry);
   await validateQuarantinedEntry(entry, options, false, ["purging"], "unlocked", isolationPath);
   await verifyBinding?.();
+  await assertNoStashProtection(entry, dependencies);
   options.assertAuthorized?.();
   // The default runner also checks after its asynchronous Git filter probe.
   await dependencies.runGit(
@@ -304,6 +324,7 @@ export async function purgeWorktreeQuarantine(
       entry,
     );
   }
+  await assertNoStashProtection(entry, dependencies);
   entry = await persist(
     { ...entry, status: "purging", immediatePurge: options.finish ? true : undefined },
     options,

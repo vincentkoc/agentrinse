@@ -1,6 +1,7 @@
 import type { FinishCheck } from "../adapters/git/finished.js";
 import { worktreeGit } from "../adapters/git/inventory-command.js";
 import { matchingGitRefPins } from "../adapters/git/refs.js";
+import { inspectStashes } from "../adapters/git/stash.js";
 import { createAuditAdapters } from "../adapters/registry.js";
 import { PROVIDER_SPECS } from "../adapters/provider-specs.js";
 import type { AgentRinseConfig } from "../config/schema.js";
@@ -10,8 +11,33 @@ import type { Diagnostic } from "../contracts/diagnostic.js";
 import type { RootEvidence } from "../contracts/finding.js";
 import type { AuditReport } from "../contracts/report.js";
 import type { ResourceRef } from "../contracts/resource.js";
+import { stashProtectionRoots } from "../rules/git/worktree.js";
 import { ReachabilityIndex } from "./reachability.js";
 import { runAudit } from "./audit.js";
+
+export async function currentStashProtectionRoots(
+  target: Pick<WorktreeQuarantineAction["target"], "repositoryCommonDir" | "branch">,
+  now: Date,
+  runGit: (args: string[]) => Promise<string>,
+): Promise<RootEvidence[]> {
+  const observedAt = now.toISOString();
+  try {
+    const facts = await inspectStashes(
+      (args) => runGit(["--git-dir", target.repositoryCommonDir, ...args]),
+      target.branch,
+    );
+    return stashProtectionRoots(facts, observedAt);
+  } catch {
+    return [
+      {
+        code: "git-inspection-incomplete",
+        source: "git",
+        observedAt,
+        detail: "Git stashes could not be inspected completely.",
+      },
+    ];
+  }
+}
 
 export type WorktreeRevalidationResult =
   | {
