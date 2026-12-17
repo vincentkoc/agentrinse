@@ -271,7 +271,5 @@ export const agentRinseConfigSchema = z
 
 export type AdapterId = z.infer<typeof adapterIdSchema>;
 export type { ArtifactName };
-export type ArtifactProject = z.infer<typeof artifactProjectSchema>;
-export type Pin = z.infer<typeof pinSchema>;
 export type OwnerDatabaseHook = z.infer<typeof ownerDatabaseHookSchema>;
 export type AgentRinseConfig = z.infer<typeof agentRinseConfigSchema>;

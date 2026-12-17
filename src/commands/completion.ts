@@ -2,9 +2,6 @@ import { PROVIDER_IDS } from "../adapters/provider-specs.js";
 import { fileRules } from "../rules/file-rule.js";
 const fileProviders = [...new Set(fileRules.map((rule) => rule.provider))].join(" ");
 
-const completionShells = ["bash", "zsh", "fish"] as const;
-export type CompletionShell = (typeof completionShells)[number];
-
 const COMMANDS = [
   "adapters",
   "apply",
@@ -26,7 +23,7 @@ const COMMANDS = [
 ] as const;
 
 const SUBCOMMANDS = {
-  completion: [...completionShells],
+  completion: ["bash", "zsh", "fish"],
   config: ["init", "path", "policy", "render", "show", "validate"],
   lock: ["recover", "status"],
   show: ["plan", "resource", "run"],
