@@ -635,6 +635,15 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     ),
     gwtEvidence: statuses.mode,
     gwtPathCoverage,
+    unreportedGwtLocks:
+      statuses.mode === "inventory-v1"
+        ? items.filter(
+            (item) =>
+              item.kind === "registered-linked" &&
+              item.gwtLock === true &&
+              item.lifecycle === "unreported",
+          ).length
+        : null,
     nativeCloseoutReviewBasis:
       statuses.mode === "inventory-v1"
         ? "inventory-v1-display-only"
@@ -730,6 +739,11 @@ export async function executeWorktreesCommand(
       ...(summary.gwtPathCoverage
         ? [
             `GWT path coverage: ${summary.gwtPathCoverage.suppliedPaths} supplied, ${summary.gwtPathCoverage.representedPaths} represented, ${summary.gwtPathCoverage.unrepresentedSelectedPaths} unrepresented under selected roots, ${summary.gwtPathCoverage.outsideSelectedPaths} outside selected roots.`,
+          ]
+        : []),
+      ...(summary.unreportedGwtLocks
+        ? [
+            `Unreported GWT locks ${summary.unreportedGwtLocks}. Concurrent creation can cause this. Preserve locks for native owner review.`,
           ]
         : []),
       ...(options.measure

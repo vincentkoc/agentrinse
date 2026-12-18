@@ -150,6 +150,13 @@ Overlapping roots count each path once. These counts require no extra inspection
 and disclose no omitted paths. A represented path still needs its own identity
 and lifecycle checks. Selection, report status and cleanup eligibility stay unchanged.
 
+`summary.unreportedGwtLocks` separately counts observed present, registered-linked
+checkouts with a native GWT lock and no row in supplied `inventory-v1` evidence.
+It is `null` with legacy input or no GWT input. This observation can include
+concurrent creation. It does not prove abandonment or authorize releasing locks.
+Preserve the checkout and ask its native owner to reconcile the lifecycle evidence.
+An incomplete scan can leave other checkouts unobserved.
+
 For a protected checkout, `adminInspection` can show the HEAD recorded in a
 Git administrative slot. AgentRinse leaves the checkout closed. This
 observation cannot establish its identity. Records without a matching

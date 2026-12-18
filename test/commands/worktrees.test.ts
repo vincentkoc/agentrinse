@@ -301,6 +301,7 @@ describe("worktree inventory", () => {
     expect(data.summary).toMatchObject({
       gwtEvidence: "inventory-v1",
       nativeCloseoutReview: 0,
+      unreportedGwtLocks: 0,
       historicalMissing: 1,
       gwtPathCoverage: {
         suppliedPaths: 3,
@@ -312,7 +313,43 @@ describe("worktree inventory", () => {
     expect(json).not.toContain("private-identity");
     expect(json).not.toContain(outOfScope);
 
+    const unreported = JSON.parse(await report());
+    expect(unreported.status).toBe("ok");
+    expect(unreported.data.summary).toMatchObject({
+      unreportedGwtLocks: 1,
+      gwtPathCoverage: {
+        suppliedPaths: 0,
+        representedPaths: 0,
+        unrepresentedSelectedPaths: 0,
+        outsideSelectedPaths: 0,
+      },
+    });
+    expect(unreported.data.entries[0]).toMatchObject({
+      kind: "registered-linked",
+      gwtLock: true,
+      lifecycle: "unreported",
+      disposition: "retain",
+    });
+    for (const gwtStatusStdin of [false, true]) {
+      const provisional = await inventoryWorktrees(
+        { ...options, gwtStatusStdin },
+        { input: input([]) },
+      );
+      expect(provisional.summary.unreportedGwtLocks).toBeNull();
+    }
+    for (const json of [false, true]) {
+      const output = await executeWorktreesCommand(
+        { ...options, json, redact: true },
+        { input: compactGwt() },
+      );
+      expect(output).not.toContain(home);
+      expect(output).not.toContain(lock);
+      if (json) expect(JSON.parse(output).data.summary.unreportedGwtLocks).toBe(1);
+      else expect(output).toContain("Unreported GWT locks 1. Concurrent creation can cause this.");
+    }
+
     const duplicate = JSON.parse(await report(row, row)).data;
+    expect(duplicate.summary.unreportedGwtLocks).toBe(0);
     expect(duplicate.summary.gwtPathCoverage).toEqual({
       suppliedPaths: 1,
       representedPaths: 1,
@@ -329,7 +366,7 @@ describe("worktree inventory", () => {
     expect(ambiguous).not.toHaveProperty("projectedOwners");
 
     const git = gitCommand.inventoryGit;
-    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+    const headProbe = vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
       if (args[0] === checkout && args[1].includes("--symbolic-full-name")) {
         return `${"0".repeat(40)}\nrefs/heads/task\n`;
       }
@@ -344,6 +381,29 @@ describe("worktree inventory", () => {
       { ...row, owner_count: -1 },
     ]) {
       await expect(report(invalid)).rejects.toThrow("gwt-finish-inventory.v1");
+    }
+    headProbe.mockRestore();
+    await runFixtureGit(["-C", owner, "worktree", "unlock", checkout]);
+    for (const unrelatedLock of [false, true]) {
+      if (unrelatedLock)
+        await runFixtureGit([
+          "-C",
+          owner,
+          "worktree",
+          "lock",
+          "--reason",
+          "fixture-other-owner",
+          checkout,
+        ]);
+      const ordinary = JSON.parse(await report()).data;
+      expect(ordinary.entries[0]).toMatchObject({
+        kind: "registered-linked",
+        locked: unrelatedLock,
+        gwtLock: false,
+        lifecycle: "unreported",
+        disposition: "retain",
+      });
+      expect(ordinary.summary.unreportedGwtLocks).toBe(0);
     }
   });
 

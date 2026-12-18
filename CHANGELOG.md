@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Report observed native GWT locks missing from supplied lifecycle inventory while preserving the checkout and its lock for owner review.
+
 - Account for supplied GWT paths in worktree reports, including paths outside the selected roots and paths left unrepresented within them, without inspecting additional locations.
 
 - Report validated OpenClaw PR dependency directory counts and make uninspected lifecycle evidence and unknown retention status explicit. Incomplete or changed inventories withhold counts.
