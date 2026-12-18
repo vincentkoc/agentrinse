@@ -165,6 +165,28 @@ On macOS, private-root scans compare mount paths across Data-volume and case ali
 
 With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
 
+## Verify reclaim with free space
+
+On APFS, `cp -c`, Finder duplicates, package managers and agent tools can create clones that share blocks with their source. Tools such as `du` count every clone, so a reclaim estimate can far exceed the space that removal releases. In one fleet cleanup, `du` reported about 20 times the freed space. AgentRinse byte totals have the same limit: logical and allocated bytes are not physical reclaim.
+
+Use free space, not summed sizes, to measure reclaim. Record `df -k` for the volume before and after a cleanup. On macOS, use the Data volume, for example `df -k /System/Volumes/Data`. Report the difference as the result. Snapshots, purgeable space and other writers can also change free space, so take both samples close together.
+
+## Agent temporary checkouts
+
+Agent campaigns can leave large `$TMPDIR/<project>-*` checkouts and copies after their session ends. They can be a significant candidate class, but these properties do not make a root disposable:
+
+- its location under `TMPDIR`
+- an old modification time
+- a missing process or terminal pane
+- a project-shaped name
+
+Before removal, prove two separate facts with the producer or an independent check:
+
+- **Holder:** no process has the root as its working directory or holds files open in it, and no lock, lease or registration claims it.
+- **Consumer:** no session, worktree registration, symlink or build output still depends on its contents. Unpushed commits, stashes, ignored files and nested repositories block removal.
+
+If either proof is missing, keep the root. AgentRinse has no `TMPDIR` inventory rule and never selects a root from `TMPDIR` alone. Use `agentrinse worktrees` for registered checkouts and `agentrinse storage --retained-root /absolute/path` to observe a reviewed root.
+
 ## Add a storage location
 
 The [package-store rules](../src/rules/storage/package-stores.ts) include `npm.content` as a worked example. Give a new literal location its own stable ID, owner, home-relative path, scope and public source. Set `measureTree` only for a known owner tree that supports metadata-only traversal. Retained trees require a named rule in addition to `--measure`. Add a temporary-fixture test for the location, symlink and native mount boundaries. Keep receipt parsing in its producer's rule module.
