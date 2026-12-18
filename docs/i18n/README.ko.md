@@ -22,32 +22,137 @@ agentrinse clean --profile closeout --max-risk recoverable
 
 ## 에이전트 연동
 
-| 클라이언트                                                                                                                                                                             | 점검 대상                     | 정리 작업                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)                    | 세션, 작업 트리, 데이터베이스 | [오프라인 SQLite 데이터베이스 압축](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | 세션, 로그, 캐시              | 디버그 로그와 변경 이력 캐시 정리                                                                                                            |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | 작업 공간, 데이터베이스, 로그 | 오래된 데스크톱 앱 로그 정리                                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | 세션, 프로세스 로그           | 오래된 CLI 프로세스 로그 정리                                                                                                                |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | 에이전트 상태, 로그           | `Zed.log.old` 정리                                                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                                 | 스냅샷, 로그                  | 날짜가 붙은 CLI 로그 중 최근 10개만 남기고 정리                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | 세션, 메모리, 작업 트리       | 오래된 셸 스냅샷 정리                                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | 세션, 데이터베이스, 로그      | 번호가 붙은 로그 백업 정리                                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | 세션, 도구                    | 다운로드 후 남은 `fd` 및 `ripgrep` 파일 정리                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | 프로젝트 이력, 로그           | 오래된 백그라운드 프로세스 로그 정리                                                                                                         |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | 서버 데이터, 추적 기록        | 순환 보관된 서버 추적 기록 정리                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | 세션, 데이터베이스, 로그      | 더 이상 쓰지 않는 CLI 로그 정리                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | 프로젝트 이력, 디버그 로그    | `latest`를 남기고 오래된 디버그 로그 정리                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                        | CLI 및 서버 로그              | 날짜가 붙은 CLI 로그 정리                                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)                     | 프로젝트 로그 및 데이터베이스 | 순환 보관된 프로젝트 로그 정리                                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)                 | 전역 로그 및 세션             | 순환 보관된 전역 로그 정리                                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                       | 프로세스 로그                 | 종료된 프로세스의 로그 정리                                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)   | 시작 진단 정보                | 오래된 오류 보고서 정리                                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                       | 게이트웨이 로그               | 순환 보관된 게이트웨이 로그 정리                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)          | CLI 로그                      | 번호가 붙은 CLI 로그 정리                                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                    | 날짜가 붙은 CLI 로그          | 최근 10개를 남기고 이전 로그 정리                                                                                                            |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)            | 애플리케이션 로그             | 순환 보관된 로그 정리                                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> [Deep Agents Code](https://github.com/langchain-ai/deepagents) | 업데이트 도구 로그            | 오래된 업데이트 로그 정리                                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)                 | 세션, 메모리, 로그            | 지원되는 빌드에서 계측 로그 정리                                                                                                             |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">클라이언트</th>
+      <th scope="col">점검 대상</th>
+      <th scope="col">정리 작업</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> <a href="https://docs.openclaw.ai/">OpenClaw</a></td>
+      <td>세션, 메모리, 작업 트리</td>
+      <td>오래된 셸 스냅샷 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> <a href="https://code.claude.com/docs/en/overview">Claude Code</a></td>
+      <td>세션, 로그, 캐시</td>
+      <td>디버그 로그와 변경 이력 캐시 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> <a href="https://github.com/cline/cline">Cline CLI</a></td>
+      <td>세션, 데이터베이스, 로그</td>
+      <td>더 이상 쓰지 않는 CLI 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> <a href="https://github.com/continuedev/continue">Continue CLI</a></td>
+      <td>CLI 로그</td>
+      <td>번호가 붙은 CLI 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> <a href="https://github.com/charmbracelet/crush">Crush</a></td>
+      <td>프로젝트 로그 및 데이터베이스</td>
+      <td>순환 보관된 프로젝트 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> <a href="https://cursor.com/docs">Cursor</a></td>
+      <td>작업 공간, 데이터베이스, 로그</td>
+      <td>오래된 데스크톱 앱 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> <a href="https://github.com/langchain-ai/deepagents">Deep Agents Code</a></td>
+      <td>업데이트 도구 로그</td>
+      <td>오래된 업데이트 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></td>
+      <td>시작 진단 정보</td>
+      <td>오래된 오류 보고서 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> <a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></td>
+      <td>프로젝트 이력, 로그</td>
+      <td>오래된 백그라운드 프로세스 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> <a href="https://github.com/github/copilot-cli">GitHub Copilot CLI</a></td>
+      <td>세션, 프로세스 로그</td>
+      <td>오래된 CLI 프로세스 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> <a href="https://github.com/aaif-goose/goose">Goose</a></td>
+      <td>CLI 및 서버 로그</td>
+      <td>날짜가 붙은 CLI 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> <a href="https://docs.x.ai/build/overview">Grok Build</a></td>
+      <td>세션, 메모리, 로그</td>
+      <td>지원되는 빌드에서 계측 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></td>
+      <td>세션, 데이터베이스, 로그</td>
+      <td>번호가 붙은 로그 백업 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a></td>
+      <td>날짜가 붙은 CLI 로그</td>
+      <td>최근 10개를 남기고 이전 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a></td>
+      <td>전역 로그 및 세션</td>
+      <td>순환 보관된 전역 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> <a href="https://github.com/mistralai/mistral-vibe">Mistral Vibe</a></td>
+      <td>애플리케이션 로그</td>
+      <td>순환 보관된 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> <a href="https://github.com/HKUDS/nanobot">nanobot</a></td>
+      <td>게이트웨이 로그</td>
+      <td>순환 보관된 게이트웨이 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a></td>
+      <td>프로세스 로그</td>
+      <td>종료된 프로세스의 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> <a href="https://github.com/openai/codex">OpenAI Codex</a></td>
+      <td>세션, 작업 트리, 데이터베이스</td>
+      <td><a href="https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database">오프라인 SQLite 데이터베이스 압축</a></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> <a href="https://opencode.ai/">OpenCode</a></td>
+      <td>스냅샷, 로그</td>
+      <td>날짜가 붙은 CLI 로그 중 최근 10개만 남기고 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> <a href="https://github.com/earendil-works/pi">Pi</a></td>
+      <td>세션, 도구</td>
+      <td>다운로드 후 남은 <code>fd</code> 및 <code>ripgrep</code> 파일 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> <a href="https://github.com/QwenLM/qwen-code">Qwen Code</a></td>
+      <td>프로젝트 이력, 디버그 로그</td>
+      <td><code>latest</code>를 남기고 오래된 디버그 로그 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> <a href="https://github.com/pingdotgg/t3code">T3 Code</a></td>
+      <td>서버 데이터, 추적 기록</td>
+      <td>순환 보관된 서버 추적 기록 정리</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> <a href="https://zed.dev/docs/ai/overview">Zed</a></td>
+      <td>에이전트 상태, 로그</td>
+      <td><code>Zed.log.old</code> 정리</td>
+    </tr>
+  </tbody>
+</table>
 
 `agentrinse clean --remove-provider-files zed`로 특정 클라이언트의 삭제 대상 파일을 미리 보세요. [제공자 ID와 정리 가능한 파일](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#remove-files-from-one-provider)을 확인하세요. `--apply`를 추가하면 파일을 영구 삭제합니다.
 

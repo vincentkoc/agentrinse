@@ -22,32 +22,137 @@ agentrinse clean --profile closeout --max-risk recoverable
 
 ## 智能体集成
 
-| 客户端                                                                                                                                                                                 | 检查对象               | 清理操作                                                                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)                    | 会话、工作树、数据库   | [离线压缩 SQLite 数据库](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | 会话、日志、缓存       | 清理调试日志和更新日志缓存                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | 工作区、数据库、日志   | 清理旧的桌面应用日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | 会话、进程日志         | 清理旧的 CLI 进程日志                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | 智能体状态、日志       | 清理 `Zed.log.old`                                                                                                                |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                                 | 快照、日志             | 清理带日期的 CLI 日志，保留最新的 10 份                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | 会话、记忆、工作树     | 清理旧的 shell 快照                                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | 会话、数据库、日志     | 清理带编号的日志备份                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | 会话、工具             | 清理残留的 `fd` 和 `ripgrep` 下载文件                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | 项目历史记录、日志     | 清理旧的后台进程日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | 服务器数据、跟踪记录   | 清理轮转后的服务器跟踪记录                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | 会话、数据库、日志     | 清理过期的 CLI 日志                                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | 项目历史记录、调试日志 | 清理旧的调试日志，保留 `latest`                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                        | CLI 和服务器日志       | 清理带日期的 CLI 日志                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)                     | 项目日志和数据库       | 清理轮转后的项目日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)                 | 全局日志和会话         | 清理轮转后的全局日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                       | 进程日志               | 清理已退出进程的日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)   | 启动诊断信息           | 清理旧的故障报告                                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                       | 网关日志               | 清理轮转后的网关日志                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)          | CLI 日志               | 清理带编号的 CLI 日志                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                    | 带日期的 CLI 日志      | 保留最新的 10 份，清理更早的日志                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)            | 应用程序日志           | 清理轮转后的日志                                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> [Deep Agents Code](https://github.com/langchain-ai/deepagents) | 更新程序日志           | 清理旧的更新日志                                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)                 | 会话、记忆、日志       | 在支持的版本中清理插桩日志                                                                                                        |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">客户端</th>
+      <th scope="col">检查对象</th>
+      <th scope="col">清理操作</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> <a href="https://docs.openclaw.ai/">OpenClaw</a></td>
+      <td>会话、记忆、工作树</td>
+      <td>清理旧的 shell 快照</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> <a href="https://code.claude.com/docs/en/overview">Claude Code</a></td>
+      <td>会话、日志、缓存</td>
+      <td>清理调试日志和更新日志缓存</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> <a href="https://github.com/cline/cline">Cline CLI</a></td>
+      <td>会话、数据库、日志</td>
+      <td>清理过期的 CLI 日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> <a href="https://github.com/continuedev/continue">Continue CLI</a></td>
+      <td>CLI 日志</td>
+      <td>清理带编号的 CLI 日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> <a href="https://github.com/charmbracelet/crush">Crush</a></td>
+      <td>项目日志和数据库</td>
+      <td>清理轮转后的项目日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> <a href="https://cursor.com/docs">Cursor</a></td>
+      <td>工作区、数据库、日志</td>
+      <td>清理旧的桌面应用日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> <a href="https://github.com/langchain-ai/deepagents">Deep Agents Code</a></td>
+      <td>更新程序日志</td>
+      <td>清理旧的更新日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></td>
+      <td>启动诊断信息</td>
+      <td>清理旧的故障报告</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> <a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></td>
+      <td>项目历史记录、日志</td>
+      <td>清理旧的后台进程日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> <a href="https://github.com/github/copilot-cli">GitHub Copilot CLI</a></td>
+      <td>会话、进程日志</td>
+      <td>清理旧的 CLI 进程日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> <a href="https://github.com/aaif-goose/goose">Goose</a></td>
+      <td>CLI 和服务器日志</td>
+      <td>清理带日期的 CLI 日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> <a href="https://docs.x.ai/build/overview">Grok Build</a></td>
+      <td>会话、记忆、日志</td>
+      <td>在支持的版本中清理插桩日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></td>
+      <td>会话、数据库、日志</td>
+      <td>清理带编号的日志备份</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a></td>
+      <td>带日期的 CLI 日志</td>
+      <td>保留最新的 10 份，清理更早的日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a></td>
+      <td>全局日志和会话</td>
+      <td>清理轮转后的全局日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> <a href="https://github.com/mistralai/mistral-vibe">Mistral Vibe</a></td>
+      <td>应用程序日志</td>
+      <td>清理轮转后的日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> <a href="https://github.com/HKUDS/nanobot">nanobot</a></td>
+      <td>网关日志</td>
+      <td>清理轮转后的网关日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a></td>
+      <td>进程日志</td>
+      <td>清理已退出进程的日志</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> <a href="https://github.com/openai/codex">OpenAI Codex</a></td>
+      <td>会话、工作树、数据库</td>
+      <td><a href="https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database">离线压缩 SQLite 数据库</a></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> <a href="https://opencode.ai/">OpenCode</a></td>
+      <td>快照、日志</td>
+      <td>清理带日期的 CLI 日志，保留最新的 10 份</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> <a href="https://github.com/earendil-works/pi">Pi</a></td>
+      <td>会话、工具</td>
+      <td>清理残留的 <code>fd</code> 和 <code>ripgrep</code> 下载文件</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> <a href="https://github.com/QwenLM/qwen-code">Qwen Code</a></td>
+      <td>项目历史记录、调试日志</td>
+      <td>清理旧的调试日志，保留 <code>latest</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> <a href="https://github.com/pingdotgg/t3code">T3 Code</a></td>
+      <td>服务器数据、跟踪记录</td>
+      <td>清理轮转后的服务器跟踪记录</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> <a href="https://zed.dev/docs/ai/overview">Zed</a></td>
+      <td>智能体状态、日志</td>
+      <td>清理 <code>Zed.log.old</code></td>
+    </tr>
+  </tbody>
+</table>
 
 运行 `agentrinse clean --remove-provider-files zed` 可预览单个客户端待删除的文件。参阅[提供方 ID 和可清理的文件](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#remove-files-from-one-provider)。添加 `--apply` 即表示确认永久删除。
 

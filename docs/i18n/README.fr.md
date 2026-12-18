@@ -22,32 +22,137 @@ agentrinse clean --profile closeout --max-risk recoverable
 
 ## Intégrations avec les agents
 
-| Client                                                                                                                                                                                 | Éléments vérifiés                             | Nettoyage                                                                                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)                    | Sessions, arbres de travail, bases de données | [Compactage hors ligne d’une base SQLite](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | Sessions, journaux, caches                    | Supprime les journaux de débogage et le cache de l’historique des modifications                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | Espaces de travail, base de données, journaux | Supprime les anciens journaux de l’application de bureau                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | Sessions, journaux des processus              | Supprime les anciens journaux des processus de la CLI                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | État de l’agent, journaux                     | Supprime `Zed.log.old`                                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                                 | Instantanés, journaux                         | Supprime les journaux datés de la CLI, sauf les dix plus récents                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | Sessions, mémoire, arbres de travail          | Supprime les anciens instantanés du shell                                                                                                          |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | Sessions, base de données, journaux           | Supprime les sauvegardes numérotées des journaux                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | Sessions, outils                              | Supprime les fichiers résiduels des téléchargements de `fd` et de `ripgrep`                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | Historique des projets, journaux              | Supprime les anciens journaux des processus en arrière-plan                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | Données du serveur, traces                    | Supprime les traces du serveur archivées par rotation                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | Sessions, bases de données, journaux          | Supprime le journal obsolète de la CLI                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | Historique des projets, journaux de débogage  | Supprime les anciens journaux de débogage et conserve `latest`                                                                                     |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                        | Journaux de la CLI et du serveur              | Supprime les journaux datés de la CLI                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)                     | Journaux et base de données du projet         | Supprime les journaux du projet archivés par rotation                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)                 | Journaux globaux et sessions                  | Supprime les journaux globaux archivés par rotation                                                                                                |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                       | Journaux des processus                        | Supprime les journaux des processus terminés                                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)   | Diagnostics de démarrage                      | Supprime les anciens rapports d’erreur                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                       | Journaux de la passerelle                     | Supprime les journaux de la passerelle archivés par rotation                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)          | Journaux de la CLI                            | Supprime les journaux numérotés de la CLI                                                                                                          |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                    | Journaux datés de la CLI                      | Conserve les dix plus récents et supprime les autres                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)            | Journaux de l’application                     | Supprime le journal archivé par rotation                                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> [Deep Agents Code](https://github.com/langchain-ai/deepagents) | Journaux du programme de mise à jour          | Supprime les anciens journaux de mise à jour                                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)                 | Sessions, mémoire, journaux                   | Supprime les journaux d’instrumentation dans les versions compatibles                                                                              |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Client</th>
+      <th scope="col">Éléments vérifiés</th>
+      <th scope="col">Nettoyage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> <a href="https://docs.openclaw.ai/">OpenClaw</a></td>
+      <td>Sessions, mémoire, arbres de travail</td>
+      <td>Supprime les anciens instantanés du shell</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> <a href="https://code.claude.com/docs/en/overview">Claude Code</a></td>
+      <td>Sessions, journaux, caches</td>
+      <td>Supprime les journaux de débogage et le cache de l’historique des modifications</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> <a href="https://github.com/cline/cline">Cline CLI</a></td>
+      <td>Sessions, bases de données, journaux</td>
+      <td>Supprime le journal obsolète de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> <a href="https://github.com/continuedev/continue">Continue CLI</a></td>
+      <td>Journaux de la CLI</td>
+      <td>Supprime les journaux numérotés de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> <a href="https://github.com/charmbracelet/crush">Crush</a></td>
+      <td>Journaux et base de données du projet</td>
+      <td>Supprime les journaux du projet archivés par rotation</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> <a href="https://cursor.com/docs">Cursor</a></td>
+      <td>Espaces de travail, base de données, journaux</td>
+      <td>Supprime les anciens journaux de l’application de bureau</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> <a href="https://github.com/langchain-ai/deepagents">Deep Agents Code</a></td>
+      <td>Journaux du programme de mise à jour</td>
+      <td>Supprime les anciens journaux de mise à jour</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></td>
+      <td>Diagnostics de démarrage</td>
+      <td>Supprime les anciens rapports d’erreur</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> <a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></td>
+      <td>Historique des projets, journaux</td>
+      <td>Supprime les anciens journaux des processus en arrière-plan</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> <a href="https://github.com/github/copilot-cli">GitHub Copilot CLI</a></td>
+      <td>Sessions, journaux des processus</td>
+      <td>Supprime les anciens journaux des processus de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> <a href="https://github.com/aaif-goose/goose">Goose</a></td>
+      <td>Journaux de la CLI et du serveur</td>
+      <td>Supprime les journaux datés de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> <a href="https://docs.x.ai/build/overview">Grok Build</a></td>
+      <td>Sessions, mémoire, journaux</td>
+      <td>Supprime les journaux d’instrumentation dans les versions compatibles</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></td>
+      <td>Sessions, base de données, journaux</td>
+      <td>Supprime les sauvegardes numérotées des journaux</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a></td>
+      <td>Journaux datés de la CLI</td>
+      <td>Conserve les dix plus récents et supprime les autres</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a></td>
+      <td>Journaux globaux et sessions</td>
+      <td>Supprime les journaux globaux archivés par rotation</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> <a href="https://github.com/mistralai/mistral-vibe">Mistral Vibe</a></td>
+      <td>Journaux de l’application</td>
+      <td>Supprime le journal archivé par rotation</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> <a href="https://github.com/HKUDS/nanobot">nanobot</a></td>
+      <td>Journaux de la passerelle</td>
+      <td>Supprime les journaux de la passerelle archivés par rotation</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a></td>
+      <td>Journaux des processus</td>
+      <td>Supprime les journaux des processus terminés</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> <a href="https://github.com/openai/codex">OpenAI Codex</a></td>
+      <td>Sessions, arbres de travail, bases de données</td>
+      <td><a href="https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database">Compactage hors ligne d’une base SQLite</a></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> <a href="https://opencode.ai/">OpenCode</a></td>
+      <td>Instantanés, journaux</td>
+      <td>Supprime les journaux datés de la CLI, sauf les dix plus récents</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> <a href="https://github.com/earendil-works/pi">Pi</a></td>
+      <td>Sessions, outils</td>
+      <td>Supprime les fichiers résiduels des téléchargements de <code>fd</code> et de <code>ripgrep</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> <a href="https://github.com/QwenLM/qwen-code">Qwen Code</a></td>
+      <td>Historique des projets, journaux de débogage</td>
+      <td>Supprime les anciens journaux de débogage et conserve <code>latest</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> <a href="https://github.com/pingdotgg/t3code">T3 Code</a></td>
+      <td>Données du serveur, traces</td>
+      <td>Supprime les traces du serveur archivées par rotation</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> <a href="https://zed.dev/docs/ai/overview">Zed</a></td>
+      <td>État de l’agent, journaux</td>
+      <td>Supprime <code>Zed.log.old</code></td>
+    </tr>
+  </tbody>
+</table>
 
 Utilisez `agentrinse clean --remove-provider-files zed` pour prévisualiser les fichiers à supprimer pour un seul client. Consultez les [identifiants des fournisseurs et les fichiers concernés](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#remove-files-from-one-provider). Ajoutez `--apply` pour confirmer la suppression définitive.
 

@@ -22,32 +22,137 @@ agentrinse clean --profile closeout --max-risk recoverable
 
 ## Integraciones con agentes
 
-| Cliente                                                                                                                                                                                | Qué se comprueba                                 | Limpieza                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)                    | Sesiones, árboles de trabajo y bases de datos    | [Compactación de bases de datos SQLite sin conexión](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | Sesiones, registros y cachés                     | Elimina los registros de depuración y la caché del historial de cambios                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | Espacios de trabajo, base de datos y registros   | Elimina los registros antiguos de la aplicación de escritorio                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | Sesiones y registros de procesos                 | Elimina los registros antiguos de los procesos de la CLI                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | Estado del agente y registros                    | Elimina `Zed.log.old`                                                                                                                                         |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                                 | Instantáneas y registros                         | Elimina los registros de la CLI con fecha, salvo los diez más recientes                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | Sesiones, memoria y árboles de trabajo           | Elimina las instantáneas antiguas del shell                                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | Sesiones, base de datos y registros              | Elimina las copias de seguridad numeradas de los registros                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | Sesiones y herramientas                          | Elimina los archivos que quedan tras descargar `fd` y `ripgrep`                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | Historial de proyectos y registros               | Elimina los registros antiguos de procesos en segundo plano                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | Datos del servidor y trazas                      | Elimina las trazas del servidor archivadas por rotación                                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | Sesiones, bases de datos y registros             | Elimina el registro obsoleto de la CLI                                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | Historial de proyectos y registros de depuración | Elimina los registros de depuración antiguos y conserva `latest`                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                        | Registros de la CLI y del servidor               | Elimina los registros de la CLI con fecha                                                                                                                     |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)                     | Registros y base de datos del proyecto           | Elimina los registros del proyecto archivados por rotación                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)                 | Registros globales y sesiones                    | Elimina los registros globales archivados por rotación                                                                                                        |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                       | Registros de procesos                            | Elimina los registros de procesos que ya terminaron                                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)   | Diagnósticos de inicio                           | Elimina los informes de fallos antiguos                                                                                                                       |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                       | Registros de la puerta de enlace                 | Elimina los registros de la puerta de enlace archivados por rotación                                                                                          |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)          | Registros de la CLI                              | Elimina los registros numerados de la CLI                                                                                                                     |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                    | Registros de la CLI con fecha                    | Conserva los diez más recientes y elimina los anteriores                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)            | Registros de la aplicación                       | Elimina el registro archivado por rotación                                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> [Deep Agents Code](https://github.com/langchain-ai/deepagents) | Registros del actualizador                       | Elimina los registros antiguos de actualizaciones                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)                 | Sesiones, memoria y registros                    | Elimina los registros de instrumentación en las versiones compatibles                                                                                         |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Cliente</th>
+      <th scope="col">Qué se comprueba</th>
+      <th scope="col">Limpieza</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> <a href="https://docs.openclaw.ai/">OpenClaw</a></td>
+      <td>Sesiones, memoria y árboles de trabajo</td>
+      <td>Elimina las instantáneas antiguas del shell</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> <a href="https://code.claude.com/docs/en/overview">Claude Code</a></td>
+      <td>Sesiones, registros y cachés</td>
+      <td>Elimina los registros de depuración y la caché del historial de cambios</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> <a href="https://github.com/cline/cline">Cline CLI</a></td>
+      <td>Sesiones, bases de datos y registros</td>
+      <td>Elimina el registro obsoleto de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> <a href="https://github.com/continuedev/continue">Continue CLI</a></td>
+      <td>Registros de la CLI</td>
+      <td>Elimina los registros numerados de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> <a href="https://github.com/charmbracelet/crush">Crush</a></td>
+      <td>Registros y base de datos del proyecto</td>
+      <td>Elimina los registros del proyecto archivados por rotación</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> <a href="https://cursor.com/docs">Cursor</a></td>
+      <td>Espacios de trabajo, base de datos y registros</td>
+      <td>Elimina los registros antiguos de la aplicación de escritorio</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> <a href="https://github.com/langchain-ai/deepagents">Deep Agents Code</a></td>
+      <td>Registros del actualizador</td>
+      <td>Elimina los registros antiguos de actualizaciones</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></td>
+      <td>Diagnósticos de inicio</td>
+      <td>Elimina los informes de fallos antiguos</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> <a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></td>
+      <td>Historial de proyectos y registros</td>
+      <td>Elimina los registros antiguos de procesos en segundo plano</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> <a href="https://github.com/github/copilot-cli">GitHub Copilot CLI</a></td>
+      <td>Sesiones y registros de procesos</td>
+      <td>Elimina los registros antiguos de los procesos de la CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> <a href="https://github.com/aaif-goose/goose">Goose</a></td>
+      <td>Registros de la CLI y del servidor</td>
+      <td>Elimina los registros de la CLI con fecha</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> <a href="https://docs.x.ai/build/overview">Grok Build</a></td>
+      <td>Sesiones, memoria y registros</td>
+      <td>Elimina los registros de instrumentación en las versiones compatibles</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></td>
+      <td>Sesiones, base de datos y registros</td>
+      <td>Elimina las copias de seguridad numeradas de los registros</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a></td>
+      <td>Registros de la CLI con fecha</td>
+      <td>Conserva los diez más recientes y elimina los anteriores</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a></td>
+      <td>Registros globales y sesiones</td>
+      <td>Elimina los registros globales archivados por rotación</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> <a href="https://github.com/mistralai/mistral-vibe">Mistral Vibe</a></td>
+      <td>Registros de la aplicación</td>
+      <td>Elimina el registro archivado por rotación</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> <a href="https://github.com/HKUDS/nanobot">nanobot</a></td>
+      <td>Registros de la puerta de enlace</td>
+      <td>Elimina los registros de la puerta de enlace archivados por rotación</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a></td>
+      <td>Registros de procesos</td>
+      <td>Elimina los registros de procesos que ya terminaron</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> <a href="https://github.com/openai/codex">OpenAI Codex</a></td>
+      <td>Sesiones, árboles de trabajo y bases de datos</td>
+      <td><a href="https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database">Compactación de bases de datos SQLite sin conexión</a></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> <a href="https://opencode.ai/">OpenCode</a></td>
+      <td>Instantáneas y registros</td>
+      <td>Elimina los registros de la CLI con fecha, salvo los diez más recientes</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> <a href="https://github.com/earendil-works/pi">Pi</a></td>
+      <td>Sesiones y herramientas</td>
+      <td>Elimina los archivos que quedan tras descargar <code>fd</code> y <code>ripgrep</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> <a href="https://github.com/QwenLM/qwen-code">Qwen Code</a></td>
+      <td>Historial de proyectos y registros de depuración</td>
+      <td>Elimina los registros de depuración antiguos y conserva <code>latest</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> <a href="https://github.com/pingdotgg/t3code">T3 Code</a></td>
+      <td>Datos del servidor y trazas</td>
+      <td>Elimina las trazas del servidor archivadas por rotación</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> <a href="https://zed.dev/docs/ai/overview">Zed</a></td>
+      <td>Estado del agente y registros</td>
+      <td>Elimina <code>Zed.log.old</code></td>
+    </tr>
+  </tbody>
+</table>
 
 Usa `agentrinse clean --remove-provider-files zed` para ver qué archivos se eliminarían de un solo cliente. Consulta los [identificadores de proveedor y los archivos que se pueden eliminar](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#remove-files-from-one-provider). Añade `--apply` para confirmar la eliminación permanente.
 
