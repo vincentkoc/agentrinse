@@ -133,6 +133,23 @@ compares signoffs with HEAD and the enrollment lock. Use `git-inventory`
 to check directory identity. Legacy status arrays supply only provisional
 signoff information.
 
+`summary.gwtPathCoverage` accounts for unique paths in supplied compact or legacy
+GWT input. It is `null` when no GWT input was requested. An empty input reports
+four zero counts.
+
+- `suppliedPaths` counts unique supplied paths, counting duplicate records once.
+- `representedPaths` counts paths with a report entry, including missing, historical
+  and unresolved entries. An external registration alone does not count.
+- `unrepresentedSelectedPaths` counts remaining paths lexically at or beneath a
+  selected root, including paths beyond the inspection depth and unavailable
+  or withheld project containers requested by `--project-roots`.
+- `outsideSelectedPaths` counts remaining paths outside those roots.
+
+`suppliedPaths = representedPaths + unrepresentedSelectedPaths + outsideSelectedPaths`.
+Overlapping roots count each path once. These counts require no extra inspection
+and disclose no omitted paths. A represented path still needs its own identity
+and lifecycle checks. Selection, report status and cleanup eligibility stay unchanged.
+
 For a protected checkout, `adminInspection` can show the HEAD recorded in a
 Git administrative slot. AgentRinse leaves the checkout closed. This
 observation cannot establish its identity. Records without a matching
