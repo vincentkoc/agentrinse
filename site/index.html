@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agentrinse</title>
+    <meta
+      name="description"
+      content="agentrinse finds the worktrees, logs and caches your coding agents leave behind, shows you what it would clean, and only cleans when you say so. Most of it can be put back."
+    />
+    <meta property="og:title" content="agentrinse" />
+    <meta property="og:description" content="Get back the disk space your coding agents use up." />
+    <meta property="og:url" content="https://agentrinse.com/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#121215" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23121215%27/%3E%3Cpath d=%27M4 9c8 0 9 7 16 7M4 23c8 0 9-7 16-7M4 16h16%27 stroke=%27%234fd1e8%27 stroke-width=%272%27 fill=%27none%27/%3E%3Cpath d=%27M20 16h8%27 stroke=%27%23ecebe6%27 stroke-width=%272%27/%3E%3Ccircle cx=%2720%27 cy=%2716%27 r=%273%27 fill=%27%23121215%27 stroke=%27%23ecebe6%27 stroke-width=%271.5%27/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #121215;
+        --ink: #ecebe6;
+        --mute: #8b8a86;
+        --hair: #26262b;
+        --well: #19191d;
+        --wet: #4fd1e8;
+        --pad: clamp(1rem, 5vw, 3rem);
+        --measure: 36rem;
+        --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+        --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        color-scheme: dark;
+      }
+      :root[data-theme="light"] {
+        --paper: #fbfaf7;
+        --ink: #141416;
+        --mute: #6f6e69;
+        --hair: #e6e4de;
+        --well: #f1efea;
+        --wet: #0a83a3;
+        color-scheme: light;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        scroll-padding-top: 1.5rem;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 1.125rem/1.6 var(--serif);
+        font-optical-sizing: auto;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: clip;
+      }
+      a {
+        color: inherit;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+        text-decoration-color: var(--mute);
+      }
+      a:hover {
+        color: var(--wet);
+        text-decoration-color: currentColor;
+      }
+      :focus-visible {
+        outline: 2px solid var(--wet);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+      p {
+        margin: 0 0 1.1em;
+      }
+      code,
+      pre {
+        font-family: var(--mono);
+      }
+      p code,
+      li code,
+      td code {
+        font-size: 0.84em;
+      }
+      .wrap {
+        max-width: 74rem;
+        margin-inline: auto;
+        padding-inline: max(var(--pad), env(safe-area-inset-left, 0px));
+      }
+      button {
+        font: 400 0.8125rem/1 var(--mono);
+        color: var(--mute);
+        background: none;
+        border: 1px solid var(--hair);
+        border-radius: 6px;
+        min-height: 2.5rem;
+        padding: 0 0.85rem;
+        cursor: pointer;
+      }
+      button:hover {
+        color: var(--ink);
+        border-color: var(--mute);
+      }
+
+      nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+        padding-block: 1.25rem;
+        border-bottom: 1px solid var(--hair);
+      }
+      nav .home {
+        font: 500 1.3rem/1 var(--serif);
+        letter-spacing: -0.015em;
+        text-decoration: none;
+      }
+      nav ul {
+        display: flex;
+        align-items: center;
+        gap: clamp(0.9rem, 3vw, 1.5rem);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font: 400 0.8125rem/1.4 var(--mono);
+        color: var(--mute);
+      }
+      nav ul a {
+        text-decoration: none;
+      }
+      nav ul button {
+        border: 0;
+        padding: 0;
+        min-height: 0;
+        font: inherit;
+        color: inherit;
+      }
+      nav ul button:hover {
+        color: var(--wet);
+      }
+
+      .hero {
+        text-align: center;
+        padding-top: clamp(3.5rem, 9vw, 7rem);
+        max-width: 48rem;
+        margin-inline: auto;
+      }
+      h1 {
+        font: 400 clamp(2.5rem, 6.4vw, 4.4rem)/1.06 var(--serif);
+        font-variation-settings: "opsz" 72;
+        letter-spacing: -0.025em;
+        margin: 0 0 1.4rem;
+        text-wrap: balance;
+      }
+      h1,
+      .lede {
+        text-shadow:
+          0 0 18px var(--paper),
+          0 0 4px var(--paper);
+      }
+      .meta {
+        font: 400 0.75rem/1.6 var(--mono);
+        color: var(--mute);
+        text-align: center;
+        margin: 1.5rem 0 0;
+      }
+      .meta a {
+        text-decoration: none;
+        color: var(--ink);
+      }
+      .lede {
+        font-size: clamp(1.125rem, 2.1vw, 1.3rem);
+        line-height: 1.55;
+        color: color-mix(in srgb, var(--ink) 78%, var(--paper));
+        max-width: 34rem;
+        margin: 0 auto 2.25rem;
+        text-wrap: pretty;
+      }
+      .lede b {
+        color: var(--ink);
+        font-weight: 400;
+      }
+
+      .get {
+        max-width: 34rem;
+        margin: 0 auto;
+        text-align: left;
+      }
+      .box {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        background: var(--well);
+        border: 1px solid var(--hair);
+        border-radius: 10px;
+        padding: 0.45rem 0.45rem 0.45rem 1.1rem;
+        font: 400 0.9rem/1.4 var(--mono);
+        box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.5);
+      }
+      .box code {
+        flex: 1;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .box code::before {
+        content: "$ ";
+        color: var(--mute);
+      }
+      .box button {
+        border-color: transparent;
+        min-width: 4.25rem;
+      }
+      .box button:hover {
+        border-color: var(--hair);
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 0.75rem;
+      }
+      .tabs {
+        display: flex;
+        gap: 0.25rem;
+      }
+      .tabs button {
+        border-color: transparent;
+        min-height: 2.25rem;
+        padding: 0 0.75rem;
+      }
+      .tabs button[aria-selected="true"] {
+        color: var(--ink);
+        border-color: var(--hair);
+        background: var(--well);
+      }
+      .agent {
+        color: var(--ink);
+      }
+
+      .top {
+        position: relative;
+        isolation: isolate;
+        padding-bottom: clamp(4rem, 9vw, 6.5rem);
+      }
+      .top canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        z-index: -1;
+        -webkit-mask-image:
+          radial-gradient(
+            ellipse 40% 50% at 50% 46%,
+            rgba(0, 0, 0, 0.05) 0,
+            rgba(0, 0, 0, 0.05) 62%,
+            #000 100%
+          ),
+          linear-gradient(#000 70%, transparent);
+        -webkit-mask-composite: source-in;
+        mask-image:
+          radial-gradient(
+            ellipse 40% 50% at 50% 46%,
+            rgba(0, 0, 0, 0.05) 0,
+            rgba(0, 0, 0, 0.05) 62%,
+            #000 100%
+          ),
+          linear-gradient(#000 70%, transparent);
+        mask-composite: intersect;
+      }
+      @media (max-width: 700px) {
+        .top canvas {
+          -webkit-mask-image: linear-gradient(
+            rgba(0, 0, 0, 0.05),
+            rgba(0, 0, 0, 0.05) 84%,
+            #000 92%,
+            transparent
+          );
+          mask-image: linear-gradient(
+            rgba(0, 0, 0, 0.05),
+            rgba(0, 0, 0, 0.05) 84%,
+            #000 92%,
+            transparent
+          );
+        }
+      }
+
+      section {
+        margin-top: clamp(4rem, 9vw, 7rem);
+      }
+      h2 {
+        font: 400 2rem/1.15 var(--serif);
+        font-variation-settings: "opsz" 60;
+        letter-spacing: -0.02em;
+        margin: 0 0 1.25rem;
+      }
+      h3 {
+        font: 500 1.2rem/1.3 var(--serif);
+        letter-spacing: -0.01em;
+        margin: 0 0 0.9rem;
+      }
+      .prose {
+        max-width: var(--measure);
+      }
+      @media (min-width: 960px) {
+        section.rail {
+          display: grid;
+          grid-template-columns: minmax(0, 15rem) minmax(0, 44rem);
+          gap: 0 3rem;
+          align-items: start;
+        }
+        section.rail h2 {
+          font-size: 1.65rem;
+          position: sticky;
+          top: 1.5rem;
+        }
+        section.rail > *:not(h2) {
+          grid-column: 2;
+        }
+      }
+
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+      }
+      @media (min-width: 860px) {
+        .split {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 2.5rem;
+        }
+      }
+      .split > div {
+        min-width: 0;
+      }
+      .term {
+        background: var(--well);
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .term header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.6rem 1rem;
+        border-bottom: 1px solid var(--hair);
+        font: 400 0.75rem/1.4 var(--mono);
+        color: var(--mute);
+      }
+      .term header button {
+        min-height: 2rem;
+        font-size: 0.75rem;
+      }
+      pre.code {
+        margin: 0;
+        padding: 1rem;
+        font-size: 0.84rem;
+        line-height: 1.75;
+        overflow-x: auto;
+      }
+      pre.code i {
+        font-style: normal;
+        color: var(--mute);
+      }
+      .prompt {
+        padding: 1rem;
+        font-size: 0.98rem;
+        line-height: 1.6;
+        margin: 0;
+      }
+      .steps {
+        list-style: none;
+        margin: 1rem 0 0;
+        padding: 0;
+        font: 400 0.8125rem/1.5 var(--mono);
+        color: var(--mute);
+      }
+      .steps li {
+        display: flex;
+        gap: 0.6rem;
+        padding: 0.3rem 0;
+      }
+      .steps li::before {
+        content: "";
+        flex: none;
+        width: 0.55rem;
+        height: 0.55rem;
+        margin-top: 0.42em;
+        border: 1px solid var(--mute);
+        border-radius: 50%;
+      }
+
+      ol.how {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: n;
+      }
+      ol.how li {
+        counter-increment: n;
+        position: relative;
+        padding-left: 2.25rem;
+        margin-bottom: 1.1rem;
+      }
+      ol.how li::before {
+        content: counter(n);
+        position: absolute;
+        left: 0;
+        top: 0.2em;
+        font: 400 0.75rem/1.6 var(--mono);
+        color: var(--wet);
+      }
+      ol.how b {
+        font-weight: 600;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 1rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.6rem 1rem 0.6rem 0;
+        border-bottom: 1px solid var(--hair);
+        vertical-align: baseline;
+      }
+      th {
+        font: 400 0.75rem/1.4 var(--mono);
+        color: var(--mute);
+      }
+      td.r {
+        font: 400 0.8125rem/1.4 var(--mono);
+        white-space: nowrap;
+      }
+      td.r.d {
+        color: #ff6b8b;
+      }
+      :root[data-theme="light"] td.r.d {
+        color: #c4214b;
+      }
+      .note {
+        font: 400 0.75rem/1.65 var(--mono);
+        color: var(--mute);
+        margin-top: 1rem;
+      }
+      .agents {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .agents li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.3rem 0.8rem 0.3rem 0.3rem;
+        border: 1px solid var(--hair);
+        border-radius: 99px;
+        font: 400 0.8125rem/1 var(--mono);
+      }
+      .agents img {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 50%;
+        background: #fff;
+        object-fit: contain;
+        padding: 3px;
+        flex: none;
+      }
+      .agents img.full {
+        object-fit: cover;
+        padding: 0;
+      }
+      .agents img.crop {
+        object-view-box: inset(41% 73% 41% 10%);
+        padding: 2px;
+      }
+      .btn {
+        display: inline-block;
+        padding: 0.85rem 1.15rem;
+        background: var(--ink);
+        color: var(--paper);
+        text-decoration: none;
+        border-radius: 6px;
+        font: 400 0.875rem/1 var(--mono);
+      }
+      .btn:hover {
+        background: var(--wet);
+        color: var(--paper);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1.5rem;
+        margin-top: 1.5rem;
+        font: 400 0.875rem/1 var(--mono);
+      }
+
+      footer {
+        margin-top: clamp(4rem, 9vw, 7rem);
+        padding-block: 1.5rem 3rem;
+        border-top: 1px solid var(--hair);
+        font: 400 0.75rem/1.6 var(--mono);
+        color: var(--mute);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+      }
+      .heart {
+        width: 0.95em;
+        height: 0.95em;
+        fill: var(--mute);
+        vertical-align: -0.12em;
+        margin: 0 0.15em;
+      }
+      footer ul {
+        display: flex;
+        gap: 1.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      @media (max-width: 600px) {
+        table {
+          font-size: 0.9rem;
+        }
+        th,
+        td {
+          padding-right: 0.6rem;
+        }
+        .row {
+          justify-content: center;
+        }
+        .box code {
+          white-space: normal;
+        }
+        .top {
+          padding-bottom: 8rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <nav>
+        <a class="home" href="#top">agentrinse</a>
+        <ul>
+          <li><a href="https://github.com/vincentkoc/agentrinse">GitHub</a></li>
+          <li><a href="https://github.com/sponsors/vincentkoc">Sponsor</a></li>
+          <li><a href="https://vincent.build/">vincent.build</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="top">
+      <canvas
+        id="rinse"
+        role="img"
+        aria-label="Tangled coloured lines, one per agent, run behind the headline and come out on the right as three neat lines, over a glowing dot grid"
+      ></canvas>
+      <div class="wrap">
+        <header class="hero" id="top">
+          <h1>Get back the disk space your coding agents use up</h1>
+          <p class="lede">
+            Every agent session leaves files behind: old worktrees, logs and caches.
+            <b>agentrinse</b> finds them, shows you what it would clean, and only cleans when you
+            say so. Most of it can be put back.
+          </p>
+          <div class="get">
+            <div class="box">
+              <code id="cmd">brew install vincentkoc/tap/agentrinse</code
+              ><button type="button" id="cmd-copy">copy</button>
+            </div>
+            <div class="row">
+              <div class="tabs" role="tablist" aria-label="Install method">
+                <button
+                  type="button"
+                  role="tab"
+                  id="t-brew"
+                  aria-selected="true"
+                  data-cmd="brew install vincentkoc/tap/agentrinse"
+                >
+                  Homebrew
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="t-npm"
+                  aria-selected="false"
+                  data-cmd="npm install -g agentrinse"
+                >
+                  npm
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="t-npx"
+                  aria-selected="false"
+                  data-cmd="npx agentrinse worktrees --measure"
+                >
+                  npx
+                </button>
+              </div>
+              <button type="button" class="agent" id="agent-copy">Hand it to your agent</button>
+            </div>
+            <p class="meta">
+              <a href="https://github.com/vincentkoc/agentrinse/releases">v1.4.0</a> · MIT · Node.js
+              22.12+ · macOS, Linux, WSL
+            </p>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <section id="start">
+        <h2>Get started</h2>
+        <div class="split">
+          <div>
+            <h3>Run it yourself</h3>
+            <div class="term">
+              <header><span>~/code</span><button type="button" data-c="diy">copy</button></header>
+              <pre class="code" id="diy"><code><i># 1. see how much space your agents are using</i>
+agentrinse worktrees --measure
+
+<i># 2. preview a cleanup (only things you can undo)</i>
+agentrinse clean --profile closeout --max-risk recoverable
+
+<i># 3. put something back</i>
+agentrinse history
+agentrinse undo RUN_ID</code></pre>
+            </div>
+          </div>
+          <div>
+            <h3>Or ask your agent to do it</h3>
+            <div class="term">
+              <header>
+                <span>copy this into Claude Code, Codex, Cursor or any agent</span
+                ><button type="button" data-c="prompt">copy</button>
+              </header>
+              <p class="prompt" id="prompt">
+                Install agentrinse with <code>npm install -g agentrinse</code>. Run
+                <code>agentrinse worktrees --measure</code> and tell me how much space my coding
+                agents are using. Then run
+                <code>agentrinse clean --profile closeout --max-risk recoverable</code> to make a
+                cleanup plan, and show me everything it would move. Don't clean, undo or delete
+                anything until I say yes.
+              </p>
+            </div>
+            <ul class="steps">
+              <li>Your agent installs agentrinse</li>
+              <li>It tells you how much space is used</li>
+              <li>It shows you what it would clean</li>
+              <li>It waits for your yes</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="rail" id="ethos">
+        <h2>Is it safe?</h2>
+        <ol class="how prose">
+          <li>
+            <b>You see everything first.</b> agentrinse lists what it wants to clean before it
+            touches anything. Nothing happens until you say yes.
+          </li>
+          <li>
+            <b>Your current work is never touched.</b> The folder you're working in, your branches,
+            stashes and chat history are off limits. Other worktrees are only cleaned once they're
+            committed, pushed and unused for 14 days.
+          </li>
+          <li>
+            <b>Most cleanups can be undone.</b> Files are moved to a holding area first, and
+            <code>agentrinse undo</code> puts them back. They're only deleted for good when you run
+            <code>agentrinse purge</code>.
+          </li>
+          <li>
+            <b>It all happens on your computer.</b> Scanning, planning and cleaning run locally.
+          </li>
+          <li>
+            <b>You choose what gets cleaned.</b> Pick which build folders go and how long to keep
+            them. Using a tool it doesn't know yet? Copy an existing rule and adjust it.
+          </li>
+        </ol>
+      </section>
+
+      <section class="rail" id="recovery">
+        <h2>What can be undone</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>What it cleans</th>
+                <th>Undo?</th>
+                <th>How</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Old worktrees</td>
+                <td class="r">yes</td>
+                <td><code>agentrinse undo</code></td>
+              </tr>
+              <tr>
+                <td>Agent logs and caches</td>
+                <td class="r">yes</td>
+                <td><code>agentrinse undo</code></td>
+              </tr>
+              <tr>
+                <td>Build folders</td>
+                <td class="r">no</td>
+                <td>run your build again</td>
+              </tr>
+              <tr>
+                <td>Codex database (experimental)</td>
+                <td class="r">yes</td>
+                <td><code>agentrinse undo</code>, before you open Codex again</td>
+              </tr>
+              <tr>
+                <td>All of one agent's files</td>
+                <td class="r d">never</td>
+                <td>gone for good</td>
+              </tr>
+              <tr>
+                <td>Emptying the holding area</td>
+                <td class="r d">never</td>
+                <td>gone for good</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          Moving files to the holding area doesn't free space yet. Run
+          <code>agentrinse purge</code> once you're sure you don't need them.
+        </p>
+      </section>
+
+      <section class="rail" id="clients">
+        <h2>Works with the agents you already use</h2>
+        <ul class="agents">
+          <li><img src="icons/openclaw.svg" alt="" width="24" height="24" />OpenClaw</li>
+          <li>
+            <img src="icons/claude.jpg" alt="" width="24" height="24" class="full" />Claude Code
+          </li>
+          <li><img src="icons/openai.jpg" alt="" width="24" height="24" />OpenAI Codex</li>
+          <li><img src="icons/cursor.jpg" alt="" width="24" height="24" />Cursor</li>
+          <li>
+            <img src="icons/gemini.png" alt="" width="24" height="24" class="full" />Gemini CLI
+          </li>
+          <li><img src="icons/copilot.png" alt="" width="24" height="24" />GitHub Copilot CLI</li>
+          <li><img src="icons/zed.svg" alt="" width="24" height="24" />Zed</li>
+          <li>
+            <img src="icons/opencode.png" alt="" width="24" height="24" class="full" />OpenCode
+          </li>
+          <li><img src="icons/goose.png" alt="" width="24" height="24" />Goose</li>
+          <li><img src="icons/cline.png" alt="" width="24" height="24" />Cline</li>
+          <li>
+            <img src="icons/continue.png" alt="" width="24" height="24" class="crop" />Continue
+          </li>
+          <li><img src="icons/crush.png" alt="" width="24" height="24" />Crush</li>
+          <li><img src="icons/kilo.png" alt="" width="24" height="24" />Kilo Code</li>
+          <li><img src="icons/qwen.png" alt="" width="24" height="24" />Qwen Code</li>
+          <li><img src="icons/kimi.png" alt="" width="24" height="24" class="full" />Kimi Code</li>
+          <li><img src="icons/vibe.png" alt="" width="24" height="24" />Mistral Vibe</li>
+          <li>
+            <img src="icons/grok-build.svg" alt="" width="24" height="24" class="full" />Grok Build
+          </li>
+          <li>
+            <img src="icons/hermes.png" alt="" width="24" height="24" class="full" />Hermes Agent
+          </li>
+          <li>
+            <img src="icons/deepagents.png" alt="" width="24" height="24" class="full" />Deep Agents
+          </li>
+          <li><img src="icons/dsh.png" alt="" width="24" height="24" />DeepSeek Harness</li>
+          <li><img src="icons/nanobot.png" alt="" width="24" height="24" class="full" />nanobot</li>
+          <li><img src="icons/omp.png" alt="" width="24" height="24" />oh-my-pi</li>
+          <li><img src="icons/pi.png" alt="" width="24" height="24" />Pi</li>
+          <li><img src="icons/t3.png" alt="" width="24" height="24" class="full" />T3 Code</li>
+        </ul>
+      </section>
+
+      <section class="rail" id="support">
+        <h2>Support the project</h2>
+        <div>
+          <p class="prose">
+            agentrinse is free and open source. If it saved you some space, sponsoring on GitHub
+            helps me keep adding new agents and keep it working as they change.
+          </p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/sponsors/vincentkoc">Sponsor on GitHub</a>
+            <a href="https://github.com/vincentkoc/agentrinse">Read the source</a>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <span class="made"
+          >Made with
+          <svg class="heart" viewBox="0 0 24 24" aria-label="love" role="img">
+            <path
+              d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"
+            />
+          </svg>
+          by <a href="https://vincent.build/">Vincent Koc</a></span
+        >
+        <ul>
+          <li><a href="https://github.com/vincentkoc/agentrinse">GitHub</a></li>
+          <li><a href="https://github.com/sponsors/vincentkoc">Sponsor</a></li>
+          <li><a href="https://vincent.build/">vincent.build</a></li>
+        </ul>
+      </footer>
+    </div>
+
+    <script>
+      {
+        const flash = (b, text, back) => {
+          b.textContent = text;
+          setTimeout(() => {
+            b.textContent = back;
+          }, 1500);
+        };
+        const copy = async (b, text, back) => {
+          try {
+            await navigator.clipboard.writeText(text);
+            flash(b, "copied", back);
+          } catch {
+            flash(b, "copy failed", back);
+          }
+        };
+        const $ = (id) => document.getElementById(id);
+
+        $("cmd-copy").addEventListener("click", (e) =>
+          copy(e.currentTarget, $("cmd").textContent, "copy"),
+        );
+        $("agent-copy").addEventListener("click", (e) =>
+          copy(
+            e.currentTarget,
+            $("prompt").textContent.replace(/\s+/g, " ").trim(),
+            "Hand it to your agent",
+          ),
+        );
+        for (const b of document.querySelectorAll("button[data-c]")) {
+          b.addEventListener("click", () => copy(b, $(b.dataset.c).textContent.trim(), "copy"));
+        }
+        const tabs = [...document.querySelectorAll(".tabs button")];
+        for (const t of tabs) {
+          t.addEventListener("click", () => {
+            for (const o of tabs) o.setAttribute("aria-selected", String(o === t));
+            $("cmd").textContent = t.dataset.cmd;
+          });
+        }
+
+        const cv = $("rinse");
+        const fig = cv.parentElement;
+        const ctx = cv.getContext("2d");
+        const glow = document.createElement("canvas");
+        const gx = glow.getContext("2d");
+        const grid = document.createElement("canvas");
+        const gg = grid.getContext("2d");
+        const COLS = [
+          "#ff5c8a",
+          "#ff9b42",
+          "#ffd84a",
+          "#7be38a",
+          "#46e0b5",
+          "#4fd1e8",
+          "#5c8dff",
+          "#a77bff",
+          "#ff7ad9",
+        ];
+        let seed = 11;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        let W = 0,
+          H = 0,
+          U = 0,
+          dpr = 1,
+          streams = [],
+          gate = [],
+          outs = [];
+
+        const curve = (c, pts) => {
+          c.beginPath();
+          c.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i][0] + pts[i + 1][0]) / 2,
+              my = (pts[i][1] + pts[i + 1][1]) / 2;
+            c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+          }
+          const l = pts[pts.length - 1];
+          c.lineTo(l[0], l[1]);
+        };
+
+        const build = () => {
+          seed = 11;
+          const gxp = W * (W < 700 ? 0.9 : 0.84),
+            cy = H * (W < 700 ? 0.915 : 0.58),
+            gap = Math.max(10, U * 0.045);
+          gate = [cy - gap, cy, cy + gap].map((y) => [gxp, y]);
+          streams = COLS.map((col, i) => {
+            const g = gate[i % 3];
+            const y0 = H * (0.06 + 0.9 * (i / (COLS.length - 1)));
+            const pts = [[-20, y0]];
+            const steps = 6;
+            for (let s = 1; s <= steps; s++) {
+              const x = gxp * (s / (steps + 1));
+              const pull = s / (steps + 1);
+              const wild = (1 - pull) * H * 0.55;
+              pts.push([
+                x + (rnd() - 0.5) * W * 0.05,
+                y0 * (1 - pull) + g[1] * pull + (rnd() - 0.5) * wild,
+              ]);
+            }
+            pts.push([gxp - W * 0.04, g[1] + (rnd() - 0.5) * gap]);
+            pts.push(g);
+            return { col, pts, sp: 18 + rnd() * 22, w: 1.25 + rnd() * 0.75 };
+          });
+          outs = gate.map(([x, y], i) => [
+            [x, y],
+            [x + W * 0.04, y],
+            [x + W * 0.1, cy + (i - 1) * gap * 2.2],
+            [W + 20, cy + (i - 1) * gap * 2.2],
+          ]);
+        };
+
+        const paintGlow = () => {
+          glow.width = W * dpr;
+          glow.height = H * dpr;
+          gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          gx.clearRect(0, 0, W, H);
+          gx.filter = `blur(${Math.round(Math.max(10, U * 0.05))}px)`;
+          gx.lineCap = "round";
+          for (const s of streams) {
+            gx.strokeStyle = s.col;
+            gx.globalAlpha = 0.9;
+            gx.lineWidth = U * 0.11;
+            curve(gx, s.pts);
+            gx.stroke();
+          }
+          const ink = getComputedStyle(document.body).color;
+          for (const o of outs) {
+            gx.strokeStyle = ink;
+            gx.globalAlpha = 0.5;
+            gx.lineWidth = U * 0.08;
+            curve(gx, o);
+            gx.stroke();
+          }
+          gx.filter = "none";
+          gx.globalAlpha = 1;
+          gx.globalCompositeOperation = "destination-in";
+          const step = 5;
+          gx.fillStyle = "#000";
+          for (let y = step / 2; y < H; y += step)
+            for (let x = step / 2; x < W; x += step) {
+              gx.beginPath();
+              gx.arc(x, y, 1.6, 0, Math.PI * 2);
+              gx.fill();
+            }
+          gx.globalCompositeOperation = "source-over";
+          grid.width = W * dpr;
+          grid.height = H * dpr;
+          gg.setTransform(dpr, 0, 0, dpr, 0, 0);
+          gg.fillStyle = ink;
+          for (let y = step / 2; y < H; y += step)
+            for (let x = step / 2; x < W; x += step) {
+              gg.beginPath();
+              gg.arc(x, y, 1.1, 0, Math.PI * 2);
+              gg.fill();
+            }
+        };
+
+        const draw = (t) => {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.globalAlpha = 0.07;
+          ctx.drawImage(grid, 0, 0, W, H);
+          ctx.globalAlpha = 1;
+          ctx.drawImage(glow, 0, 0, W, H);
+          ctx.globalAlpha = 1;
+          ctx.lineCap = "round";
+          for (const s of streams) {
+            ctx.strokeStyle = s.col;
+            ctx.lineWidth = s.w;
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.55;
+            curve(ctx, s.pts);
+            ctx.stroke();
+            ctx.setLineDash([2, 14]);
+            ctx.lineDashOffset = -t * s.sp;
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = s.w + 1;
+            curve(ctx, s.pts);
+            ctx.stroke();
+          }
+          const ink = getComputedStyle(document.body).color;
+          ctx.strokeStyle = ink;
+          for (const o of outs) {
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = 1.5;
+            curve(ctx, o);
+            ctx.stroke();
+            ctx.setLineDash([2, 22]);
+            ctx.lineDashOffset = -t * 30;
+            ctx.lineWidth = 3;
+            ctx.globalAlpha = 1;
+            curve(ctx, o);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          const bg = getComputedStyle(document.body).backgroundColor;
+          for (const [x, y] of gate) {
+            ctx.beginPath();
+            ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = bg;
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = ink;
+            ctx.stroke();
+          }
+        };
+
+        const size = () => {
+          dpr = Math.min(2, window.devicePixelRatio || 1);
+          W = fig.clientWidth;
+          H = fig.clientHeight;
+          U = Math.min(H, 380);
+          cv.width = W * dpr;
+          cv.height = H * dpr;
+          build();
+          paintGlow();
+          draw(last / 1000);
+        };
+
+        let last = 0,
+          on = true;
+        const ro = new ResizeObserver(size);
+        ro.observe(fig);
+        const io = new IntersectionObserver((es) => {
+          on = es[0].isIntersecting;
+        });
+        io.observe(fig);
+        const themeWatch = new MutationObserver(() => {
+          paintGlow();
+          draw(last / 1000);
+        });
+        themeWatch.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const loop = (now) => {
+          if (on && now - last > 33) {
+            last = now;
+            draw(now / 1000);
+          }
+          requestAnimationFrame(loop);
+        };
+        if (!still) requestAnimationFrame(loop);
+      }
+    </script>
+  </body>
+</html>
