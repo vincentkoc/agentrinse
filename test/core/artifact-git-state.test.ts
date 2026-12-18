@@ -3,12 +3,34 @@ import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { inspectArtifactGitState, runArtifactGit } from "../../src/core/artifact-git-state.js";
 import { runFixtureGit } from "../helpers/git.js";
 
 describe("inspectArtifactGitState", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // Empty `ls-files` output means untracked only after Git exits cleanly.
+  it.each([
+    ["exits non-zero without output", "exit 128"],
+    ["is killed by a signal", "kill -TERM $$"],
+  ] as const)("reports unknown, not clear, when Git %s", async (_label, body) => {
+    const root = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-git-failed-")));
+    const bin = join(root, "bin");
+    const project = join(root, "project");
+    await mkdir(bin);
+    await mkdir(join(project, ".git"), { recursive: true });
+    await writeFile(join(bin, "git"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+
+    await expect(inspectArtifactGitState(project, "node_modules")).resolves.toMatchObject({
+      status: "unknown",
+    });
+  });
+
   it("denies even local-file transport during artifact Git inspection", async () => {
     const project = createFixtureDirectory(join(tmpdir(), "agentrinse-offline-git-"));
     await runFixtureGit(["init"], { cwd: project });

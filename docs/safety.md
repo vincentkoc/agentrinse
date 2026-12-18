@@ -308,6 +308,15 @@ can return an interrupted one-shot entry to locked quarantine, but cannot
 reuse its original confirmation to finish that removal. Check all entries
 before authorizing a purge. Already purged worktrees have no undo window.
 
+A probe failure never counts as a clean worktree. If `git status` or any other
+inspection command exits non-zero, times out, is killed, or reads an unreadable
+repository, the worktree stays `unknown` with `git-inspection-incomplete`.
+Status output without its branch header is also incomplete, so empty output
+cannot look clean. A nested repository inside a worktree appears as untracked
+or ignored content and blocks quarantine. An artifact walk that exhausts its
+entry budget blocks with `ARTIFACT_MEASUREMENT_TRUNCATED`, even when a nested
+`.git` lies beyond the scanned entries.
+
 Repository campaigns remain fail-closed without becoming all-or-nothing.
 Each explicit Git repository probes and collects independently: a failed
 repository emits diagnostics and no resources, while healthy repositories
@@ -423,6 +432,7 @@ Git repair state.
 
 - discovery and planning never mutate
 - unknown state is protected
+- a failed, timed-out or partial probe never counts as clean or empty
 - `/` and ancestors of the real home cannot be audit roots
 - symlinks are not followed
 - no process is killed

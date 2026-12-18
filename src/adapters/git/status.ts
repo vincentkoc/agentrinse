@@ -95,6 +95,15 @@ export function parseGitStatusPorcelainV2(input: string): GitStatusFacts {
   return facts;
 }
 
+// `status --branch` always emits `# branch.oid`, even before the first commit. Output without it
+// is not a clean worktree: treat it as an incomplete probe.
+export function requireStatusBranchHeader(input: string): string {
+  if (!input.split("\0").some((token) => token.startsWith("# branch.oid "))) {
+    throw new Error("Git status returned no branch header");
+  }
+  return input;
+}
+
 export function countStatusSuppressedIndexEntries(input: string): number {
   return input
     .split("\0")

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
+  requireStatusBranchHeader,
 } from "../../src/adapters/git/status.js";
 
 describe("parseGitStatusPorcelainV2", () => {
@@ -56,6 +57,15 @@ describe("parseGitStatusPorcelainV2", () => {
     expect(() => parseGitStatusPorcelainV2("future record\0")).toThrow(
       "unknown porcelain v2 record",
     );
+  });
+
+  it("rejects status output without a branch header instead of reading it as clean", () => {
+    expect(() => requireStatusBranchHeader("")).toThrow("Git status returned no branch header");
+    expect(() => requireStatusBranchHeader("# branch.head task\0")).toThrow(
+      "Git status returned no branch header",
+    );
+    const unborn = ["# branch.oid (initial)", "# branch.head main", ""].join("\0");
+    expect(requireStatusBranchHeader(unborn)).toBe(unborn);
   });
 
   it("counts assume-unchanged and skip-worktree index flags", () => {
