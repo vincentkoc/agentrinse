@@ -22,32 +22,137 @@ agentrinse clean --profile closeout --max-risk recoverable
 
 ## Интеграции с агентами
 
-| Клиент                                                                                                                                                                                 | Что проверяется                            | Что очищается                                                                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> [OpenAI Codex](https://github.com/openai/codex)                    | Сеансы, рабочие деревья, базы данных       | [Уплотнение базы SQLite в автономном режиме](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database) |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | Сеансы, журналы, кеши                      | Отладочные журналы и кеш истории изменений                                                                                                            |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | Рабочие пространства, база данных, журналы | Старые журналы настольного приложения                                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | Сеансы, журналы процессов                  | Старые журналы процессов CLI                                                                                                                          |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | Состояние агента, журналы                  | Файл `Zed.log.old`                                                                                                                                    |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> [OpenCode](https://opencode.ai/)                                 | Снимки, журналы                            | Журналы CLI с датой, кроме десяти самых новых                                                                                                         |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | Сеансы, память, рабочие деревья            | Старые снимки состояния оболочки                                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | Сеансы, база данных, журналы               | Пронумерованные резервные копии журналов                                                                                                              |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | Сеансы, инструменты                        | Файлы, оставшиеся после загрузки `fd` и `ripgrep`                                                                                                     |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | История проектов, журналы                  | Старые журналы фоновых процессов                                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | Данные сервера, трассировки                | Файлы трассировки сервера после ротации                                                                                                               |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | Сеансы, базы данных, журналы               | Устаревший журнал CLI                                                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | История проектов, отладочные журналы       | Старые отладочные журналы, кроме `latest`                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> [Goose](https://github.com/aaif-goose/goose)                        | Журналы CLI и сервера                      | Журналы CLI с датой                                                                                                                                   |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> [Crush](https://github.com/charmbracelet/crush)                     | Журналы и база данных проекта              | Журналы проекта после ротации                                                                                                                         |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> [Kimi Code](https://github.com/MoonshotAI/kimi-code)                 | Глобальные журналы и сеансы                | Глобальные журналы после ротации                                                                                                                      |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> [oh-my-pi](https://github.com/can1357/oh-my-pi)                       | Журналы процессов                          | Журналы завершённых процессов                                                                                                                         |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)   | Диагностика запуска                        | Старые отчёты о сбоях                                                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> [nanobot](https://github.com/HKUDS/nanobot)                       | Журналы шлюза                              | Журналы шлюза после ротации                                                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> [Continue CLI](https://github.com/continuedev/continue)          | Журналы CLI                                | Пронумерованные журналы CLI                                                                                                                           |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> [Kilo Code](https://github.com/Kilo-Org/kilocode)                    | Журналы CLI с датой                        | Все журналы, кроме десяти самых новых                                                                                                                 |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> [Mistral Vibe](https://github.com/mistralai/mistral-vibe)            | Журналы приложения                         | Журнал после ротации                                                                                                                                  |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> [Deep Agents Code](https://github.com/langchain-ai/deepagents) | Журналы программы обновления               | Старые журналы обновлений                                                                                                                             |
-| <img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> [Grok Build](https://docs.x.ai/build/overview)                 | Сеансы, память, журналы                    | Журналы инструментирования в поддерживаемых сборках                                                                                                   |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Клиент</th>
+      <th scope="col">Что проверяется</th>
+      <th scope="col">Что очищается</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openclaw.svg" alt="" /> <a href="https://docs.openclaw.ai/">OpenClaw</a></td>
+      <td>Сеансы, память, рабочие деревья</td>
+      <td>Старые снимки состояния оболочки</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-claude.jpg" alt="" /> <a href="https://code.claude.com/docs/en/overview">Claude Code</a></td>
+      <td>Сеансы, журналы, кеши</td>
+      <td>Отладочные журналы и кеш истории изменений</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cline.png" alt="" /> <a href="https://github.com/cline/cline">Cline CLI</a></td>
+      <td>Сеансы, базы данных, журналы</td>
+      <td>Устаревший журнал CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-continue.png" alt="" /> <a href="https://github.com/continuedev/continue">Continue CLI</a></td>
+      <td>Журналы CLI</td>
+      <td>Пронумерованные журналы CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-crush.png" alt="" /> <a href="https://github.com/charmbracelet/crush">Crush</a></td>
+      <td>Журналы и база данных проекта</td>
+      <td>Журналы проекта после ротации</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-cursor.jpg" alt="" /> <a href="https://cursor.com/docs">Cursor</a></td>
+      <td>Рабочие пространства, база данных, журналы</td>
+      <td>Старые журналы настольного приложения</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-deepagents.png" alt="" /> <a href="https://github.com/langchain-ai/deepagents">Deep Agents Code</a></td>
+      <td>Журналы программы обновления</td>
+      <td>Старые журналы обновлений</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-dsh.png" alt="" /> <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></td>
+      <td>Диагностика запуска</td>
+      <td>Старые отчёты о сбоях</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-gemini.png" alt="" /> <a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></td>
+      <td>История проектов, журналы</td>
+      <td>Старые журналы фоновых процессов</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-copilot.png" alt="" /> <a href="https://github.com/github/copilot-cli">GitHub Copilot CLI</a></td>
+      <td>Сеансы, журналы процессов</td>
+      <td>Старые журналы процессов CLI</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-goose.png" alt="" /> <a href="https://github.com/aaif-goose/goose">Goose</a></td>
+      <td>Журналы CLI и сервера</td>
+      <td>Журналы CLI с датой</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-grok-build.svg" alt="" /> <a href="https://docs.x.ai/build/overview">Grok Build</a></td>
+      <td>Сеансы, память, журналы</td>
+      <td>Журналы инструментирования в поддерживаемых сборках</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-hermes.png" alt="" /> <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></td>
+      <td>Сеансы, база данных, журналы</td>
+      <td>Пронумерованные резервные копии журналов</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kilo.png" alt="" /> <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a></td>
+      <td>Журналы CLI с датой</td>
+      <td>Все журналы, кроме десяти самых новых</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-kimi.png" alt="" /> <a href="https://github.com/MoonshotAI/kimi-code">Kimi Code</a></td>
+      <td>Глобальные журналы и сеансы</td>
+      <td>Глобальные журналы после ротации</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-vibe.png" alt="" /> <a href="https://github.com/mistralai/mistral-vibe">Mistral Vibe</a></td>
+      <td>Журналы приложения</td>
+      <td>Журнал после ротации</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-nanobot.png" alt="" /> <a href="https://github.com/HKUDS/nanobot">nanobot</a></td>
+      <td>Журналы шлюза</td>
+      <td>Журналы шлюза после ротации</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-omp.png" alt="" /> <a href="https://github.com/can1357/oh-my-pi">oh-my-pi</a></td>
+      <td>Журналы процессов</td>
+      <td>Журналы завершённых процессов</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-openai.jpg" alt="" /> <a href="https://github.com/openai/codex">OpenAI Codex</a></td>
+      <td>Сеансы, рабочие деревья, базы данных</td>
+      <td><a href="https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#compact-an-offline-codex-database">Уплотнение базы SQLite в автономном режиме</a></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-opencode.png" alt="" /> <a href="https://opencode.ai/">OpenCode</a></td>
+      <td>Снимки, журналы</td>
+      <td>Журналы CLI с датой, кроме десяти самых новых</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-pi.png" alt="" /> <a href="https://github.com/earendil-works/pi">Pi</a></td>
+      <td>Сеансы, инструменты</td>
+      <td>Файлы, оставшиеся после загрузки <code>fd</code> и <code>ripgrep</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-qwen.png" alt="" /> <a href="https://github.com/QwenLM/qwen-code">Qwen Code</a></td>
+      <td>История проектов, отладочные журналы</td>
+      <td>Старые отладочные журналы, кроме <code>latest</code></td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-t3.png" alt="" /> <a href="https://github.com/pingdotgg/t3code">T3 Code</a></td>
+      <td>Данные сервера, трассировки</td>
+      <td>Файлы трассировки сервера после ротации</td>
+    </tr>
+    <tr>
+      <td nowrap><img width="20" src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/client-zed.svg" alt="" /> <a href="https://zed.dev/docs/ai/overview">Zed</a></td>
+      <td>Состояние агента, журналы</td>
+      <td>Файл <code>Zed.log.old</code></td>
+    </tr>
+  </tbody>
+</table>
 
 Команда `agentrinse clean --remove-provider-files zed` покажет, какие файлы одного клиента можно удалить. См. [идентификаторы провайдеров и список подходящих файлов](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#remove-files-from-one-provider). Чтобы подтвердить безвозвратное удаление, добавьте `--apply`.
 
