@@ -3,6 +3,46 @@
 AgentRinse keeps human output and machine contracts separate. Scripts must
 request JSON or NDJSON explicitly.
 
+## Install in a persistent agent environment
+
+### Agentworks
+
+Add the following fields to the existing `spec` of the agent or admin template that owns the persistent account:
+
+```yaml
+npm_enabled: true
+npm_packages:
+  - agentrinse@1.3.0
+```
+
+Keep any packages already in the list. Agentworks needs a compatible Node.js runtime and npm 11.10.0 or newer before the account initializer runs. It installs the CLI into that user's `~/.local/bin`. Open a new login shell after initialization.
+
+The default minimum release age is seven days for the package and its dependencies. The example uses an eligible pin. For `agentrinse@1.4.0`, the package itself is seven days old by December 24, 2026 at 01:07 UTC. If initialization warns that npm could not install the package, check the pin and the release-age policy before reinitializing the account. [Agentworks npm configuration](https://github.com/WayfarerLabs/agentworks/blob/main/docs/guides/npm.md)
+
+### Asylum
+
+Add AgentRinse to the Node kit's package list. Put this in the project's `.asylum` to include it in that project's image, or add it to the existing `~/.asylum/config.yaml` after first-time setup to include it in the shared base:
+
+```yaml
+kits:
+  node:
+    packages:
+      - agentrinse@1.4.0
+```
+
+Open `asylum shell` in that project. Asylum installs the CLI for the container's Node runtime. [Asylum Node kit](https://github.com/inventage-ai/asylum/blob/main/docs/kits/node.md)
+
+### Audit the persistent home
+
+From the account or container shell, check the installed version and select the provider whose files are present. For OpenCode:
+
+```sh
+agentrinse --version
+agentrinse audit --providers opencode --no-state --redact --json
+```
+
+The audit reports the files visible inside that environment. Run host worktree maintenance on the host, where AgentRinse can inspect the processes using the checkout.
+
 ## Saved Evidence
 
 `audit --output` and `plan --output` write exact schema-valid records:

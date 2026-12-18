@@ -218,6 +218,8 @@ Find the run ID with `agentrinse history`. Use `agentrinse undo RUN_ID` to resto
 | Homebrew                          | `brew install vincentkoc/tap/agentrinse` |
 | pnpm                              | `pnpm add -g agentrinse`                 |
 
+To preinstall the CLI in an Agentworks account or an Asylum image, use the [persistent environment recipes](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md#install-in-a-persistent-agent-environment).
+
 </details>
 
 [Automation](https://github.com/vincentkoc/agentrinse/blob/main/docs/automation.md) · [Agent skill](https://github.com/vincentkoc/agentrinse/blob/main/skills/agentrinse/SKILL.md) · [Contributing](https://github.com/vincentkoc/agentrinse/blob/main/CONTRIBUTING.md)
