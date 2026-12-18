@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Report validated OpenClaw PR dependency directory counts and make uninspected lifecycle evidence and unknown retention status explicit. Incomplete or changed inventories withhold counts.
+
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
