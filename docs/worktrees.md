@@ -94,15 +94,38 @@ blocks, snapshots and open files can all affect the space a deletion would free.
 ## Compare Git with GWT
 
 If your installation of `gwt` supports inventory output, pass it directly to
-either command.
+either command. In Bash or Zsh, check the root before starting the pipeline.
+This also stops older GWT versions that return an empty root with a successful
+exit status. Resolve a storage refusal before continuing.
 
 ```sh
-gwt finish-status --all --read-only --inventory-json |
-  agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
+(
+  set -o pipefail || exit 1
+  if ! worktree_root=$(gwt root) || [ -z "$worktree_root" ]; then
+    printf '%s\n' 'GWT root unavailable. Resolve storage before continuing.' >&2
+    exit 1
+  fi
 
-gwt finish-status --all --read-only --inventory-json |
-  agentrinse git-inventory --repo "$PWD" --gwt-status-stdin --json
+  gwt finish-status --all --read-only --inventory-json |
+    agentrinse worktrees --root "$worktree_root" --gwt-status-stdin --measure --json || exit 1
+
+  gwt finish-status --all --read-only --inventory-json |
+    agentrinse git-inventory --repo "$PWD" --gwt-status-stdin --json || exit 1
+)
 ```
+
+The subshell stops if either pipeline fails. An explicit `--root` replaces the
+default roots. Application-owned locations and repository-local directories
+remain separate selections. Repeat `--root` for other reviewed locations or
+add `--repo "$PWD" --project-roots` for the owner's local worktree directories.
+
+A shared managed root can include empty groups and dependency stores. Rows
+marked `empty-group` or `no-git-marker` remain unresolved and protected. For a
+repository-scoped check, start from its durable owner and verify the registered
+checkout's per-repository parent as `project_directory`. Use
+`--root "$project_directory" --repo "$PWD" --gwt-status-stdin --json --redact`
+in the guarded pipeline above. An `ok` result covers that selection only and
+does not resolve other rows or authorize deletion.
 
 In `worktrees`, `summary.gwtEvidence` identifies `inventory-v1` input.
 `projectedOwners` counts owners within the selected roots. `finishedEvidence`
