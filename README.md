@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/agentrinse.jpg" alt="AgentRinse: a lobster being rinsed under a handheld shower"/>
+
 # agentrinse 🫧
 
 audit first. clean deliberately. recover when it matters.
