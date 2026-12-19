@@ -18,7 +18,11 @@ The project follows semantic versioning after its first supported release.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
 
+- Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
+
 ### Fixed
+
+- Treat Git status output without a branch header as an incomplete worktree inspection, so empty output can never look clean. Add tests that failed, timed-out and killed Git probes, unreadable repositories, nested repositories and truncated artifact walks all block cleanup.
 
 - Keep a linked worktree out of quarantine and purge when Git has a stash labeled for its branch or a stash whose branch ownership is unknown. Reject impossible branch labels and distinguish literal names such as `task` and `refs/heads/task`. Recheck stashes at the final quarantine and removal boundaries, including resumed and finish-mode purge; recognized other-branch labels remain allowed and undo remains available. Customized valid-looking labels cannot authenticate branch ownership.
 
