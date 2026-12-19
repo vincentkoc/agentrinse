@@ -1,4 +1,4 @@
-import { Command, InvalidArgumentError } from "commander";
+import { Command } from "commander";
 import { homedir } from "node:os";
 
 import { executeAuditCommand } from "./commands/audit.js";
@@ -110,16 +110,16 @@ export function buildProgram(): Command {
 
   program
     .command("apt-review")
+    // Map Commander's parse errors to the CLI's invalid-argument code, leaving help at zero.
+    .exitOverride(({ exitCode }) => process.exit(exitCode === 1 ? 2 : exitCode))
     .description(
-      "Review APT removal simulations and residual configuration without changing packages.",
+      "Preview APT dependency changes before retiring a development tool. No package changes.",
     )
     .option(
       "--package <name[:arch]>",
       "compare one installed package with the autoremove baseline",
-      (name: string, previous?: string) => {
-        if (previous !== undefined) throw new InvalidArgumentError("Select only one package");
-        return name;
-      },
+      collectOption,
+      [],
     )
     .option(
       "--usage",
@@ -128,7 +128,14 @@ export function buildProgram(): Command {
     .option("--redact", "omit package identifiers")
     .option("--json", "emit versioned machine output")
     .action(async (options) => {
-      process.stdout.write(await executeAptReview(options));
+      if (process.platform !== "linux") program.error("APT review requires Linux", { exitCode: 6 });
+      process.stdout.write(
+        await executeAptReview(options, {
+          setExitCode: (code) => {
+            process.exitCode = code;
+          },
+        }),
+      );
     });
 
   program

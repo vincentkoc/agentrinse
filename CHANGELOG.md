@@ -8,7 +8,7 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
-- Review APT autoremove, additional dependency impact, optional usage hints and leftover configurations with `apt-review`.
+- Preview which other packages APT would remove with a development tool, separately from existing autoremove candidates, with `apt-review`.
 
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 

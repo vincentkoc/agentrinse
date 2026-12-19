@@ -1,15 +1,16 @@
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 import { formatBytes } from "../output.js";
-import { reviewPackages } from "../rules/apt/packages.js";
+import { AptSelectionError, aptTarget, reviewPackages } from "../rules/apt/packages.js";
 import { oldUsage } from "../rules/apt/usage.js";
 import type { runBoundedCommand } from "../core/bounded-command.js";
 
 type Report = Awaited<ReturnType<typeof reviewPackages>>;
-type Options = { package?: string; usage?: boolean; redact?: boolean; json?: boolean };
+type Options = { package?: string | string[]; usage?: boolean; redact?: boolean; json?: boolean };
 type Dependencies = {
   platform?: NodeJS.Platform;
   run?: typeof runBoundedCommand;
   usage?: () => Promise<Set<string> | null>;
+  setExitCode?: (code: number) => void;
 };
 
 const unavailableUsage = "Local usage evidence unavailable or stale.";
@@ -54,27 +55,33 @@ function format({ autoremove, impact, oldManual, kernelImages, residualConfig }:
 export async function executeAptReview(options: Options, deps: Dependencies = {}) {
   const startedAt = new Date().toISOString();
   if ((deps.platform ?? process.platform) !== "linux") throw new Error("APT review requires Linux");
-  const usage = options.usage
-    ? await (deps.usage ?? (() => oldUsage("/")))().catch(() => null)
-    : undefined;
-  const report = await reviewPackages(options.package, !!options.redact, usage, deps.run).catch(
-    () => null,
-  );
-  const unavailable =
-    "APT review unavailable: check the package selection, protected status and APT or dpkg state. No packages were changed.";
-  if (!options.json) return report ? format(report) : unavailable + "\n";
+  let report: Report | undefined;
+  let warning;
+  try {
+    const target = aptTarget(options.package);
+    const usage = options.usage
+      ? await (deps.usage ?? (() => oldUsage("/")))().catch(() => null)
+      : undefined;
+    report = await reviewPackages(target, !!options.redact, usage, deps.run);
+    if (!options.json) return format(report);
+    if (usage === null) warning = { code: "apt-usage-unavailable", message: unavailableUsage };
+  } catch (error) {
+    const selection = error instanceof AptSelectionError ? error : undefined;
+    deps.setExitCode?.(selection?.exitCode ?? 1);
+    const message =
+      (selection?.message ?? "APT review unavailable: check APT and dpkg state.") +
+      " No packages were changed.";
+    if (!options.json) return message + "\n";
+    warning = { code: selection ? "apt-selection-refused" : "apt-review-unavailable", message };
+  }
   return jsonDocument(
     createCommandEnvelope({
       command: "apt-review",
       startedAt,
       completedAt: new Date().toISOString(),
-      status: report && usage !== null ? "ok" : "degraded",
+      status: warning ? "degraded" : "ok",
       data: report ?? { actionable: false, reclaimableBytes: null },
-      diagnostics: !report
-        ? [{ severity: "warning", code: "apt-review-unavailable", message: unavailable }]
-        : usage === null
-          ? [{ severity: "warning", code: "apt-usage-unavailable", message: unavailableUsage }]
-          : [],
+      diagnostics: warning ? [{ severity: "warning", ...warning }] : [],
     }),
   );
 }

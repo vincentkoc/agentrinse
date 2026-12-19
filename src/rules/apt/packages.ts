@@ -11,6 +11,26 @@ const config = ["-c", guardFile, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cach
 const id = /^[a-z0-9][a-z0-9+.-]+(?::[a-z0-9][a-z0-9-]*)?$/u;
 const arch = /^[a-z0-9][a-z0-9-]*$/u;
 
+export class AptSelectionError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode: 2 | 5 = 2,
+  ) {
+    super(message);
+  }
+}
+
+export function aptTarget(input?: string | string[]) {
+  if (Array.isArray(input) && input.length > 1)
+    throw new AptSelectionError("Select only one package.");
+  const target = Array.isArray(input) ? input[0] : input;
+  if (target !== undefined && (!id.test(target) || target.length > 255))
+    throw new AptSelectionError(
+      "Expected one literal Debian package name, optionally followed by :architecture.",
+    );
+  return target;
+}
+
 function requireEvidence(value: unknown): asserts value {
   if (!value) throw new Error("Incomplete APT evidence");
 }
@@ -90,10 +110,6 @@ export async function reviewPackages(
   old: Set<string> | null | undefined,
   run = runBoundedCommand,
 ) {
-  if (target !== undefined && (!id.test(target) || target.length > 255))
-    throw new Error(
-      "Expected one literal Debian package name, optionally followed by :architecture",
-    );
   async function read(tool: string, args: string[]) {
     const result = await run("/usr/bin/" + tool, args, {
       timeoutMs: 15000,
@@ -115,8 +131,15 @@ export async function reviewPackages(
   const { installed, aliases, residual } = inventory(before, native.trim());
   const requested = target === undefined ? undefined : aliases.get(target);
   const ambiguous = new Set(installed.filter((p) => aliases.get(p.name) !== p).map((p) => p.name));
-  if (target !== undefined && (!requested || requested.guard || ambiguous.has(target)))
-    throw new Error("Select one installed, unprotected package");
+  if (target !== undefined && (!requested || ambiguous.has(target)))
+    throw new AptSelectionError(
+      "Select one installed package. Specify :architecture for a multi-arch package.",
+    );
+  if (requested?.guard)
+    throw new AptSelectionError(
+      "Refusing to preview removal of a held, system or kernel package.",
+      5,
+    );
   function resolvePackage(name: string) {
     const pkg = aliases.get(name);
     requireEvidence(pkg);

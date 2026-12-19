@@ -1,6 +1,16 @@
-import { linkSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
 import { executeAptReview } from "../../src/commands/apt-review.js";
 import { oldUsage } from "../../src/rules/apt/usage.js";
@@ -109,6 +119,27 @@ it("separates autoremove from the additional cascade, protects kernels and never
     ).not.toMatch(/editor|suite|libwidget|librewolf|libdemo|old-data|orphan|amd64|linux-image/u);
 });
 
+it("distinguishes invalid arguments, protected targets and failed evidence from a valid empty report", async () => {
+  for (const [name, expected] of [
+    ["bad name", 2],
+    ["missing", 2],
+    ["multi", 2],
+    ["held", 5],
+    ["editor", 0],
+    [undefined, 1],
+  ] as const) {
+    const { calls, deps } = fixture(name ? {} : { db: "" });
+    const setExitCode = vi.fn();
+    const text = await executeAptReview(name ? { package: name } : {}, { ...deps, setExitCode });
+    expect(setExitCode.mock.lastCall?.[0] ?? 0, text).toBe(expected);
+    if (name === "bad name") expect(calls).toHaveLength(0);
+  }
+  const setExitCode = vi.fn();
+  const text = await executeAptReview({}, { ...fixture({ plan: "" }).deps, setExitCode });
+  expect(text).toContain("simulation: 0 (0 B)");
+  expect(setExitCode).not.toHaveBeenCalled();
+});
+
 it("counts a dependency cycle once and does not confuse temporary breaks with removals", async () => {
   const plan =
     "Remv orphan [1.0] [libwidget:amd64 multi:i386 ]\nRemv libwidget [1.0] [multi:i386 ]\nRemv multi:i386 [1.0]\n";
@@ -181,6 +212,63 @@ it("withholds missing, broken, active, contradictory or changing evidence instea
   }).json();
   expect(missing.data.autoremove.installedKiB).toBeNull();
 });
+
+it.skipIf(process.platform !== "linux" || !existsSync("/usr/bin/apt-get"))(
+  "uses the real APT guard: no hooks, purge, cache, or planner log in a disposable database",
+  async () => {
+    const root = createFixtureDirectory(join(tmpdir(), "agentrinse-apt-"));
+    for (const dir of [
+      "etc/apt/apt.conf.d",
+      "etc/apt/sources.list.d",
+      "etc/apt/preferences.d",
+      "var/lib/apt/lists/partial",
+      "var/lib/dpkg/updates",
+      "var/cache/apt/archives/partial",
+      "var/log/apt",
+    ])
+      mkdirSync(join(root, dir), { recursive: true });
+    const config = join(root, "fixture.conf");
+    const db = join(root, "var/lib/dpkg");
+    expect(root).not.toMatch(/["\\\n\r]/u);
+    writeFileSync(
+      config,
+      `Dir "${root}/";
+Dir::State::status "${db}/status";
+APT::Get::Purge "true";
+APT::Install::Pre-Invoke { "exit 37"; };
+APT::Solver "fixture-external";
+APT::Planner "fixture-external";`,
+    );
+    writeFileSync(join(root, "etc/apt/sources.list"), "");
+    writeFileSync(
+      join(db, "status"),
+      `Package: demo-build-tool
+Status: install ok installed
+Architecture: all
+Version: 1.0
+Section: devel
+Priority: optional
+Installed-Size: 42
+Maintainer: Test <test@example.invalid>
+Description: synthetic build tool
+
+`,
+    );
+    // Only the test runner redirects the system tools. Keep the real CLI arguments and guard.
+    const snapshot = () => readdirSync(root, { recursive: true }).sort();
+    const before = snapshot();
+    const run: typeof runBoundedCommand = (tool, args) =>
+      promisify(execFile)(tool, args, {
+        cwd: root,
+        timeout: 5000,
+        encoding: "utf8",
+        env: { PATH: "/usr/bin:/bin", LC_ALL: "C", APT_CONFIG: config, DPKG_ADMINDIR: db },
+      });
+    const output = await executeAptReview({ package: "demo-build-tool", json: true }, { run });
+    expect(JSON.parse(output).data.impact?.installedKiB, output).toBe(42);
+    expect(snapshot()).toEqual(before);
+  },
+);
 
 it.skipIf(process.platform !== "linux")(
   "only accepts recent complete local usage samples without following links",

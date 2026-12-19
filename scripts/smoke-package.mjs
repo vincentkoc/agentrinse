@@ -45,6 +45,21 @@ if (
   throw new Error("Installed Git inventory contract mismatch");
 }
 const version = (await execFileAsync(executable, ["--version"], { cwd: root })).stdout.trim();
+if (process.platform === "linux") {
+  await readFile(join(installRoot, "node_modules", "agentrinse", "resources", "apt-review.conf"));
+  for (const args of [[], ["bad name"], ["private-one", "--package", "private-two"]]) {
+    const run = execFileAsync(
+      executable,
+      ["apt-review", "--redact", "--json", "--package", ...args],
+      { cwd: root, env: { ...process.env, HOME: root } },
+    );
+    await assert.rejects(run, ({ code, stdout, stderr }) => {
+      assert.equal(code, 2);
+      assert.doesNotMatch(stdout + stderr, /private-|bad name/u);
+      return true;
+    });
+  }
+}
 if (process.platform !== "win32") {
   // Start the installed CLI only after the parent has closed the pipe reader.
   const invocation = execFileAsync(
