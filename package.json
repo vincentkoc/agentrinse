@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "resources/apt-review.conf",
     "schemas",
     "skills/agentrinse/SKILL.md",
     "LICENSE",

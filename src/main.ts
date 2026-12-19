@@ -1,8 +1,9 @@
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import { homedir } from "node:os";
 
 import { executeAuditCommand } from "./commands/audit.js";
 import { renderAdapters } from "./commands/adapters.js";
+import { executeAptReview } from "./commands/apt-review.js";
 import { executeApplyCommand } from "./commands/apply.js";
 import { cleanProviderFiles } from "./commands/clean-provider-files.js";
 import { cleanCommandExitCode, executeCleanCommand } from "./commands/clean.js";
@@ -106,6 +107,29 @@ export function buildProgram(): Command {
         }
       },
     );
+
+  program
+    .command("apt-review")
+    .description(
+      "Review APT removal simulations and residual configuration without changing packages.",
+    )
+    .option(
+      "--package <name[:arch]>",
+      "compare one installed package with the autoremove baseline",
+      (name: string, previous?: string) => {
+        if (previous !== undefined) throw new InvalidArgumentError("Select only one package");
+        return name;
+      },
+    )
+    .option(
+      "--usage",
+      "include weak usage hints from an existing local popularity-contest snapshot",
+    )
+    .option("--redact", "omit package identifiers")
+    .option("--json", "emit versioned machine output")
+    .action(async (options) => {
+      process.stdout.write(await executeAptReview(options));
+    });
 
   program
     .command("storage-rules")

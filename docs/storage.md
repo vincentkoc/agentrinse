@@ -165,6 +165,23 @@ On macOS, private-root scans compare mount paths across Data-volume and case ali
 
 With `--measure`, `measurement.anchorsObserved` counts directories that passed the executable `scripts/pr` marker check. `measurement.fileBytes` counts observed regular files by device and inode across all selected roots. Only the `scripts`, `src`, `packages`, `config` and `test` trees qualify. Hidden paths, protected state, dependencies, symlinks and nested mounts stay outside the measurement. No wrapper or ledger contents are read. The result is always a **lower bound** with degraded status. The shared entry budget covers nonmatches and marker checks, and `measurement.reason` reports `entry-limit` if exhausted. Physical reclaim remains unknown.
 
+## Review installed Debian packages
+
+A package download is not an installed package. Run the separate, read-only `apt-review` command on a Linux host with standard Debian APT and dpkg tools. Neither `storage` nor `audit` starts it.
+
+```sh
+agentrinse apt-review
+agentrinse apt-review --package example-editor
+agentrinse apt-review --usage --json --redact
+```
+
+- **Autoremove** shows packages in [APT's simulation](https://manpages.debian.org/stable/apt/apt-get.8.en.html), not every automatic dependency. A protected row is a reason to stop, not permission to remove the other rows. Retain boot and fallback images. An image name matching the running release does not establish which other kernel can boot.
+- **Package impact** compares a second simulation for one installed package plus autoremove. Only the additional removals count toward its installed size. Check other manual packages before deciding. Use `name:architecture` for co-installed architectures. Held, essential, protected, important, required and kernel targets are refused.
+- **Residual configuration** lists already removed packages, not the original installed size. No configuration contents are read.
+- **Usage** optionally reads the latest existing local `popularity-contest` sample, at most eight days old. It never runs the survey. Only unambiguous, manually selected packages with a sampled program marked `<OLD>` and old access and change timestamps are shown. Mount access-time policies, upgrades, background jobs and incomplete sampling mean this cannot prove disuse. Usage does not affect either simulation. Missing evidence is not zero use.
+
+The command runs fixed system tools without a shell, downloads or elevated privileges. The preview always simulates removal, not purging configuration, even if the system defaults to purge. A bundled APT configuration clears installation hooks and external solver and planner overrides, and disables cache and planner-log writes. Custom APT setups may disagree with this preview. Changes in dpkg records or automatic marks during review, unsupported simulation records, errors or incomplete evidence withhold results. Simulations do not lock the database; run them on an idle system and verify with APT before deciding. Sizes use `Installed-Size` in KiB, not promised reclaim. No removal plan or recovery record is created. Use `--redact` to omit package names.
+
 ## Verify reclaim with free space
 
 On APFS, `cp -c`, Finder duplicates, package managers and agent tools can create clones that share blocks with their source. Tools such as `du` count every clone, so a reclaim estimate can far exceed the space that removal releases. In one fleet cleanup, `du` reported about 20 times the freed space. AgentRinse byte totals have the same limit: logical and allocated bytes are not physical reclaim.
