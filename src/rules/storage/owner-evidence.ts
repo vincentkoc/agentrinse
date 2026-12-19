@@ -113,10 +113,25 @@ export const ownerEvidence = [
       "Builder cache records, volume attachment, stopped workloads, image ancestry and guest backing storage require the active native backend.",
   },
   {
+    id: "linux.package-caches",
+    owner: "APT, pacman and DNF",
+    inventory: "storage --rule apt.archives --rule pacman.packages --rule dnf.cache --measure",
+    requires:
+      "Verify effective cache paths, active transfers, locks, signatures and rollback needs with the package manager. Filenames alone do not prove provenance or reclaim.",
+  },
+  {
+    id: "linux.installations",
+    owner: "Flatpak and snapd",
+    inventory: "storage --rule flatpak.system --rule snapd.cache --rule snapd.snaps",
+    requires:
+      "Check installations, shared objects, pinned runtimes, active revisions and rollback requirements with the owner. Only root metadata is observed.",
+  },
+  {
     id: "linux.retention",
+    inventory: "storage --rule systemd.journal --rule systemd.coredumps --measure",
     owner: "Linux administrator",
     requires:
-      "Inspect journalctl --disk-usage, logrotate policy and APT archive ownership on the selected Linux host. Rotation, vacuum and autoremove are operator actions.",
+      "Check journalctl --disk-usage, active journals, log rotation, dump retention and diagnostic needs on the selected host. Only the owner can establish retention or reclaim.",
   },
   {
     id: "linux.pressure",
