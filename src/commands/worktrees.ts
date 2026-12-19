@@ -20,7 +20,10 @@ import {
   recheckedLinkedCheckoutEvidence,
   type LinkedCheckoutEvidence,
 } from "../rules/git/checkout-age.js";
-import { projectWorktreeRoots } from "../rules/git/project-worktree-roots.js";
+import {
+  projectWorktreeContainers,
+  projectWorktreeRoots,
+} from "../rules/git/project-worktree-roots.js";
 import { coveringMount, readStorageMounts } from "../core/storage-mounts.js";
 import { sameDirectoryBinding, sameObservation } from "../core/storage-observation.js";
 import { isArtifactAgentState } from "../core/artifact-measurement.js";
@@ -547,6 +550,36 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       }
     }
   }
+  const gwtPathCoverage =
+    statuses.mode === "not-supplied"
+      ? null
+      : {
+          suppliedPaths: 0,
+          representedPaths: 0,
+          unrepresentedSelectedPaths: 0,
+          outsideSelectedPaths: 0,
+        };
+  if (gwtPathCoverage) {
+    // Account for requested containers even when discovery withheld them. This is
+    // lexical coverage only and must never expand the filesystem selection.
+    const selectedRoots = new Set(paths);
+    if (options.projectRoots)
+      for (const owner of options.repo)
+        for (const parts of projectWorktreeContainers)
+          selectedRoots.add(join(absolute(owner), ...parts));
+    const coverageRoots = [...selectedRoots];
+    const supplied = statuses.mode === "inventory-v1" ? statuses.rows : statuses.legacy;
+    for (const path of supplied.keys()) {
+      gwtPathCoverage.suppliedPaths++;
+      if (entries.has(path)) {
+        gwtPathCoverage.representedPaths++;
+        continue;
+      }
+      if (coverageRoots.some((root) => isPathInside(root, path)))
+        gwtPathCoverage.unrepresentedSelectedPaths++;
+      else gwtPathCoverage.outsideSelectedPaths++;
+    }
+  }
   const summary = {
     ...linkedCheckoutSummary(items),
     registeredLinked: items.filter((i) => i.kind === "registered-linked").length,
@@ -601,6 +634,16 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       ]),
     ),
     gwtEvidence: statuses.mode,
+    gwtPathCoverage,
+    unreportedGwtLocks:
+      statuses.mode === "inventory-v1"
+        ? items.filter(
+            (item) =>
+              item.kind === "registered-linked" &&
+              item.gwtLock === true &&
+              item.lifecycle === "unreported",
+          ).length
+        : null,
     nativeCloseoutReviewBasis:
       statuses.mode === "inventory-v1"
         ? "inventory-v1-display-only"
@@ -693,6 +736,16 @@ export async function executeWorktreesCommand(
       `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
       `GWT evidence: ${summary.gwtEvidence}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
+      ...(summary.gwtPathCoverage
+        ? [
+            `GWT path coverage: ${summary.gwtPathCoverage.suppliedPaths} supplied, ${summary.gwtPathCoverage.representedPaths} represented, ${summary.gwtPathCoverage.unrepresentedSelectedPaths} unrepresented under selected roots, ${summary.gwtPathCoverage.outsideSelectedPaths} outside selected roots.`,
+          ]
+        : []),
+      ...(summary.unreportedGwtLocks
+        ? [
+            `Unreported GWT locks ${summary.unreportedGwtLocks}. Concurrent creation can cause this. Preserve locks for native owner review.`,
+          ]
+        : []),
       ...(options.measure
         ? [
             `Checkout logical bytes observed: ${summary.logicalBytesMeasured} (${summary.partialMeasurements} partial or unavailable). Direct Git admin file bytes for missing registrations: ${summary.missingAdminDirectFileBytes} (${summary.missingAdminMeasurementsUnavailable} unavailable).`,

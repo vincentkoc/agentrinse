@@ -78,11 +78,136 @@ describe("worktree inventory", () => {
         roots: [{ path: root, status: "available" }],
         summary: {
           gwtEvidence: "inventory-v1",
+          gwtPathCoverage: {
+            suppliedPaths: 0,
+            representedPaths: 0,
+            unrepresentedSelectedPaths: 0,
+            outsideSelectedPaths: 0,
+          },
           nativeCloseoutReviewBasis: "inventory-v1-display-only",
           nativeCloseoutReview: 0,
         },
       },
     });
+    const legacy = await inventoryWorktrees(options, { input: input([]) });
+    expect(legacy.summary.gwtPathCoverage).toEqual(JSON.parse(json).data.summary.gwtPathCoverage);
+    const notSupplied = await inventoryWorktrees({ ...options, gwtStatusStdin: false });
+    expect(notSupplied.summary.gwtPathCoverage).toBeNull();
+  });
+
+  it.each(["legacy", "compact"])(
+    "accounts for every unique %s GWT path without expanding selection or exposing omitted paths",
+    async (mode) => {
+      const home = await fixture();
+      const root = join(home, "managed");
+      const group = join(root, "group");
+      const present = join(group, "present");
+      const missing = join(group, "missing");
+      const historical = join(group, "historical");
+      const deep = join(group, "deeper", "still-deeper", "task");
+      const absent = join(home, "absent");
+      const linked = join(home, "linked");
+      const foreign = join(home, "foreign");
+      const outside = join(home, "managed-other", "task");
+      await mkdir(present, { recursive: true });
+      await mkdir(foreign);
+      await symlink(foreign, linked, "dir");
+      const rows = [
+        status(present, "active"),
+        status(present, "active"),
+        status(missing),
+        { ...status(historical), checkout: "removed", retirement_state: "removed" },
+        ...[root, deep, join(absent, "task"), join(linked, "task"), outside].map((path) =>
+          status(path),
+        ),
+      ];
+      const readInput = () =>
+        mode === "legacy"
+          ? input(rows)
+          : compactGwt(
+              ...rows.map((row) => ({
+                ...row,
+                generation: null,
+                finish_head: null,
+                cancellation_head: null,
+                branch: null,
+                lock_reason: null,
+                pin_count: 0,
+                has_intent: null,
+                has_result: null,
+                owner_count: null,
+                completed_count: null,
+                released_count: null,
+                cancelled_count: null,
+                owner_signoff: "unknown",
+                identity: null,
+              })),
+            );
+      const options = {
+        home,
+        root: [root, group, absent, linked, root],
+        repo: [],
+        gwtStatusStdin: true,
+      };
+      const baseline = await inventoryWorktrees({ ...options, gwtStatusStdin: false });
+      const report = await inventoryWorktrees(options, { input: readInput() });
+      const coverage = {
+        suppliedPaths: 8,
+        representedPaths: 3,
+        unrepresentedSelectedPaths: 4,
+        outsideSelectedPaths: 1,
+      };
+      expect(report.summary.gwtPathCoverage).toEqual(coverage);
+      expect(report.roots).toEqual(baseline.roots);
+      expect(report.entries.map((entry) => entry.path)).toEqual([historical, missing, present]);
+      expect(report.entries.find((entry) => entry.path === present)?.lifecycle).toBe("unresolved");
+      expect(report.entries.find((entry) => entry.path === historical)?.disposition).toBe(
+        "recorded-removed",
+      );
+      expect(report.entries.find((entry) => entry.path === missing)?.kind).toBe("missing");
+      for (const redact of [false, true]) {
+        for (const json of [false, true]) {
+          const output = await executeWorktreesCommand(
+            { ...options, json, redact },
+            { input: readInput() },
+          );
+          expect(output).not.toContain(outside);
+          expect(output).not.toContain(deep);
+          expect(output).not.toContain(foreign);
+          if (redact) expect(output).not.toContain(home);
+          if (json) {
+            expect(JSON.parse(output).status).toBe("degraded");
+            expect(JSON.parse(output).data.summary.gwtPathCoverage).toEqual(coverage);
+          } else {
+            expect(output).toContain(
+              "GWT path coverage: 8 supplied, 3 represented, 4 unrepresented under selected roots, 1 outside selected roots.",
+            );
+          }
+        }
+      }
+    },
+  );
+
+  it("keeps an intentionally scoped empty scan ok while accounting for outside GWT input", async () => {
+    const home = await fixture();
+    const root = join(home, "selected");
+    await mkdir(root);
+    const outside = join(home, "other", "task");
+    const result = JSON.parse(
+      await executeWorktreesCommand(
+        { home, root: [root], repo: [], json: true, gwtStatusStdin: true },
+        { input: input([status(outside)]) },
+      ),
+    );
+    expect(result.status).toBe("ok");
+    expect(result.data.entries).toEqual([]);
+    expect(result.data.summary.gwtPathCoverage).toEqual({
+      suppliedPaths: 1,
+      representedPaths: 0,
+      unrepresentedSelectedPaths: 0,
+      outsideSelectedPaths: 1,
+    });
+    expect(JSON.stringify(result)).not.toContain(outside);
   });
 
   it("reports compact GWT evidence for a rechecked linked checkout within scope", async () => {
@@ -176,12 +301,62 @@ describe("worktree inventory", () => {
     expect(data.summary).toMatchObject({
       gwtEvidence: "inventory-v1",
       nativeCloseoutReview: 0,
+      unreportedGwtLocks: 0,
       historicalMissing: 1,
+      gwtPathCoverage: {
+        suppliedPaths: 3,
+        representedPaths: 2,
+        unrepresentedSelectedPaths: 0,
+        outsideSelectedPaths: 1,
+      },
     });
     expect(json).not.toContain("private-identity");
     expect(json).not.toContain(outOfScope);
 
-    const ambiguous = JSON.parse(await report(row, row)).data.entries[0];
+    const unreported = JSON.parse(await report());
+    expect(unreported.status).toBe("ok");
+    expect(unreported.data.summary).toMatchObject({
+      unreportedGwtLocks: 1,
+      gwtPathCoverage: {
+        suppliedPaths: 0,
+        representedPaths: 0,
+        unrepresentedSelectedPaths: 0,
+        outsideSelectedPaths: 0,
+      },
+    });
+    expect(unreported.data.entries[0]).toMatchObject({
+      kind: "registered-linked",
+      gwtLock: true,
+      lifecycle: "unreported",
+      disposition: "retain",
+    });
+    for (const gwtStatusStdin of [false, true]) {
+      const provisional = await inventoryWorktrees(
+        { ...options, gwtStatusStdin },
+        { input: input([]) },
+      );
+      expect(provisional.summary.unreportedGwtLocks).toBeNull();
+    }
+    for (const json of [false, true]) {
+      const output = await executeWorktreesCommand(
+        { ...options, json, redact: true },
+        { input: compactGwt() },
+      );
+      expect(output).not.toContain(home);
+      expect(output).not.toContain(lock);
+      if (json) expect(JSON.parse(output).data.summary.unreportedGwtLocks).toBe(1);
+      else expect(output).toContain("Unreported GWT locks 1. Concurrent creation can cause this.");
+    }
+
+    const duplicate = JSON.parse(await report(row, row)).data;
+    expect(duplicate.summary.unreportedGwtLocks).toBe(0);
+    expect(duplicate.summary.gwtPathCoverage).toEqual({
+      suppliedPaths: 1,
+      representedPaths: 1,
+      unrepresentedSelectedPaths: 0,
+      outsideSelectedPaths: 0,
+    });
+    const ambiguous = duplicate.entries[0];
     expect(ambiguous).toMatchObject({
       lifecycle: "unresolved",
       ownerSignoff: "unknown",
@@ -191,7 +366,7 @@ describe("worktree inventory", () => {
     expect(ambiguous).not.toHaveProperty("projectedOwners");
 
     const git = gitCommand.inventoryGit;
-    vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
+    const headProbe = vi.spyOn(gitCommand, "inventoryGit").mockImplementation(async (...args) => {
       if (args[0] === checkout && args[1].includes("--symbolic-full-name")) {
         return `${"0".repeat(40)}\nrefs/heads/task\n`;
       }
@@ -206,6 +381,29 @@ describe("worktree inventory", () => {
       { ...row, owner_count: -1 },
     ]) {
       await expect(report(invalid)).rejects.toThrow("gwt-finish-inventory.v1");
+    }
+    headProbe.mockRestore();
+    await runFixtureGit(["-C", owner, "worktree", "unlock", checkout]);
+    for (const unrelatedLock of [false, true]) {
+      if (unrelatedLock)
+        await runFixtureGit([
+          "-C",
+          owner,
+          "worktree",
+          "lock",
+          "--reason",
+          "fixture-other-owner",
+          checkout,
+        ]);
+      const ordinary = JSON.parse(await report()).data;
+      expect(ordinary.entries[0]).toMatchObject({
+        kind: "registered-linked",
+        locked: unrelatedLock,
+        gwtLock: false,
+        lifecycle: "unreported",
+        disposition: "retain",
+      });
+      expect(ordinary.summary.unreportedGwtLocks).toBe(0);
     }
   });
 
@@ -722,6 +920,7 @@ describe("worktree inventory", () => {
     const rows = [
       status(checkout),
       { ...status(historical), checkout: "removed", retirement_state: "removed" },
+      status(outside),
     ];
     const opts = {
       home,
@@ -743,6 +942,12 @@ describe("worktree inventory", () => {
       unknownHeadMode: 0,
       nativeCloseoutReview: 1,
       partialMeasurements: 2,
+      gwtPathCoverage: {
+        suppliedPaths: 3,
+        representedPaths: 2,
+        unrepresentedSelectedPaths: 0,
+        outsideSelectedPaths: 1,
+      },
     });
     expect(report.entries.find((e) => e.path === checkout)).toMatchObject({
       kind: "registered-linked",
@@ -809,10 +1014,12 @@ describe("worktree inventory", () => {
     const outside = join(home, "other");
     await mkdir(join(outside, "worktrees", "private"), { recursive: true });
     await symlink(outside, join(owner, ".claude"), "dir");
-    const result = await inventoryWorktrees(
-      { home, root: [], repo: [owner], projectRoots: true },
-      { environment: {} },
-    );
+    const rows = [
+      status(join(owner, ".claude", "worktrees", "private")),
+      status(join(owner, ".worktrees", "missing")),
+    ];
+    const options = { home, root: [], repo: [owner], projectRoots: true, gwtStatusStdin: true };
+    const result = await inventoryWorktrees(options, { environment: {}, input: input(rows) });
     expect(result.entries).toEqual([]);
     expect(result.problems).toEqual([
       { path: join(owner, ".claude"), code: "WORKTREE_PROJECT_ROOT_INCOMPLETE" },
@@ -820,6 +1027,22 @@ describe("worktree inventory", () => {
     expect(result.roots.map((root) => root.path)).toEqual([
       join(home, ".codex", "worktrees"),
       join(home, "GIT", "_Worktrees"),
+    ]);
+    expect(result.summary.gwtPathCoverage).toEqual({
+      suppliedPaths: 2,
+      representedPaths: 0,
+      unrepresentedSelectedPaths: 2,
+      outsideSelectedPaths: 0,
+    });
+    const unavailable = await inventoryWorktrees(options, {
+      environment: {},
+      input: input(rows),
+      readMounts: async () => undefined,
+    });
+    expect(unavailable.entries).toEqual([]);
+    expect(unavailable.summary.gwtPathCoverage).toEqual(result.summary.gwtPathCoverage);
+    expect(unavailable.problems).toEqual([
+      { path: owner, code: "WORKTREE_PROJECT_MOUNTS_UNAVAILABLE" },
     ]);
   });
 

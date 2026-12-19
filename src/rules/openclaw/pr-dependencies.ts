@@ -42,6 +42,25 @@ function emptyNamespace(path: string, coverage: Coverage): Namespace {
   return { path, coverage, entries: [], otherEntries: 0, excluded: 0 };
 }
 
+function observedCounts(namespaces: Namespace[]) {
+  const counts = {
+    installation: 0,
+    "installation-stage": 0,
+    "retirement-stage": 0,
+    "unrecognized-directory": 0,
+  };
+  for (const namespace of namespaces) {
+    if (
+      namespace.coverage !== "direct-complete" ||
+      namespace.excluded > 0 ||
+      namespace.entries.some((entry) => entry.measurement?.reason === "changed")
+    )
+      return null;
+    for (const entry of namespace.entries) counts[entry.kind]++;
+  }
+  return counts;
+}
+
 // Read directory metadata only. The PR wrapper owns its lifetime ledger and live lane holds.
 export async function discoverPrDependencies(
   home: string,
@@ -54,20 +73,24 @@ export async function discoverPrDependencies(
 ) {
   const root = join(home, ".cache/openclaw/pr-dependencies");
   const namespaces: Namespace[] = [];
-  const report = {
+  const report = () => ({
     root,
     reviewAgeMinutes,
     namespaces,
+    // Summarize only the rows that survived final revalidation, never discarded discovery.
+    observedCounts: observedCounts(namespaces),
+    lifecycleEvidence: "not-inspected" as const,
+    retentionAssessment: "unknown" as const,
     liveHolders: "unverified" as const,
     reclaimableBytes: null,
-  };
+  });
   const rootObservation =
     mounts && coveringMount(home, mounts) !== coveringMount(root, mounts)
       ? { status: "mount-boundary" as const, stats: undefined }
       : await observeStoragePath(root, mounts);
   if (!rootObservation.stats) {
     namespaces.push(emptyNamespace(root, rootObservation.status));
-    return async () => report;
+    return async () => report();
   }
   const pending: DirectEntry[] = [{ name: "", path: root, stats: rootObservation.stats }];
   const measurements: { namespace: Namespace; child: DirectEntry; entry: Entry }[] = [];
@@ -125,6 +148,6 @@ export async function discoverPrDependencies(
       }
     }
     await revalidateNamespaces();
-    return report;
+    return report();
   };
 }
