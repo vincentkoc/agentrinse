@@ -8,6 +8,7 @@ import {
   GitNameTotals,
   temporaryName,
   gitFileObservation,
+  serialCount,
   type GitFileKind,
   type GitIdentityLedger,
 } from "./inventory-bytes.js";
@@ -62,8 +63,7 @@ export async function inventoryPackStore(
 ) {
   const objects = join(common, "objects"),
     pack = join(objects, "pack");
-  const totals = new GitNameTotals(),
-    pairs = new Map<string, number>();
+  const totals = new GitNameTotals();
   const base = await observeStoragePath(objects, mounts);
   const objectMount = coveringMount(objects, mounts);
   const objectsStats =
@@ -119,7 +119,11 @@ export async function inventoryPackStore(
           changed: false,
           packCandidate:
             (headerBudget || apfsDirectory) && kind === "temporary-pack-name" ? stats : undefined,
-          pair: kind === "pack" || kind === "index" ? name.slice(0, name.lastIndexOf(".")) : null,
+          modified: stats.mtimeNs,
+          pair:
+            kind === "pack" || kind === "index" || kind === "promisor"
+              ? name.slice(0, name.lastIndexOf("."))
+              : null,
         };
       })
     : { coverage: "mount-boundary" as const, observed: false, excluded: 0, entries: [] };
@@ -171,6 +175,13 @@ export async function inventoryPackStore(
     packs.entries.length = 0;
     packs.coverage = "changed";
   }
+  type Pair = {
+    pack?: { modified: bigint; file: ReturnType<typeof gitFileObservation> };
+    index?: boolean;
+    marker?: boolean;
+  };
+  const pairs = new Map<string, Pair>();
+  let midxModified: bigint | undefined;
   for (const row of packs.entries) {
     if (!row.file) {
       unexpected++;
@@ -178,14 +189,35 @@ export async function inventoryPackStore(
     }
     ledger.observe(row.file, row.changed);
     if (!row.changed) totals.observe(row.file);
-    if (row.pair)
-      pairs.set(row.pair, (pairs.get(row.pair) ?? 0) | (row.file.kind === "pack" ? 1 : 2));
+    if (row.file.kind === "multi-pack-index") midxModified = row.modified;
+    if (!row.pair) continue;
+    const pair = pairs.get(row.pair) ?? {};
+    if (row.file.kind === "pack") pair.pack = { modified: row.modified, file: row.file };
+    else if (row.file.kind === "index") pair.index = true;
+    else pair.marker = true;
+    pairs.set(row.pair, pair);
   }
   let withoutIndex = 0,
-    withoutPack = 0;
-  for (const mask of pairs.values()) {
-    if (mask === 1) withoutIndex++;
-    if (mask === 2) withoutPack++;
+    withoutPack = 0,
+    marked = 0,
+    unmarked = 0,
+    markersWithoutPair = 0;
+  const newer = { files: 0, logical: 0n, allocated: 0n };
+  for (const { pack: pairedPack, index, marker } of pairs.values()) {
+    if (!pairedPack || !index) {
+      if (pairedPack) withoutIndex++;
+      if (index) withoutPack++;
+      if (marker) markersWithoutPair++;
+    } else if (!marker) {
+      unmarked++;
+    } else {
+      marked++;
+      if (midxModified !== undefined && pairedPack.modified > midxModified) {
+        newer.files++;
+        newer.logical += pairedPack.file.logical;
+        newer.allocated += pairedPack.file.allocated;
+      }
+    }
   }
   const pairsComplete =
     packs.coverage === "direct-complete" && packs.excluded === 0 && unexpected === 0;
@@ -223,6 +255,14 @@ export async function inventoryPackStore(
     changedTemporaryNames: changedTemporaries.length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,
+    promisorPairs: pairsComplete
+      ? {
+          marked,
+          unmarked,
+          markersWithoutPair,
+          markedPacksNewerThanMidx: midxModified === undefined ? null : serialCount(newer),
+        }
+      : null,
     pairs: {
       complete: pairsComplete,
       packWithoutIndex: pairsComplete ? withoutIndex : null,

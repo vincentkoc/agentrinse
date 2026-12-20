@@ -483,7 +483,16 @@ export async function executeGitInventory(
           ? `; APFS private (${apfs.coverage}): ${apfs.observedPrivateBytes ?? "unknown"} bytes across ${apfs.measured} measured packs (${apfs.measuredAllocatedBytes ?? "unknown"} allocated bytes, ${apfs.withheld} withheld, ${apfs.budgetSkipped} skipped)`
           : "; APFS private: unavailable"
         : "";
-      return `${r.coverage}  ${r.path}  ${pack}, ${registrations}${changed}${privateBytes}`;
+      const pairs = r.packs?.promisorPairs;
+      const newer = pairs?.markedPacksNewerThanMidx;
+      const markers =
+        pairs && (pairs.marked || pairs.markersWithoutPair)
+          ? `, ${pairs.marked} marked and ${pairs.unmarked} unmarked pack pairs, ${pairs.markersWithoutPair} .promisor marker${pairs.markersWithoutPair === 1 ? "" : "s"} without a pair`
+          : "";
+      const recent = newer?.files
+        ? `, ${newer.files} marked pack${newer.files === 1 ? "" : "s"} newer than the multi-pack index (${newer.allocatedBytes} allocated bytes)`
+        : "";
+      return `${r.coverage}  ${r.path}  ${pack}${markers}${recent}, ${registrations}${changed}${privateBytes}`;
     }),
   ];
   return lines.join("\n") + "\n";

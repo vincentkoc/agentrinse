@@ -84,6 +84,22 @@ JSON byte totals are decimal strings. Name counts include hard links.
 Global unique totals count each stable device and inode pair once. Shared
 blocks, snapshots and open files can all affect the space a deletion would free.
 
+### Investigate repeated growth after fetches
+
+In each repository, `packs.promisorPairs` counts matching `.pack` and `.idx` names
+with and without a `.promisor` marker. A marker without both files counts under
+`markersWithoutPair`. Incomplete directory coverage withholds the pair report.
+
+When a standalone `multi-pack-index` exists, `markedPacksNewerThanMidx` counts
+marked pairs whose pack file has a later modification time. Its byte counts
+cover just the `.pack` names. A missing index leaves this comparison unknown.
+If a mixed store grows during fetches, check which copy of each object the
+index selects. Verify that selection again after any authorized index update.
+[Git can reuse the existing index](https://github.com/git/git/blob/v2.54.0/midx-write.c#L1302-L1319)
+and report success when the set of pack names is unchanged. Timestamps alone
+cannot establish index membership, duplicate objects, a writer, or recoverable
+space. Keep all pack files and sidecars.
+
 ### Investigate temporary packs
 
 - `maintenanceLockNamePresent` records whether AgentRinse saw `objects/maintenance.lock`, even after the entry budget ran out. `null` means unknown. A missing lock cannot rule out an active writer.
