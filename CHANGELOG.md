@@ -8,13 +8,13 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
-- Show which Git stores mix pack pairs with and without `.promisor` markers. Report the allocated bytes of marked packs modified after the multi-pack index without reading pack contents.
-
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
 
 - Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
+
+- Show which Git stores mix pack pairs with and without `.promisor` markers. Report the allocated bytes of marked packs modified after the multi-pack index without reading pack contents.
 
 ### Fixed
 
