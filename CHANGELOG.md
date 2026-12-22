@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.6.0]
+
 ### Added
 
 - Report observed native GWT locks missing from supplied lifecycle inventory while preserving the checkout and its lock for owner review.
