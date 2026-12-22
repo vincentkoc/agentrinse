@@ -4,6 +4,7 @@ import { agentsLocations } from "./agents-locations.js";
 import { packagesLocations } from "./packages-locations.js";
 import { desktopLocations } from "./desktop-locations.js";
 import { appleSystemLocations } from "./apple-system-locations.js";
+import { linuxSystemLocations } from "./linux-system-locations.js";
 import { join } from "node:path";
 import type { Location } from "./location.js";
 import { packageStores } from "./package-stores.js";
@@ -20,6 +21,7 @@ export const storageLocations: readonly Location[] = [
   ...packagesLocations,
   ...desktopLocations,
   ...appleSystemLocations,
+  ...linuxSystemLocations,
 ];
 
 export function localStorageLocations(home: string, platform: NodeJS.Platform, systemRoot = "/") {

@@ -6,7 +6,7 @@
     <title>agentrinse</title>
     <meta
       name="description"
-      content="agentrinse finds the worktrees, logs and caches your coding agents leave behind, shows you what it would clean, and only cleans when you say so. Most of it can be put back."
+      content="agentrinse finds old worktrees and supported logs, caches and build artifacts. Preview each cleanup before applying it, with recovery for quarantined files."
     />
     <meta property="og:title" content="agentrinse" />
     <meta property="og:description" content="Get back the disk space your coding agents use up." />
@@ -584,9 +584,9 @@
         <header class="hero" id="top">
           <h1>Get back the disk space your coding agents use up</h1>
           <p class="lede">
-            Every agent session leaves files behind: old worktrees, logs and caches.
+            Agent sessions leave old worktrees, logs and caches behind.
             <b>agentrinse</b> finds them, shows you what it would clean, and only cleans when you
-            say so. Most of it can be put back.
+            say so. Recovery depends on what you clean.
           </p>
           <div class="get">
             <div class="box">
@@ -626,8 +626,8 @@
               <button type="button" class="agent" id="agent-copy">Hand it to your agent</button>
             </div>
             <p class="meta">
-              <a href="https://github.com/vincentkoc/agentrinse/releases">v1.4.0</a> · MIT · Node.js
-              22.12+ · macOS, Linux, WSL
+              <a href="https://github.com/vincentkoc/agentrinse/releases/latest">Latest release</a>
+              · MIT · Node.js 22.12+ · macOS, Linux, WSL
             </p>
           </div>
         </header>
@@ -641,17 +641,22 @@
           <div>
             <h3>Run it yourself</h3>
             <div class="term">
-              <header><span>~/code</span><button type="button" data-c="diy">copy</button></header>
-              <pre class="code" id="diy"><code><i># 1. see how much space your agents are using</i>
+              <header>
+                <span>a Git checkout you're keeping</span
+                ><button type="button" data-c="diy">copy</button>
+              </header>
+              <pre class="code" id="diy"><code><i># run from a Git checkout you want to keep</i>
+<i># 1. measure discovered worktrees</i>
 agentrinse worktrees --measure
 
-<i># 2. preview a cleanup (only things you can undo)</i>
-agentrinse clean --profile closeout --max-risk recoverable
-
-<i># 3. put something back</i>
-agentrinse history
-agentrinse undo RUN_ID</code></pre>
+<i># 2. preview cleanup for this repository</i>
+agentrinse clean --profile closeout --max-risk recoverable</code></pre>
             </div>
+            <p class="note">
+              Preview saves a plan without cleaning. This risk ceiling includes permanent removal of
+              rebuildable artifacts. Review each action before adding <code>--apply</code> and
+              confirming the fresh plan. After cleanup, <code>agentrinse history</code> lists runs.
+            </p>
           </div>
           <div>
             <h3>Or ask your agent to do it</h3>
@@ -661,17 +666,17 @@ agentrinse undo RUN_ID</code></pre>
                 ><button type="button" data-c="prompt">copy</button>
               </header>
               <p class="prompt" id="prompt">
-                Install agentrinse with <code>npm install -g agentrinse</code>. Run
-                <code>agentrinse worktrees --measure</code> and tell me how much space my coding
-                agents are using. Then run
+                Install agentrinse with <code>npm install -g agentrinse</code>. Run from a Git
+                checkout I want to keep. Run <code>agentrinse worktrees --measure</code>
+                and report the discovered worktree sizes. Then run
                 <code>agentrinse clean --profile closeout --max-risk recoverable</code> to make a
-                cleanup plan, and show me everything it would move. Don't clean, undo or delete
-                anything until I say yes.
+                cleanup plan, and show me everything it would move or permanently remove. Explain
+                which actions support undo. Don't apply cleanup, undo or purge until I say yes.
               </p>
             </div>
             <ul class="steps">
               <li>Your agent installs agentrinse</li>
-              <li>It tells you how much space is used</li>
+              <li>It reports discovered worktree sizes</li>
               <li>It shows you what it would clean</li>
               <li>It waits for your yes</li>
             </ul>
@@ -683,21 +688,22 @@ agentrinse undo RUN_ID</code></pre>
         <h2>Is it safe?</h2>
         <ol class="how prose">
           <li>
-            <b>You see everything first.</b> agentrinse lists what it wants to clean before it
-            touches anything. Nothing happens until you say yes.
+            <b>You review cleanup first.</b> <code>agentrinse clean</code> previews a plan. Applying
+            it requires <code>--apply</code> and confirmation.
           </li>
           <li>
-            <b>Your current work is never touched.</b> The folder you're working in, your branches,
-            stashes and chat history are off limits. Other worktrees are only cleaned once they're
-            committed, pushed and unused for 14 days.
+            <b>Closeout protects the checkout you're in.</b> Branches, stashes and chat history stay
+            intact. Other worktrees must be clean, pushed and idle, with no ignored files or
+            protection blockers. The default minimum age is 14 days.
           </li>
           <li>
-            <b>Most cleanups can be undone.</b> Files are moved to a holding area first, and
-            <code>agentrinse undo</code> puts them back. They're only deleted for good when you run
-            <code>agentrinse purge</code>.
+            <b>Recovery depends on the action.</b> Quarantined worktrees and supported log or cache
+            files can be restored before purge if unchanged and idle. Build artifacts are removed
+            permanently and must be rebuilt.
           </li>
           <li>
-            <b>It all happens on your computer.</b> Scanning, planning and cleaning run locally.
+            <b>Cleanup runs on your computer.</b> Scanning, planning and cleaning run locally.
+            Opt-in finished-worktree checks send repository and branch names to GitHub.
           </li>
           <li>
             <b>You choose what gets cleaned.</b> Pick which build folders go and how long to keep
@@ -719,13 +725,13 @@ agentrinse undo RUN_ID</code></pre>
             </thead>
             <tbody>
               <tr>
-                <td>Old worktrees</td>
-                <td class="r">yes</td>
+                <td>Quarantined worktrees</td>
+                <td class="r">before purge</td>
                 <td><code>agentrinse undo</code></td>
               </tr>
               <tr>
-                <td>Agent logs and caches</td>
-                <td class="r">yes</td>
+                <td>Quarantined logs and caches</td>
+                <td class="r">before purge</td>
                 <td><code>agentrinse undo</code></td>
               </tr>
               <tr>
@@ -739,7 +745,7 @@ agentrinse undo RUN_ID</code></pre>
                 <td><code>agentrinse undo</code>, before you open Codex again</td>
               </tr>
               <tr>
-                <td>All of one agent's files</td>
+                <td>Immediate removal of eligible provider logs and caches</td>
                 <td class="r d">never</td>
                 <td>gone for good</td>
               </tr>
@@ -752,8 +758,10 @@ agentrinse undo RUN_ID</code></pre>
           </table>
         </div>
         <p class="note">
-          Moving files to the holding area doesn't free space yet. Run
-          <code>agentrinse purge</code> once you're sure you don't need them.
+          Quarantine doesn't free space yet. Find the run ID with <code>agentrinse history</code>,
+          then preview its backups with <code>agentrinse purge --run RUN_ID</code>. Add
+          <code>--apply</code> and confirm only when you no longer need them. Purged data has no
+          undo.
         </p>
       </section>
 

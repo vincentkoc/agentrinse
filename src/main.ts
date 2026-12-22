@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 
 import { executeAuditCommand } from "./commands/audit.js";
 import { renderAdapters } from "./commands/adapters.js";
+import { executeAptReview } from "./commands/apt-review.js";
 import { executeApplyCommand } from "./commands/apply.js";
 import { cleanProviderFiles } from "./commands/clean-provider-files.js";
 import { cleanCommandExitCode, executeCleanCommand } from "./commands/clean.js";
@@ -106,6 +107,36 @@ export function buildProgram(): Command {
         }
       },
     );
+
+  program
+    .command("apt-review")
+    // Map Commander's parse errors to the CLI's invalid-argument code, leaving help at zero.
+    .exitOverride(({ exitCode }) => process.exit(exitCode === 1 ? 2 : exitCode))
+    .description(
+      "Preview APT dependency changes before retiring a development tool. No package changes.",
+    )
+    .option(
+      "--package <name[:arch]>",
+      "compare one installed package with the autoremove baseline",
+      collectOption,
+      [],
+    )
+    .option(
+      "--usage",
+      "include weak usage hints from an existing local popularity-contest snapshot",
+    )
+    .option("--redact", "omit package identifiers")
+    .option("--json", "emit versioned machine output")
+    .action(async (options) => {
+      if (process.platform !== "linux") program.error("APT review requires Linux", { exitCode: 6 });
+      process.stdout.write(
+        await executeAptReview(options, {
+          setExitCode: (code) => {
+            process.exitCode = code;
+          },
+        }),
+      );
+    });
 
   program
     .command("storage-rules")
@@ -230,6 +261,10 @@ export function buildProgram(): Command {
       "--pack-headers",
       "classify empty temporary packs and inspect eligible 12-byte files only",
       false,
+    )
+    .option(
+      "--promisor-index <pack>",
+      "compare one marked pack with the multi-pack index (auto or pack-<hash>.pack, one --repo)",
     )
     .option(
       "--apfs-private-pack-bytes",

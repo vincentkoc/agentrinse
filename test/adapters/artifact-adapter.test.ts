@@ -202,6 +202,26 @@ describe("ArtifactAuditAdapter", () => {
     expect(finding.candidateActions).toEqual([]);
   });
 
+  it("blocks an artifact when the entry budget ends before a nested repository is reached", async () => {
+    const { context, adapter, artifact } = await fixture();
+    // The walk visits names in ascending order, so these files exhaust the budget first.
+    for (let index = 0; index < 150; index += 1) {
+      await writeFile(join(artifact, `a${String(index).padStart(3, "0")}`), "synthetic");
+    }
+    const gitDirectory = join(artifact, "zz-nested", ".git");
+    await mkdir(gitDirectory, { recursive: true });
+    await writeFile(join(gitDirectory, "config"), "synthetic repository metadata");
+    await utimes(artifact, new Date(0), new Date(0));
+
+    const collection = await adapter.collect(context, await adapter.probe(context));
+    const finding = await adapter.classify(context, collection.resources[0]!);
+
+    expect(collection.resources[0]?.facts.measurementTruncated).toBe(true);
+    expect(finding.state).not.toBe("eligible");
+    expect(finding.warnings[0]?.code).toBe("ARTIFACT_MEASUREMENT_TRUNCATED");
+    expect(finding.candidateActions).toEqual([]);
+  });
+
   it("blocks cleanup when Git metadata cannot be read", async () => {
     const { context, adapter, projectRoot } = await fixture();
     await writeFile(join(projectRoot, ".git"), "invalid worktree pointer");

@@ -5,6 +5,7 @@ const fileProviders = [...new Set(fileRules.map((rule) => rule.provider))].join(
 const COMMANDS = [
   "adapters",
   "apply",
+  "apt-review",
   "audit",
   "clean",
   "completion",
@@ -53,6 +54,7 @@ _agentrinse_completion() {
   fi
 
   case "\${command}" in
+    apt-review) COMPREPLY=( $(compgen -W "--help --package --usage --redact --json" -- "\${current}") ) ;;
     clean) COMPREPLY=( $(compgen -W "--help --home --config --state-dir --profile --repo --remove-finished-worktrees --remove-provider-files --apply --yes --max-risk --json" -- "\${current}") ) ;;
     audit) COMPREPLY=( $(compgen -W "--help --home --config --json --ndjson --redact --output --state-dir --no-state --providers --quick --phase-timeout --allow-offline-vacuum --allow-owner-db-maintenance" -- "\${current}") ) ;;
     completion) COMPREPLY=( $(compgen -W "${SUBCOMMANDS.completion.join(" ")}" -- "\${current}") ) ;;

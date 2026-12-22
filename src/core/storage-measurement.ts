@@ -4,10 +4,12 @@ import type { StorageMount } from "./storage-mounts.js";
 import {
   directStorageEntries,
   fileTotals,
+  fileObservation,
   sameFileObservation,
   type EntryBudget,
   type Coverage,
   type FileTotals,
+  type FileObservation,
 } from "./storage-observation.js";
 
 const protectedNames = new Set([
@@ -39,6 +41,8 @@ export type CacheMeasurement = {
   reason?: Coverage | "unverified-receipt";
   fileBytes?: FileTotals;
 };
+export type TreeSample = FileObservation & { path: string; file: boolean };
+
 // Called for allowlisted trees or explicitly selected, receipt-verified staging.
 export async function measureCacheTree(
   root: string,
@@ -46,9 +50,10 @@ export async function measureCacheTree(
   mounts: StorageMount[],
   budget: EntryBudget,
   list = directStorageEntries,
+  samples?: TreeSample[],
 ): Promise<CacheMeasurement> {
   const pending = [{ path: root, stats: expected }];
-  const files = new Map<string, BigIntStats>();
+  const files = new Map<string, FileObservation>();
   const changedFiles = new Set<string>();
   const seenDirectories = new Set<string>();
   let excluded = 0;
@@ -78,6 +83,17 @@ export async function measureCacheTree(
     }
     if (scan.coverage !== "direct-complete") incomplete = scan.coverage;
     for (const entry of scan.entries) {
+      // Share a compact snapshot with collectors that revalidate after the walk.
+      let observation: FileObservation = entry.stats;
+      if (samples) {
+        const sample = {
+          path: entry.path,
+          file: entry.stats.isFile(),
+          ...fileObservation(entry.stats),
+        };
+        samples.push(sample);
+        observation = sample;
+      }
       if (entry.stats.isDirectory()) {
         pending.push(entry);
         continue;
@@ -92,7 +108,7 @@ export async function measureCacheTree(
         excluded++;
         continue;
       }
-      files.set(key, entry.stats);
+      files.set(key, observation);
     }
   }
   const extent = !rootObserved ? "unknown" : incomplete || excluded ? "lower-bound" : "complete";

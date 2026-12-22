@@ -38,6 +38,7 @@ import { branchRef, headActivity, isPushedHead, matchingGitRefPins, upstreamRef 
 import {
   countStatusSuppressedIndexEntries,
   parseGitStatusPorcelainV2,
+  requireStatusBranchHeader,
   type GitStatusFacts,
 } from "./status.js";
 
@@ -328,16 +329,18 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           signal?.throwIfAborted();
           await realpath(worktreePath);
           status = parseGitStatusPorcelainV2(
-            await runGit([
-              "-C",
-              worktreePath,
-              "status",
-              "--porcelain=v2",
-              "--branch",
-              "-z",
-              "--untracked-files=all",
-              "--ignored=matching",
-            ]),
+            requireStatusBranchHeader(
+              await runGit([
+                "-C",
+                worktreePath,
+                "status",
+                "--porcelain=v2",
+                "--branch",
+                "-z",
+                "--untracked-files=all",
+                "--ignored=matching",
+              ]),
+            ),
           );
           remotes = lines(await runGit(["-C", worktreePath, "remote"]));
           stashes = await inspectStashes(

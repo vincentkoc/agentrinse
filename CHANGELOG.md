@@ -8,11 +8,27 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Add a landing page with installation steps, cleanup previews and action-specific recovery guidance.
+
+- See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
+
+## [1.5.0]
+
+### Added
+
+- Preview which other packages APT would remove with a development tool, separately from existing autoremove candidates, with `apt-review`.
+
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
 
+- Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
+
+- Inspect Linux package caches, journals and core dumps with `storage`. Report the size of the largest revalidated dump filename match without naming the process.
+
 ### Fixed
+
+- Treat Git status output without a branch header as an incomplete worktree inspection, so empty output can never look clean. Add tests that failed, timed-out and killed Git probes, unreadable repositories, nested repositories and truncated artifact walks all block cleanup.
 
 - Keep a linked worktree out of quarantine and purge when Git has a stash labeled for its branch or a stash whose branch ownership is unknown. Reject impossible branch labels and distinguish literal names such as `task` and `refs/heads/task`. Recheck stashes at the final quarantine and removal boundaries, including resumed and finish-mode purge; recognized other-branch labels remain allowed and undo remains available. Customized valid-looking labels cannot authenticate branch ownership.
 
