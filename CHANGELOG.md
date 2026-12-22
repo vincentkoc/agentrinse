@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
+
 ## [1.5.0]
 
 ### Added

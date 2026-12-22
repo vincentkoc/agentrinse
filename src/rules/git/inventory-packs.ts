@@ -2,12 +2,14 @@ import type { BigIntStats } from "node:fs";
 import { join } from "node:path";
 import { observePackHeader, packHeaderCounts } from "./temporary-pack-header.js";
 import { observeApfsPrivatePacks, summarizeApfsPrivatePacks } from "./temporary-pack-apfs.js";
-import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
+import { recheckPackFiles } from "./pack-observation.js";
 import { packFileKind } from "./pack-storage.js";
+import { comparePromisorIndex, type PackPair } from "./promisor-index.js";
 import {
   GitNameTotals,
   temporaryName,
   gitFileObservation,
+  serialCount,
   type GitFileKind,
   type GitIdentityLedger,
 } from "./inventory-bytes.js";
@@ -59,11 +61,11 @@ export async function inventoryPackStore(
   ledger: GitIdentityLedger,
   headerBudget?: EntryBudget,
   apfsPrivateBudget?: EntryBudget,
+  promisorIndex?: string,
 ) {
   const objects = join(common, "objects"),
     pack = join(objects, "pack");
-  const totals = new GitNameTotals(),
-    pairs = new Map<string, number>();
+  const totals = new GitNameTotals();
   const base = await observeStoragePath(objects, mounts);
   const objectMount = coveringMount(objects, mounts);
   const objectsStats =
@@ -119,7 +121,11 @@ export async function inventoryPackStore(
           changed: false,
           packCandidate:
             (headerBudget || apfsDirectory) && kind === "temporary-pack-name" ? stats : undefined,
-          pair: kind === "pack" || kind === "index" ? name.slice(0, name.lastIndexOf(".")) : null,
+          modified: stats.mtimeNs,
+          pair:
+            kind === "pack" || kind === "index" || kind === "promisor"
+              ? name.slice(0, name.lastIndexOf("."))
+              : null,
         };
       })
     : { coverage: "mount-boundary" as const, observed: false, excluded: 0, entries: [] };
@@ -141,7 +147,7 @@ export async function inventoryPackStore(
   const headers = headerBudget ? packHeaderCounts() : undefined;
   // Reserve the shared header-read budget in a reproducible order within each store.
   if (headerBudget) temporaries.sort((a, b) => (a.path < b.path ? -1 : 1));
-  const rechecked = await recheckTemporaryPackFiles(
+  const rechecked = await recheckPackFiles(
     temporaries,
     mounts,
     headerBudget
@@ -171,6 +177,9 @@ export async function inventoryPackStore(
     packs.entries.length = 0;
     packs.coverage = "changed";
   }
+  const pairs = new Map<string, PackPair>();
+  let midxModified: bigint | undefined;
+  let midx: ReturnType<typeof gitFileObservation> | undefined;
   for (const row of packs.entries) {
     if (!row.file) {
       unexpected++;
@@ -178,17 +187,55 @@ export async function inventoryPackStore(
     }
     ledger.observe(row.file, row.changed);
     if (!row.changed) totals.observe(row.file);
-    if (row.pair)
-      pairs.set(row.pair, (pairs.get(row.pair) ?? 0) | (row.file.kind === "pack" ? 1 : 2));
+    if (row.file.kind === "multi-pack-index") {
+      midxModified = row.modified;
+      midx = row.file;
+    }
+    if (!row.pair) continue;
+    const pair = pairs.get(row.pair) ?? {};
+    if (row.file.kind === "pack") pair.pack = { modified: row.modified, file: row.file };
+    else if (row.file.kind === "index") pair.index = row.file;
+    else pair.marker = true;
+    pairs.set(row.pair, pair);
   }
   let withoutIndex = 0,
-    withoutPack = 0;
-  for (const mask of pairs.values()) {
-    if (mask === 1) withoutIndex++;
-    if (mask === 2) withoutPack++;
+    withoutPack = 0,
+    marked = 0,
+    unmarked = 0,
+    markersWithoutPair = 0;
+  const newer = { files: 0, logical: 0n, allocated: 0n };
+  for (const { pack: pairedPack, index, marker } of pairs.values()) {
+    if (!pairedPack || !index) {
+      if (pairedPack) withoutIndex++;
+      if (index) withoutPack++;
+      if (marker) markersWithoutPair++;
+    } else if (!marker) {
+      unmarked++;
+    } else {
+      marked++;
+      if (midxModified !== undefined && pairedPack.modified > midxModified) {
+        newer.files++;
+        newer.logical += pairedPack.file.logical;
+        newer.allocated += pairedPack.file.allocated;
+      }
+    }
   }
   const pairsComplete =
     packs.coverage === "direct-complete" && packs.excluded === 0 && unexpected === 0;
+  const selection = promisorIndex
+    ? await comparePromisorIndex(
+        common,
+        initialPack?.stats,
+        mounts,
+        pairs,
+        midx,
+        promisorIndex,
+        (pairsComplete || packs.coverage === "missing") &&
+          !withoutIndex &&
+          !withoutPack &&
+          !markersWithoutPair,
+      )
+    : undefined;
   const headersObserved = !changedDirectory && (packs.observed || packs.coverage === "missing");
   const completeHeaderScope =
     (pairsComplete || packs.coverage === "missing") &&
@@ -205,7 +252,8 @@ export async function inventoryPackStore(
         }
       : { coverage: "unavailable" as const }
     : undefined;
-  return {
+  const report = {
+    ...(selection ? { promisorIndex: selection.report } : {}),
     ...(apfsPrivate ? { apfsPrivate } : {}),
     packCoverage: packs.coverage,
     ...(headers && headersObserved
@@ -223,10 +271,19 @@ export async function inventoryPackStore(
     changedTemporaryNames: changedTemporaries.length,
     observedNamesByKind: totals.report(),
     maintenanceLockNamePresent: lockPresent,
+    promisorPairs: pairsComplete
+      ? {
+          marked,
+          unmarked,
+          markersWithoutPair,
+          markedPacksNewerThanMidx: midxModified === undefined ? null : serialCount(newer),
+        }
+      : null,
     pairs: {
       complete: pairsComplete,
       packWithoutIndex: pairsComplete ? withoutIndex : null,
       indexWithoutPack: pairsComplete ? withoutPack : null,
     },
   };
+  return { report, verifyIndex: selection && "verify" in selection ? selection.verify : undefined };
 }
