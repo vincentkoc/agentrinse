@@ -23,6 +23,7 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
   const measured = anchors?.measurement;
   const unlinked = view.openUnlinkedEvidence;
   const nodeModules = anchors?.v3NodeModules;
+  const prCounts = view.prDependencies?.observedCounts;
   const present = view.areas.filter((a) => a.coverage !== "missing");
   return (
     [
@@ -141,6 +142,20 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
                   `  source files only  ${measured.anchorsObserved} anchors  lower bound${measured.reason ? " (" + measured.reason + ")" : ""}  ${measured.fileBytes.logicalBytes} logical / ${measured.fileBytes.allocatedBytes} observed allocated bytes`,
                 ]
               : []),
+          ]
+        : []),
+      ...(view.prDependencies
+        ? [
+            "OpenClaw PR dependency directory counts  " +
+              (prCounts
+                ? [
+                    "installations " + prCounts.installation,
+                    "installation stages " + prCounts["installation-stage"],
+                    "retirement stages " + prCounts["retirement-stage"],
+                    "unrecognized directories " + prCounts["unrecognized-directory"],
+                  ].join(", ")
+                : "unknown (incomplete or changed inventory)"),
+            "  Retention unknown. The PR wrapper's lifecycle evidence and collection status were not inspected.",
           ]
         : []),
       ...(view.prDependencies?.namespaces.flatMap((ns) => [

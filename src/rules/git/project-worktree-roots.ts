@@ -3,7 +3,7 @@ import { join, sep } from "node:path";
 import { isPathInside } from "../../core/safety.js";
 import { mountIndex, type StorageMount } from "../../core/storage-mounts.js";
 
-const containers = [[".worktrees"], [".claude", "worktrees"]] as const;
+export const projectWorktreeContainers = [[".worktrees"], [".claude", "worktrees"]] as const;
 
 export async function projectWorktreeRoots(
   owner: string,
@@ -15,7 +15,7 @@ export async function projectWorktreeRoots(
   const withheld: string[] = [];
   const device = (await lstat(owner)).dev;
   const mountPaths = mountIndex(mounts);
-  for (const parts of prOnly ? [containers[0]] : containers) {
+  for (const parts of prOnly ? [projectWorktreeContainers[0]] : projectWorktreeContainers) {
     let current = owner;
     try {
       for (const part of parts) {

@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { inventoryStorage } from "../../src/commands/storage.js";
+import { executeStorageCommand, inventoryStorage } from "../../src/commands/storage.js";
 import { formatStorageReport } from "../../src/commands/storage-output.js";
 import { storageRuleCatalog } from "../../src/commands/storage-rules.js";
 import { parseStorageMounts } from "../../src/core/storage-mounts.js";
@@ -43,6 +43,7 @@ it("withholds changing namespace evidence and reports a malformed v3 without ent
   );
   const malformed = await discoverMalformed();
   expect(malformed.namespaces[1]).toMatchObject({ coverage: "unexpected-kind", entries: [] });
+  expect(malformed.observedCounts).toBeNull();
   const donor = join(root, "a".repeat(64));
   await mkdir(donor);
   const discoverChanged = await discoverPrDependencies(
@@ -60,6 +61,93 @@ it("withholds changing namespace evidence and reports a malformed v3 without ent
   expect(changed.namespaces).toEqual([
     { path: root, coverage: "changed", entries: [], otherEntries: 0, excluded: 0 },
   ]);
+  expect(changed.observedCounts).toBeNull();
+});
+
+it("counts validated PR directory kinds without inferring lifecycle or retention policy", async () => {
+  const home = await fixture();
+  const root = join(home, ".cache/openclaw/pr-dependencies");
+  const v3 = join(root, "v3");
+  await mkdir(v3, { recursive: true });
+  for (let index = 0; index < 24; index++)
+    await mkdir(join(v3, index.toString(16).padStart(64, "0")));
+  await mkdir(join(v3, "install-42-8b2a3f7c4d9e401ca2758359c692bf11"));
+  await mkdir(join(v3, "retired-00000000-0000-0000-0000-000000000001"));
+  await mkdir(join(v3, "private-directory"));
+  const ledger = join(v3, "lifetime.sqlite");
+  await writeFile(ledger, "opaque ledger fixture");
+  const options = { home, rule: ["openclaw.pr-dependencies"] };
+  const { data, status } = await inventoryStorage(options, deps);
+  expect(data.prDependencies).toMatchObject({
+    observedCounts: {
+      installation: 24,
+      "installation-stage": 1,
+      "retirement-stage": 1,
+      "unrecognized-directory": 1,
+    },
+    lifecycleEvidence: "not-inspected",
+    retentionAssessment: "unknown",
+    liveHolders: "unverified",
+    reclaimableBytes: null,
+  });
+  expect(formatStorageReport(data, status)).toContain(
+    "installations 24, installation stages 1, retirement stages 1, unrecognized directories 1",
+  );
+  expect(formatStorageReport(data, status)).toContain(
+    "lifecycle evidence and collection status were not inspected",
+  );
+  expect(data).not.toHaveProperty("candidateActions");
+  for (const json of [true, false]) {
+    const output = await executeStorageCommand({ ...options, json, redact: true }, deps);
+    expect(output).not.toContain(home);
+    expect(output).not.toContain("private-directory");
+    expect(output).not.toContain("opaque ledger fixture");
+    if (json) expect(JSON.parse(output).data.prDependencies.observedCounts.installation).toBe(24);
+    else expect(output).toContain("Retention unknown");
+  }
+  expect(await readFile(ledger, "utf8")).toBe("opaque ledger fixture");
+});
+
+it("distinguishes an empty PR inventory from unavailable evidence", async () => {
+  const home = await fixture();
+  await mkdir(join(home, ".cache/openclaw/pr-dependencies"), { recursive: true });
+  const options = { home, rule: ["openclaw.pr-dependencies"] };
+  const complete = await inventoryStorage(options, deps);
+  expect(complete.data.prDependencies?.observedCounts).toEqual({
+    installation: 0,
+    "installation-stage": 0,
+    "retirement-stage": 0,
+    "unrecognized-directory": 0,
+  });
+  const unavailable = await inventoryStorage(options, { readMounts: async () => undefined });
+  expect(unavailable.data.prDependencies?.observedCounts).toBeNull();
+  expect(formatStorageReport(unavailable.data, unavailable.status)).toContain(
+    "directory counts  unknown",
+  );
+});
+
+it("withholds PR counts when a measured child changes without changing its namespace", async () => {
+  const home = await fixture();
+  const donor = join(home, ".cache/openclaw/pr-dependencies", "a".repeat(64));
+  await mkdir(donor, { recursive: true });
+  const discover = await discoverPrDependencies(
+    home,
+    local,
+    { remaining: 10 },
+    Date.now(),
+    true,
+    async () => {
+      await writeFile(join(donor, "new-file"), "fixture");
+      return { extent: "complete" };
+    },
+  );
+  const report = await discover();
+  expect(report.namespaces[0]?.coverage).toBe("direct-complete");
+  expect(report.namespaces[0]?.entries[0]?.measurement).toEqual({
+    extent: "unknown",
+    reason: "changed",
+  });
+  expect(report.observedCounts).toBeNull();
 });
 
 it("lists v3 PR dependencies before measuring a legacy tree with the shared budget", async () => {
@@ -77,6 +165,7 @@ it("lists v3 PR dependencies before measuring a legacy tree with the shared budg
   );
   expect(status).toBe("degraded");
   expect(data.entriesInspected).toBe(5);
+  expect(data.prDependencies?.observedCounts?.installation).toBe(2);
   const [legacyNamespace, versionedNamespace] = data.prDependencies!.namespaces;
   expect(legacyNamespace?.entries[0]).toMatchObject({
     path: legacy,
@@ -121,7 +210,18 @@ it("finds old Crabbox and PR staging and preserves an old donor used by a live l
       directoryMtimeReview: "older-than-48-hours",
     });
     const pr = data.prDependencies!;
-    expect(pr).toMatchObject({ liveHolders: "unverified", reclaimableBytes: null });
+    expect(pr).toMatchObject({
+      observedCounts: {
+        installation: 1,
+        "installation-stage": 2,
+        "retirement-stage": 0,
+        "unrecognized-directory": 1,
+      },
+      lifecycleEvidence: "not-inspected",
+      retentionAssessment: "unknown",
+      liveHolders: "unverified",
+      reclaimableBytes: null,
+    });
     const [outer, v3] = pr.namespaces;
     expect(outer?.entries).toContainEqual(
       expect.objectContaining({ path: legacy, directoryMtimeReview: "older-than-48-hours" }),
@@ -162,6 +262,7 @@ it("discovers both cache rules by default, allows independent selection and with
     path: root,
     coverage: "missing",
   });
+  expect(plain.data.prDependencies?.observedCounts).toBeNull();
   expect(storageRuleCatalog().ownerEvidence.map((e) => e.id)).toEqual(
     expect.arrayContaining([...rule, "crabbox.staging"]),
   );
@@ -171,6 +272,7 @@ it("discovers both cache rules by default, allows independent selection and with
   expect(linked.status).toBe("degraded");
   expect(linked.data.prDependencies?.namespaces).toHaveLength(1);
   expect(linked.data.prDependencies?.namespaces[0]).toMatchObject({ entries: [], excluded: 1 });
+  expect(linked.data.prDependencies?.observedCounts).toBeNull();
   expect(linked.data.crabbox).toEqual([]);
   const crabboxOnly = await inventoryStorage({ home, rule: ["crabbox.staging"] }, deps);
   expect(crabboxOnly.data.crabbox).toHaveLength(1);
@@ -196,6 +298,7 @@ it("preserves the strict 48-hour boundary and reports future timestamps and inco
     status: "degraded",
     data: { prDependencies: { namespaces: [{ coverage: "entry-limit" }] } },
   });
+  expect(limited.data.prDependencies?.observedCounts).toBeNull();
 });
 
 it("uses distinct directory and native receipt equality boundaries for a custom review clock", async () => {

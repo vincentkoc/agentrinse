@@ -8,6 +8,12 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Report observed native GWT locks missing from supplied lifecycle inventory while preserving the checkout and its lock for owner review.
+
+- Account for supplied GWT paths in worktree reports, including paths outside the selected roots and paths left unrepresented within them, without inspecting additional locations.
+
+- Report validated OpenClaw PR dependency directory counts and make uninspected lifecycle evidence and unknown retention status explicit. Incomplete or changed inventories withhold counts.
+
 - Add a landing page with installation steps, cleanup previews and action-specific recovery guidance.
 
 - See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.

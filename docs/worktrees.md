@@ -150,21 +150,68 @@ validate the pack contents, prove the writer or predict space recovery.
 ## Compare Git with GWT
 
 If your installation of `gwt` supports inventory output, pass it directly to
-either command.
+either command. In Bash or Zsh, check the root before starting the pipeline.
+This also stops older GWT versions that return an empty root with a successful
+exit status. Resolve a storage refusal before continuing.
 
 ```sh
-gwt finish-status --all --read-only --inventory-json |
-  agentrinse worktrees --root "$(gwt root)" --gwt-status-stdin --measure --json
+(
+  set -o pipefail || exit 1
+  if ! worktree_root=$(gwt root) || [ -z "$worktree_root" ]; then
+    printf '%s\n' 'GWT root unavailable. Resolve storage before continuing.' >&2
+    exit 1
+  fi
 
-gwt finish-status --all --read-only --inventory-json |
-  agentrinse git-inventory --repo "$PWD" --gwt-status-stdin --json
+  gwt finish-status --all --read-only --inventory-json |
+    agentrinse worktrees --root "$worktree_root" --gwt-status-stdin --measure --json || exit 1
+
+  gwt finish-status --all --read-only --inventory-json |
+    agentrinse git-inventory --repo "$PWD" --gwt-status-stdin --json || exit 1
+)
 ```
+
+The subshell stops if either pipeline fails. An explicit `--root` replaces the
+default roots. Application-owned locations and repository-local directories
+remain separate selections. Repeat `--root` for other reviewed locations or
+add `--repo "$PWD" --project-roots` for the owner's local worktree directories.
+
+A shared managed root can include empty groups and dependency stores. Rows
+marked `empty-group` or `no-git-marker` remain unresolved and protected. For a
+repository-scoped check, start from its durable owner and verify the registered
+checkout's per-repository parent as `project_directory`. Use
+`--root "$project_directory" --repo "$PWD" --gwt-status-stdin --json --redact`
+in the guarded pipeline above. An `ok` result covers that selection only and
+does not resolve other rows or authorize deletion.
 
 In `worktrees`, `summary.gwtEvidence` identifies `inventory-v1` input.
 `projectedOwners` counts owners within the selected roots. `finishedEvidence`
 compares signoffs with HEAD and the enrollment lock. Use `git-inventory`
 to check directory identity. Legacy status arrays supply only provisional
 signoff information.
+
+`summary.gwtPathCoverage` accounts for unique paths in supplied compact or legacy
+GWT input. It is `null` when no GWT input was requested. An empty input reports
+four zero counts.
+
+- `suppliedPaths` counts unique supplied paths, counting duplicate records once.
+- `representedPaths` counts paths with a report entry, including missing, historical
+  and unresolved entries. An external registration alone does not count.
+- `unrepresentedSelectedPaths` counts remaining paths lexically at or beneath a
+  selected root, including paths beyond the inspection depth and unavailable
+  or withheld project containers requested by `--project-roots`.
+- `outsideSelectedPaths` counts remaining paths outside those roots.
+
+`suppliedPaths = representedPaths + unrepresentedSelectedPaths + outsideSelectedPaths`.
+Overlapping roots count each path once. These counts require no extra inspection
+and disclose no omitted paths. A represented path still needs its own identity
+and lifecycle checks. Selection, report status and cleanup eligibility stay unchanged.
+
+`summary.unreportedGwtLocks` separately counts observed present, registered-linked
+checkouts with a native GWT lock and no row in supplied `inventory-v1` evidence.
+It is `null` with legacy input or no GWT input. This observation can include
+concurrent creation. It does not prove abandonment or authorize releasing locks.
+Preserve the checkout and ask its native owner to reconcile the lifecycle evidence.
+An incomplete scan can leave other checkouts unobserved.
 
 For a protected checkout, `adminInspection` can show the HEAD recorded in a
 Git administrative slot. AgentRinse leaves the checkout closed. This

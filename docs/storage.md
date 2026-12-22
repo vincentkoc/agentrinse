@@ -156,6 +156,10 @@ Run `agentrinse storage --family openclaw --measure --json --redact` to inspect 
 
 The PR dependency report covers direct legacy entries and the installations, installation stages and retirement stages under `v3`. Unknown directories receive a shallow observation. The lifetime database, leases and metadata lock stay closed. Size measurement is optional and bounded by `--max-entries`; excluded links, protected directories, mounts and budget limits can make totals incomplete.
 
+`data.prDependencies.observedCounts` groups the final validated directories by kind. Counts are `null` when a namespace is missing, unavailable, changed, incomplete or has excluded entries, or a measured directory changes. A complete empty inventory reports zero counts. Directory counts can remain available when only optional size measurement runs out of budget. The producing tool must separately verify installation ownership and cleanup eligibility.
+
+The report marks `lifecycleEvidence: not-inspected` and `retentionAssessment: unknown`. The PR wrapper owns the evidence of settled installations, holds, retention policy and collection progress. AgentRinse leaves that evidence uninspected. Directory counts and age cannot establish excess retention. Live holders remain unverified and reclaimable bytes remain unknown.
+
 `directoryMtimeReview: older-than-48-hours` means the directory's own modification time is over two days old. A running lane can reuse a donor through a symlink without changing that time. For Crabbox, compare the separate receipt-backed `lastUseReview` when present. Before pruning, use the producing tool to verify lane references, leases, locks and live holders. Preserve unresolved entries. The inventory creates no cleanup actions.
 
 ### Temporary OpenClaw PR wrappers
