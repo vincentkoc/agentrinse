@@ -1,9 +1,6 @@
 import type { BigIntStats } from "node:fs";
 import type { EntryBudget } from "../../core/storage-observation.js";
-import {
-  canObserveTemporaryPack,
-  observePinnedTemporaryPack,
-} from "./temporary-pack-observation.js";
+import { canObservePackFile, observePinnedPackFile } from "./pack-observation.js";
 
 export const apfsPrivatePackProbeLimit = 256;
 
@@ -69,7 +66,7 @@ export async function observeApfsPrivatePacks(
     return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
   });
   for (const { path, stats } of entries) {
-    if (!canObserveTemporaryPack(stats, directory)) {
+    if (!canObservePackFile(stats, directory)) {
       samples.set(path, undefined);
       continue;
     }
@@ -80,15 +77,10 @@ export async function observeApfsPrivatePacks(
     budget.remaining--;
     attempted++;
     const allocated = stats.blocks * 512n;
-    const privateBytes = await observePinnedTemporaryPack(
-      path,
-      stats,
-      directory,
-      async ({ fd }) => {
-        nativeRead ??= loadAllocationReader();
-        return (await nativeRead)(fd, allocated);
-      },
-    );
+    const privateBytes = await observePinnedPackFile(path, stats, directory, async ({ fd }) => {
+      nativeRead ??= loadAllocationReader();
+      return (await nativeRead)(fd, allocated);
+    });
     samples.set(path, privateBytes === undefined ? undefined : { allocated, privateBytes });
   }
   return { attempted, samples };

@@ -17,6 +17,7 @@ import { inventoryPath } from "../rules/git/inventory-path.js";
 import { GitIdentityLedger } from "../rules/git/inventory-bytes.js";
 import { packHeaderCounts, packHeaderReadLimit } from "../rules/git/temporary-pack-header.js";
 import { inventoryPackStore } from "../rules/git/inventory-packs.js";
+import { packFileKind } from "../rules/git/pack-storage.js";
 import { apfsPrivatePackProbeLimit } from "../rules/git/temporary-pack-apfs.js";
 import {
   inventoryRegistrations,
@@ -34,6 +35,7 @@ export type GitInventoryOptions = {
   gwtStatusStdin?: boolean;
   looseObjects?: boolean;
   packHeaders?: boolean;
+  promisorIndex?: string;
   apfsPrivatePackBytes?: boolean;
   redact?: boolean;
   json?: boolean;
@@ -50,7 +52,7 @@ type Repository = {
   commonMetadataChanged?: boolean;
   changedSections?: string[];
   uniqueWithinOwner?: ReturnType<GitIdentityLedger["report"]>;
-  packs?: Awaited<ReturnType<typeof inventoryPackStore>>;
+  packs?: Awaited<ReturnType<typeof inventoryPackStore>>["report"];
   looseObjects?: Awaited<ReturnType<typeof inventoryLooseObjects>>["report"];
   worktrees?: Awaited<ReturnType<typeof inventoryRegistrations>>;
 };
@@ -80,6 +82,12 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     throw new Error("--max-entries must be an integer between 1 and 5000000");
   if (!options.repo.length && !options.repoRoot.length)
     throw new Error("Select --repo-root or --repo for Git inventory");
+  if (options.promisorIndex !== undefined) {
+    if (options.repo.length !== 1 || options.repoRoot.length)
+      throw new Error("--promisor-index requires one --repo and no --repo-root");
+    if (options.promisorIndex !== "auto" && packFileKind(options.promisorIndex) !== "pack")
+      throw new Error("--promisor-index requires auto or one pack-<hash>.pack basename");
+  }
   if (
     options.repo.length > maxOwners ||
     options.repoRoot.length > 256 ||
@@ -198,13 +206,14 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     const packLedger = new GitIdentityLedger();
     const adminLedger = new GitIdentityLedger();
     const reviews: ReviewRegistrations[] = [];
-    const packs = await inventoryPackStore(
+    const { report: packs, verifyIndex } = await inventoryPackStore(
       owner.common,
       mounts,
       budget,
       packLedger,
       headerBudget,
       apfsPrivateBudget,
+      options.promisorIndex,
     );
     const worktrees = await inventoryRegistrations(
       owner,
@@ -230,8 +239,16 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       repositories.push({ path, commonDirectory: owner.common, coverage: "changed" });
       continue;
     }
+    // Marker names establish whether the selected packs are promisor packs.
+    // Close the directory observation after the potentially long file recheck.
+    const indexChanged = verifyIndex && !(await verifyIndex(bound.mounts));
     const changed = await compareInventorySections(owner.common, sections, mounts, bound.mounts);
     const keepPacks = !changed.objects && !changed.pack;
+    if (keepPacks && packs.promisorIndex && (changed.config || indexChanged))
+      packs.promisorIndex = {
+        coverage: "unavailable",
+        reason: changed.config ? "configuration-changed" : "changed-index-sample",
+      };
     if (changed.maintenanceLockMount && packs.maintenanceLockNamePresent !== null) {
       packs.maintenanceLockNamePresent = null;
       packs.excluded++;
@@ -256,6 +273,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       changedSections.length ||
       (looseObjects && looseObjects.coverage !== "complete") ||
       packs.changedTemporaryNames ||
+      packs.promisorIndex?.coverage === "unavailable" ||
       (packs.apfsPrivate && packs.apfsPrivate.coverage !== "complete") ||
       packs.observedPackHeaders?.withheld ||
       packs.observedPackHeaders?.readLimitSkipped ||
@@ -484,6 +502,25 @@ export async function executeGitInventory(
           : "; APFS private: unavailable"
         : "";
       const pairs = r.packs?.promisorPairs;
+      const selection = r.packs?.promisorIndex;
+      let lookup = "";
+      if (selection?.coverage === "sampled") {
+        const {
+          sample,
+          indexedPacks,
+          unindexedMarkedPacks,
+          selectedMarked,
+          selectedUnmarked,
+          unmapped,
+        } = selection;
+        lookup =
+          `. The index lists ${indexedPacks} packs and omits ${unindexedMarkedPacks} marked packs. ` +
+          `Sample ${sample.id} (${sample.objects} objects) maps to ${selectedMarked} marked copies, ${selectedUnmarked} unmarked copies and ${unmapped} unindexed objects.`;
+        if (selectedUnmarked)
+          lookup += " Review fetch-time repacking before another fetch. Preserve all packs.";
+      } else if (selection?.coverage === "unavailable")
+        lookup = `. Promisor index comparison unavailable (${selection.reason}).`;
+      else if (selection) lookup = ". No mixed pack pairs observed.";
       const newer = pairs?.markedPacksNewerThanMidx;
       const markers =
         pairs && (pairs.marked || pairs.markersWithoutPair)
@@ -492,7 +529,7 @@ export async function executeGitInventory(
       const recent = newer?.files
         ? `, ${newer.files} marked pack${newer.files === 1 ? "" : "s"} newer than the multi-pack index (${newer.allocatedBytes} allocated bytes)`
         : "";
-      return `${r.coverage}  ${r.path}  ${pack}${markers}${recent}, ${registrations}${changed}${privateBytes}`;
+      return `${r.coverage}  ${r.path}  ${pack}${markers}${recent}, ${registrations}${changed}${privateBytes}${lookup}`;
     }),
   ];
   return lines.join("\n") + "\n";

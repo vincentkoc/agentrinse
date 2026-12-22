@@ -232,6 +232,10 @@ export function buildProgram(): Command {
       false,
     )
     .option(
+      "--promisor-index <pack>",
+      "compare one marked pack with the multi-pack index (auto or pack-<hash>.pack, one --repo)",
+    )
+    .option(
       "--apfs-private-pack-bytes",
       "measure APFS private bytes for up to 256 eligible temporary packs",
       false,

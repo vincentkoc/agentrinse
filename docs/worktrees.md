@@ -86,6 +86,14 @@ blocks, snapshots and open files can all affect the space a deletion would free.
 
 ### Investigate repeated growth after fetches
 
+In a partial clone, Git may receive a pack that references objects already
+on disk. If Git finds one in an ordinary local pack, its
+[index-pack step](https://github.com/git/git/blob/v2.56.0/builtin/index-pack.c#L1705-L1770)
+can start `pack-objects` to put local objects into a pack with a `.promisor`
+marker. That work happens during ingestion even with automatic maintenance
+disabled. The output goes to the shared owner's `objects/pack` directory.
+Moving a linked checkout to another disk leaves that directory in place.
+
 In each repository, `packs.promisorPairs` counts matching `.pack` and `.idx` names
 with and without a `.promisor` marker. A marker without both files counts under
 `markersWithoutPair`. Incomplete directory coverage withholds the pair report.
@@ -99,6 +107,38 @@ index selects. Verify that selection again after any authorized index update.
 and report success when the set of pack names is unchanged. Timestamps alone
 cannot establish index membership, duplicate objects, a writer, or recoverable
 space. Keep all pack files and sidecars.
+
+For one affected owner, compare a marked pack's object IDs with the copies
+selected by the multi-pack index. Run this in the main checkout.
+
+```sh
+agentrinse git-inventory --repo "$PWD" --promisor-index auto --redact --json
+```
+
+In a mixed store, `auto` samples the largest marked pack omitted from the
+index, or the largest marked pack if all are listed. Size here means logical
+pack bytes. Ties use the first basename in lexical order. Read
+`packs.promisorIndex` in the repository result.
+
+- `selectedMarked` and `selectedUnmarked` count sample objects that the index
+  maps to marked and unmarked packs. A nonzero unmarked count warrants
+  investigating repeated fetch-time repacking before another fetch.
+- `unmapped` counts sample objects absent from the index. `sample.indexed`
+  says whether the index lists the sampled pack itself. Neither count
+  establishes which objects a particular Git command read.
+- `not-mixed` skips the comparison. `unavailable` withholds the counts and
+  gives a reason. Check overall coverage too. A changed store can lose the
+  entire pack report.
+
+To compare the same pack twice, keep the original `sample.id` privately
+from a local run without `--redact`. Pass that `pack-<hash>.pack` basename
+in place of `auto` on both runs. Redacted identifiers change between runs.
+
+The optional check reads at most one standalone v1 or v2 multi-pack index
+and one v2 pack index, each limited to 128 MiB. It verifies the index
+checksums and compares their tables in memory. It never reads Git object
+payloads or writes an index. The sample cannot establish store-wide coverage,
+validate the pack contents, prove the writer or predict space recovery.
 
 ### Investigate temporary packs
 

@@ -14,7 +14,7 @@ The project follows semantic versioning after its first supported release.
 
 - Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
 
-- Show which Git stores mix pack pairs with and without `.promisor` markers. Report the allocated bytes of marked packs modified after the multi-pack index without reading pack contents.
+- See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
 
 ### Fixed
 
