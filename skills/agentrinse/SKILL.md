@@ -13,6 +13,8 @@ Run `agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --redact --json`.
 
 For many unpacked objects, add `--loose-objects`. It counts regular names against Git’s object format without opening object contents. For partial results, compare `fanoutsComplete` with `fanoutsObserved` to see how many directories stayed stable during their scan.
 
+If fetches repeatedly grow a mixed Git store, run `agentrinse git-inventory --repo "$OWNER" --promisor-index auto --redact --json` on the affected owner. Check `packs.promisorIndex.coverage`. If `selectedUnmarked` is positive, investigate fetch-time repacking before fetching again. Use the same known marked pack basename instead of `auto` for a before-and-after comparison. This sample grants no repair or cleanup authority. Keep all packs and sidecars.
+
 Use `--pack-headers` when temporary pack names dominate disk usage. Read the empty and header-only counts alongside unknown, withheld and budget-skipped counts. Complete name classification can report zero read attempts because only exact 12-byte files are eligible. A short, partial or damaged file can contain the only surviving copy of object data. A recognized header proves only what occupies those first 12 bytes. Leave content validation and retained-copy proof to Git's owning repository.
 
 On macOS, add `--apfs-private-pack-bytes` for a bounded native metadata sample of eligible temporary pack files on local APFS. Compare each owner's `packs.apfsPrivate.observedPrivateBytes` with `measuredAllocatedBytes` for those same files. Read coverage and omitted counts before using the result. Shared APFS blocks can produce measured zero. Keep reclaimable bytes and authorization with the native owner.

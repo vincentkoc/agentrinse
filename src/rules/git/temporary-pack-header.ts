@@ -1,9 +1,6 @@
 import type { BigIntStats } from "node:fs";
 import type { EntryBudget } from "../../core/storage-observation.js";
-import {
-  canObserveTemporaryPack,
-  observePinnedTemporaryPack,
-} from "./temporary-pack-observation.js";
+import { canObservePackFile, observePinnedPackFile } from "./pack-observation.js";
 
 const headerSize = 12;
 export const packHeaderReadLimit = 4096;
@@ -20,13 +17,13 @@ export async function observePackHeader(
   directory: BigIntStats,
   budget: EntryBudget,
 ): Promise<keyof ReturnType<typeof packHeaderCounts>> {
-  if (!canObserveTemporaryPack(expected, directory)) return "withheld";
+  if (!canObservePackFile(expected, directory)) return "withheld";
   if (expected.size === 0n) return "empty";
   if (expected.size !== BigInt(headerSize)) return "unknown";
   if (budget.remaining === 0) return "readLimitSkipped";
   budget.remaining--;
   return (
-    (await observePinnedTemporaryPack(path, expected, directory, async (file) => {
+    (await observePinnedPackFile(path, expected, directory, async (file) => {
       const header = Buffer.alloc(headerSize);
       const { bytesRead } = await file.read(header, 0, headerSize, 0);
       if (bytesRead !== headerSize) return "withheld";

@@ -1,6 +1,11 @@
+import type { FileTotals } from "../core/storage-observation.js";
 import type { inventoryStorage } from "./storage.js";
 
 type StorageReport = Awaited<ReturnType<typeof inventoryStorage>>;
+
+function formatFileTotals(label: string, totals: FileTotals) {
+  return `  ${label}  ${totals.files} files  ${totals.logicalBytes} logical / ${totals.allocatedBytes} observed allocated bytes`;
+}
 
 function formatNativeVolume(
   volume: NonNullable<StorageReport["data"]["nativeVolumeEvidence"]>[number],
@@ -223,15 +228,24 @@ export function formatStorageReport(view: StorageReport["data"], status: Storage
                 " observed allocated bytes"
               : "bytes unknown"),
         ),
-      ...present.flatMap(({ measurement }) => {
-        const files = measurement?.downloadFiles;
+      ...present.flatMap(({ rule, measurement }) => {
+        const brew = measurement?.downloadFiles;
+        const files = brew ?? measurement?.linuxFiles;
         if (!files) return [];
+        const label = brew ? "Homebrew direct download files" : rule + " filenames";
+        const matches = brew?.bottleName ?? measurement?.linuxFiles?.classified;
+        const largest = measurement?.linuxFiles?.largestMatch;
         return [
-          `Homebrew direct download files  ${files.extent}${files.excluded ? `  ${files.excluded} excluded` : ""}`,
-          ...(files.bottleName && files.unclassified
+          `${label}  ${files.extent}${files.excluded ? `  ${files.excluded} excluded` : ""}`,
+          ...(matches && files.unclassified
             ? [
-                `  bottle-name  ${files.bottleName.files} files  ${files.bottleName.logicalBytes} logical / ${files.bottleName.allocatedBytes} observed allocated bytes`,
-                `  unclassified  ${files.unclassified.files} files  ${files.unclassified.logicalBytes} logical / ${files.unclassified.allocatedBytes} observed allocated bytes`,
+                formatFileTotals(brew ? "bottle-name" : "classified", matches),
+                formatFileTotals("unclassified", files.unclassified),
+              ]
+            : []),
+          ...(largest
+            ? [
+                `  largest revalidated filename match  ${largest.logicalBytes} logical / ${largest.allocatedBytes} observed allocated bytes  not a reclaim estimate`,
               ]
             : []),
         ];

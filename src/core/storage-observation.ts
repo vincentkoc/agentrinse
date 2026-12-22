@@ -68,7 +68,13 @@ export function sameDirectoryBinding(a: BigIntStats, b: BigIntStats): boolean {
   );
 }
 
-export function sameObservation(a: BigIntStats, b: BigIntStats): boolean {
+export function fileObservation(stats: BigIntStats) {
+  const { dev, ino, mode, nlink, mtimeNs, ctimeNs, size, blocks } = stats;
+  return { dev, ino, mode, nlink, mtimeNs, ctimeNs, size, blocks };
+}
+export type FileObservation = ReturnType<typeof fileObservation>;
+
+export function sameObservation(a: FileObservation, b: FileObservation): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -78,7 +84,7 @@ export function sameObservation(a: BigIntStats, b: BigIntStats): boolean {
   );
 }
 
-export function sameFileObservation(a: BigIntStats, b: BigIntStats): boolean {
+export function sameFileObservation(a: FileObservation, b: FileObservation): boolean {
   return sameObservation(a, b) && a.size === b.size && a.blocks === b.blocks;
 }
 
@@ -164,7 +170,7 @@ export async function mapDirectStorageEntries<T>(
 }
 
 export type FileTotals = { files: number; logicalBytes: string; allocatedBytes: string };
-export function fileTotals(stats: BigIntStats[]): FileTotals {
+export function fileTotals(stats: FileObservation[]): FileTotals {
   return {
     files: stats.length,
     logicalBytes: stats.reduce((n, s) => n + s.size, 0n).toString(),

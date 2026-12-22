@@ -19,6 +19,7 @@ const skill = await readFile(
 if (
   !skill.startsWith("---\nname: agentrinse\n") ||
   !skill.includes("--pack-headers") ||
+  !skill.includes("--promisor-index") ||
   !skill.includes("SQLite")
 ) {
   throw new Error("Installed package is missing the AgentRinse operator skill");
@@ -44,7 +45,54 @@ if (
 ) {
   throw new Error("Installed Git inventory contract mismatch");
 }
+const owner = join(censusRoot, "owner");
+const gitEnv = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+  HOME: root,
+  USERPROFILE: root,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+};
+await execFileAsync("git", ["init", "-q", "--template=", "-b", "main", owner], {
+  cwd: root,
+  env: gitEnv,
+});
+const inventory = JSON.parse(
+  (
+    await execFileAsync(
+      executable,
+      [
+        "git-inventory",
+        "--repo",
+        owner,
+        "--pack-headers",
+        "--promisor-index",
+        "auto",
+        "--redact",
+        "--json",
+      ],
+      { cwd: root, env: gitEnv },
+    )
+  ).stdout,
+);
+assert.equal(inventory.data.repositories[0].packs.promisorIndex.coverage, "not-mixed");
+assert.equal(inventory.data.reclaimableBytes, null);
 const version = (await execFileAsync(executable, ["--version"], { cwd: root })).stdout.trim();
+if (process.platform === "linux") {
+  await readFile(join(installRoot, "node_modules", "agentrinse", "resources", "apt-review.conf"));
+  for (const args of [[], ["bad name"], ["private-one", "--package", "private-two"]]) {
+    const run = execFileAsync(
+      executable,
+      ["apt-review", "--redact", "--json", "--package", ...args],
+      { cwd: root, env: { ...process.env, HOME: root } },
+    );
+    await assert.rejects(run, ({ code, stdout, stderr }) => {
+      assert.equal(code, 2);
+      assert.doesNotMatch(stdout + stderr, /private-|bad name/u);
+      return true;
+    });
+  }
+}
 if (process.platform !== "win32") {
   // Start the installed CLI only after the parent has closed the pipe reader.
   const invocation = execFileAsync(

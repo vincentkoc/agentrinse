@@ -13,7 +13,7 @@ import { gitFileObservation } from "./inventory-bytes.js";
 
 const statFd = promisify(fstat);
 
-export function canObserveTemporaryPack(expected: BigIntStats, directory: BigIntStats) {
+export function canObservePackFile(expected: BigIntStats, directory: BigIntStats) {
   return (
     expected.isFile() &&
     expected.nlink === 1n &&
@@ -32,13 +32,13 @@ function sameFile(expected: BigIntStats, observed: BigIntStats) {
   );
 }
 
-export async function observePinnedTemporaryPack<T>(
+export async function observePinnedPackFile<T>(
   path: string,
   expected: BigIntStats,
   directory: BigIntStats,
   observe: (file: PinnedFile) => Promise<T>,
 ): Promise<T | undefined> {
-  if (!canObserveTemporaryPack(expected, directory)) return;
+  if (!canObservePackFile(expected, directory)) return;
   try {
     const file = await openPinnedProviderFile(path, parse(path).root);
     try {
@@ -65,9 +65,25 @@ export async function observePinnedTemporaryPack<T>(
 
 type Sample = { path: string; file: ReturnType<typeof gitFileObservation> };
 
+export async function currentPackFile({ path, file }: Sample, mounts: StorageMount[]) {
+  const mount = coveringMount(path, mounts);
+  if (!mount || mount !== coveringMount(dirname(path), mounts)) return;
+  const { stats } = await observeStoragePath(path, mounts);
+  if (!stats?.isFile()) return;
+  const observed = gitFileObservation(file.kind, stats);
+  if (
+    observed.key === file.key &&
+    observed.stamp === file.stamp &&
+    observed.logical === file.logical &&
+    observed.allocated === file.allocated &&
+    observed.links === file.links
+  )
+    return stats;
+}
+
 // A writer can grow a temporary file without changing its parent directory.
 // Recheck only names admitted by the entry budget, without opening their bodies.
-export async function recheckTemporaryPackFiles<T extends Sample, Header>(
+export async function recheckPackFiles<T extends Sample, Header>(
   samples: T[],
   mounts: StorageMount[],
   readHeader?: (sample: T) => Promise<Header>,
@@ -76,22 +92,8 @@ export async function recheckTemporaryPackFiles<T extends Sample, Header>(
   for (let start = 0; start < samples.length; start += 32) {
     const batch = await Promise.all(
       samples.slice(start, start + 32).map(async (sample) => {
-        const { path, file } = sample;
         const header = await readHeader?.(sample);
-        const mount = coveringMount(path, mounts);
-        const stats =
-          mount && mount === coveringMount(dirname(path), mounts)
-            ? (await observeStoragePath(path, mounts)).stats
-            : undefined;
-        const observed = stats?.isFile() ? gitFileObservation(file.kind, stats) : undefined;
-        const changed =
-          !observed ||
-          observed.key !== file.key ||
-          observed.stamp !== file.stamp ||
-          observed.logical !== file.logical ||
-          observed.allocated !== file.allocated ||
-          observed.links !== file.links;
-        return { sample, changed, header };
+        return { sample, changed: !(await currentPackFile(sample, mounts)), header };
       }),
     );
     results.push(...batch);

@@ -11,7 +11,7 @@ import {
 } from "../../core/storage-observation.js";
 import { coveringMount, type StorageMount } from "../../core/storage-mounts.js";
 import { gitFileObservation, temporaryName } from "./inventory-bytes.js";
-import { recheckTemporaryPackFiles } from "./temporary-pack-observation.js";
+import { recheckPackFiles } from "./pack-observation.js";
 
 export function packFileKind(name: string) {
   if (/^tmp_pack_[a-zA-Z0-9]+$/u.test(name)) return "temporary-pack-name";
@@ -168,7 +168,7 @@ export async function collectPackStorage(
       return directory?.isDirectory() && current && sameObservation(directory, current);
     }
     if (await directoryIntact()) {
-      const checked = await recheckTemporaryPackFiles(temporaries, mounts);
+      const checked = await recheckPackFiles(temporaries, mounts);
       if (await directoryIntact()) {
         for (const { sample, changed } of checked) {
           if (changed) sample.identity.changed = true;

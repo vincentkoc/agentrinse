@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -292,6 +293,7 @@ describe("git-inventory", () => {
       readsAttempted: 1,
     });
     expect(changed.data.repositories[0]?.changedSections).toContain("packs");
+    expect(changed.data.repositories[0]?.packs).toBeUndefined();
   });
 
   it("holds replaced files and exhausted header reads", async () => {
@@ -526,6 +528,12 @@ describe("git-inventory", () => {
     });
     const result = data.repositories.find((r) => r.path === repo)?.packs;
     expect(result?.pairs).toEqual({ complete: true, packWithoutIndex: 1, indexWithoutPack: 0 });
+    expect(result?.promisorPairs).toEqual({
+      marked: 0,
+      unmarked: 0,
+      markersWithoutPair: 1,
+      markedPacksNewerThanMidx: null,
+    });
     expect(result?.maintenanceLockNamePresent).toBe(true);
     for (const kind of [
       "keep",
@@ -538,6 +546,66 @@ describe("git-inventory", () => {
       expect(result?.observedNamesByKind[kind]?.files).toBe(1);
     expect(data.reclaimableBytes).toBeNull();
   });
+  it("counts marked pack pairs newer than the multi-pack index without claiming duplicates", async () => {
+    const { repo, options } = await setup({ disableAutoMaintenance: true });
+    const pack = join(repo, ".git", "objects", "pack");
+    const base = (id: string) => join(pack, "pack-" + id.repeat(40));
+    const midx = join(pack, "multi-pack-index");
+    const stamp = 1_700_000_000;
+    await writeFile(midx, "index metadata fixture");
+    await utimes(midx, stamp, stamp);
+    for (const [id, delta] of [
+      ["a", 1],
+      ["b", -1],
+      ["c", 0],
+      ["d", 1],
+    ] as const) {
+      const path = base(id);
+      await writeFile(path + ".idx", "index");
+      await writeFile(path + ".pack", "payload");
+      await utimes(path + ".pack", stamp + delta, stamp + delta);
+      if (id !== "d") await writeFile(path + ".promisor", id === "b" ? "ref" : "");
+    }
+    await writeFile(base("e") + ".promisor", "");
+    await writeFile(base("e") + ".idx", "index");
+    const before = await snapshotTree(pack);
+    const stats = await lstat(base("a") + ".pack", { bigint: true });
+    const bytes = String(stats.blocks * 512n);
+    const redacted = { ...options, redact: true };
+    const output = await executeGitInventory({ ...redacted, json: true }, { mounts });
+    const data = JSON.parse(output).data;
+    const observed = data.repositories[0].packs;
+    expect(observed.pairs).toEqual({ complete: true, packWithoutIndex: 0, indexWithoutPack: 1 });
+    expect(observed.promisorPairs).toEqual({
+      marked: 3,
+      unmarked: 1,
+      markersWithoutPair: 1,
+      markedPacksNewerThanMidx: { files: 1, logicalBytes: "7", allocatedBytes: bytes },
+    });
+    expect(data.reclaimableBytes).toBeNull();
+    const human = await executeGitInventory(redacted, { mounts });
+    expect(human).toContain("3 marked and 1 unmarked pack pairs");
+    expect(human).toContain(
+      `1 marked pack newer than the multi-pack index (${bytes} allocated bytes)`,
+    );
+    for (const text of [output, human]) {
+      expect(text).not.toContain(repo);
+      expect(text).not.toContain(basename(base("a")));
+    }
+    expect(await snapshotTree(pack)).toEqual(before);
+  });
+
+  it("withholds promisor pair counts when a marker is a symlink", async () => {
+    const { repo, options } = await setup({ disableAutoMaintenance: true });
+    const base = join(repo, ".git", "objects", "pack", "pack-" + "a".repeat(64));
+    await writeFile(base + ".idx", "index");
+    await writeFile(base + ".pack", "pack");
+    await symlink(base + ".idx", base + ".promisor");
+    const { data } = await inventoryGitOwners(options, { mounts });
+    expect(data.repositories[0]?.packs?.promisorPairs).toBeNull();
+    expect(data.reclaimableBytes).toBeNull();
+  });
+
   it("reports old temporary pack bytes globally and per owner in redacted output", async () => {
     const { repo, options } = await setup();
     const temporary = join(repo, ".git", "objects", "pack", "tmp_pack_private");
@@ -1291,6 +1359,7 @@ describe("git-inventory", () => {
     expect(
       data.repositories.find((r) => r.path === repo)?.packs?.pairs.packWithoutIndex,
     ).toBeNull();
+    expect(data.repositories.find((r) => r.path === repo)?.packs?.promisorPairs).toBeNull();
     for (const bad of ["0", "-1", "1e6", "5000001"])
       await expect(inventoryGitOwners({ ...options, maxEntries: bad }, { mounts })).rejects.toThrow(
         "--max-entries",
