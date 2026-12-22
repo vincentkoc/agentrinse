@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Add a landing page with installation steps, cleanup previews and action-specific recovery guidance.
+
 - See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
 
 ## [1.5.0]
