@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Preview which other packages APT would remove with a development tool, separately from existing autoremove candidates, with `apt-review`.
+
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.

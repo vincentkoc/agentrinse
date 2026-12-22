@@ -140,6 +140,13 @@ export const ownerEvidence = [
       "Inspect mount and tmpfs capacity, open-deleted file holders, swap and memory pressure on the selected host.",
   },
   {
+    id: "linux.apt-review",
+    owner: "APT and dpkg",
+    inventory: "apt-review [--package <name[:arch]>] [--usage]",
+    requires:
+      "Review the entire simulated removal set, including protected packages. Installed sizes are not reclaim estimates.",
+  },
+  {
     id: "mobile.runtime-state",
     owner: "Xcode and mobile tool owners",
     requires:
