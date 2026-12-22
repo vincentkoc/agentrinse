@@ -14,6 +14,8 @@ The project follows semantic versioning after its first supported release.
 
 - Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
 
+- Inspect Linux package caches, journals and core dumps with `storage`. Report the size of the largest revalidated dump filename match without naming the process.
+
 ### Fixed
 
 - Treat Git status output without a branch header as an incomplete worktree inspection, so empty output can never look clean. Add tests that failed, timed-out and killed Git probes, unreadable repositories, nested repositories and truncated artifact walks all block cleanup.

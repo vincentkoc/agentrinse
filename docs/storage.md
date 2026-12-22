@@ -22,7 +22,7 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 | Rules, including the evidence a native owner must supply            | `agentrinse storage-rules --json`                                     |
 | One known cache and its eligible descendants                        | `agentrinse storage --rule npm.content --measure --max-entries 50000` |
 | Immediate Codex database and sidecar files by metadata              | `agentrinse storage --rule codex.database-files`                      |
-| System-owned Apple locations by root metadata                       | `agentrinse storage --system`                                         |
+| System-owned macOS or Linux locations by root metadata              | `agentrinse storage --system`                                         |
 | A package rescue archive at its actual path                         | `agentrinse storage --at npm.rescue=/work/rescue`                     |
 | Vendored source and an experimental transform cache under a project | `agentrinse storage --project /work/project`                          |
 
@@ -61,6 +61,28 @@ the separate download cache. `--system` alone or with `--measure` checks only
 the Caskroom roots. A named Caskroom measurement counts eligible files in the
 tree within the shared budget and reports allocated bytes. Physical reclaim
 remains unknown.
+
+### Linux system storage
+
+On Linux, `agentrinse storage --system` checks the roots below by metadata alone, even with `--measure`. Name a measurable rule to count files, for example:
+
+```sh
+agentrinse storage --rule apt.archives --rule systemd.journal --measure --json --redact
+```
+
+| Rule                                                                                        | Default location                               | Classified names with `--measure`                                                                                    |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`apt.archives`](https://manpages.debian.org/stable/apt/apt-get.8.en.html)                  | `/var/cache/apt/archives`                      | Direct `.deb` files. The lock and files under `partial/` are unclassified.                                           |
+| [`pacman.packages`](https://man.archlinux.org/man/pacman.conf.5.en)                         | `/var/cache/pacman/pkg`                        | Direct [package archives](https://man.archlinux.org/man/makepkg.conf.5.en) including `.pkg.tar.zst`, not signatures. |
+| [`dnf.cache`](https://github.com/rpm-software-management/dnf/blob/master/dnf/const.py.in)   | `/var/cache/dnf`                               | DNF 4 `<repository>/packages/*.rpm`. Repository metadata stays unclassified.                                         |
+| [`systemd.journal`](https://man7.org/linux/man-pages/man8/systemd-journald.service.8.html)  | `/var/log/journal`                             | `.journal` and `.journal~` files at the root or in a machine ID directory with an optional namespace.                |
+| [`systemd.coredumps`](https://man7.org/linux/man-pages/man8/systemd-coredump.8.html)        | `/var/lib/systemd/coredump`                    | Direct `core.*` names ending in `.zst`, `.xz` or `.lz4`.                                                             |
+| [`flatpak.system`](https://docs.flatpak.org/en/latest/flatpak-command-reference.html)       | `/var/lib/flatpak`                             | Root only. Installed applications, runtimes and repository objects stay opaque.                                      |
+| [`snapd.cache`, `snapd.snaps`](https://github.com/canonical/snapd/blob/master/dirs/dirs.go) | `/var/lib/snapd/cache`, `/var/lib/snapd/snaps` | Root only. Download cache and revision images can share files.                                                       |
+
+Read `measurement.linuxFiles` alongside `measurement.fileBytes`. Hidden filenames and dot-only stems are not matches. The breakdown splits the same observed tree into `classified` single-link filename matches and `unclassified` regular files, counting each device and inode once per tree. It reports counts, logical bytes and observed allocated bytes without opening file contents or listing filenames. Skipped symlinks, protected entries, unreadable subdirectories (such as APT’s `partial/`), nested mounts and budget limits can leave a lower bound. Failed revalidation withholds totals. For `systemd.coredumps`, a complete, revalidated measurement also reports `largestMatch` logical and observed allocated bytes for the single largest singly linked filename match, ranked by observed allocated bytes then logical bytes. It includes no filename, process name or identifier; treat it as owner-review context, not a reclaim estimate.
+
+These rules check literal defaults, not overridden paths or per-user installations. A cached `.deb` is not evidence that the package is installed or unused. Ask the native owner about active transfers, journal retention, diagnostic needs and rollback before making decisions. Filename matches cannot prove ownership, inactivity or physical reclaim. The inventory never starts a package manager or system service.
 
 ## Mounted filesystems
 

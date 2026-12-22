@@ -12,6 +12,7 @@ import { inspectOpenUnlinkedVolume } from "../rules/storage/open-unlinked.js";
 import { storageFamily } from "../rules/storage/location.js";
 import { localStorageLocations } from "../rules/storage/catalog.js";
 import { measureHomebrewDownloads } from "../rules/storage/homebrew-downloads.js";
+import { linuxSystemMeasurement } from "../rules/storage/linux-system-files.js";
 import { projectTransformRule } from "../rules/storage/supplied-locations.js";
 import { measureProjectTransforms } from "../rules/storage/project-transforms.js";
 import { formatStorageReport } from "./storage-output.js";
@@ -284,7 +285,9 @@ export async function inventoryStorage(
       });
     } else {
       const measureCache =
-        id === "homebrew.downloads" && rules.has(id) ? measureHomebrewDownloads : undefined;
+        id === "homebrew.downloads" && rules.has(id)
+          ? measureHomebrewDownloads
+          : linuxSystemMeasurement(id, refresh);
       const observe = () => observeArea(area, mounts, budget, measure, selectFile, measureCache);
       // Spend the shared budget on direct scans before optional tree measurements.
       catalogAreas.push(measure ? observe : await observe());
