@@ -9,6 +9,7 @@ import {
 import { measureCacheTree, type CacheMeasurement } from "./storage-measurement.js";
 
 import type { HomebrewDownloadFiles } from "../rules/storage/homebrew-downloads.js";
+import type { LinuxSystemFiles } from "../rules/storage/linux-system-files.js";
 import type { Location } from "../rules/storage/location.js";
 
 type Area = Pick<Location, "owner" | "scope" | "reason"> & {
@@ -24,6 +25,7 @@ export type AreaReport = Area & {
   fileBytes?: ReturnType<typeof fileTotals>;
   measurement?: CacheMeasurement & {
     downloadFiles?: HomebrewDownloadFiles;
+    linuxFiles?: LinuxSystemFiles;
     lanes?: { matched: number; complete: number };
   };
 };
@@ -54,8 +56,8 @@ export async function observeArea(
           ? "tree-complete"
           : measurement.extent === "lower-bound"
             ? "tree-partial"
-            : measurement.reason === "entry-limit"
-              ? "entry-limit"
+            : measurement.reason === "entry-limit" || measurement.reason === "changed"
+              ? measurement.reason
               : "unavailable",
       measurement,
     };

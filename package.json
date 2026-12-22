@@ -1,6 +1,6 @@
 {
   "name": "agentrinse",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": false,
   "description": "Safe, local-first cleanup for agentic development.",
   "keywords": [
@@ -27,6 +27,7 @@
   },
   "files": [
     "dist",
+    "resources/apt-review.conf",
     "schemas",
     "skills/agentrinse/SKILL.md",
     "LICENSE",
@@ -62,16 +63,16 @@
   },
   "dependencies": {
     "commander": "15.1.0",
-    "koffi": "3.5.0",
+    "koffi": "3.5.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "publint": "0.3.25",
-    "typescript": "7.0.2",
-    "vite": "8.4.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   },
   "engines": {

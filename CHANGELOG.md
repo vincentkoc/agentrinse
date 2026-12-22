@@ -8,13 +8,21 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
+
+## [1.5.0]
+
+### Added
+
+- Preview which other packages APT would remove with a development tool, separately from existing autoremove candidates, with `apt-review`.
+
 - Document installing AgentRinse in persistent Agentworks accounts and Asylum images.
 
 - See which OpenClaw Crabbox mirrors are idle, held or recovering, compare reported idle bytes with the cache budget and inspect WebVNC log sizes without opening the logs.
 
 - Document how to verify reclaim on APFS with free space instead of `du`, and the holder and consumer proof required before removing agent temporary checkouts under `TMPDIR`.
 
-- See which Git stores mix marked and unmarked pack pairs and how many marked pack bytes are newer than the multi-pack index. Use `git-inventory --promisor-index auto` on one owner to check which copies the index selects for one marked pack without opening pack contents.
+- Inspect Linux package caches, journals and core dumps with `storage`. Report the size of the largest revalidated dump filename match without naming the process.
 
 ### Fixed
 
