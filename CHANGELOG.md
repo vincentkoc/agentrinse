@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.5.0]
+
 ### Added
 
 - Preview which other packages APT would remove with a development tool, separately from existing autoremove candidates, with `apt-review`.
