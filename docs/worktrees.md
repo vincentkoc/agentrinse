@@ -122,7 +122,11 @@ pack bytes. Ties use the first basename in lexical order. Read
 
 - `selectedMarked` and `selectedUnmarked` count sample objects that the index
   maps to marked and unmarked packs. A nonzero unmarked count warrants
-  investigating repeated fetch-time repacking before another fetch.
+  investigating repeated fetch-time repacking before another fetch. Zero
+  `selectedUnmarked` means only that no unmarked copies were selected for
+  this sample. Newly arriving marked packs can still overlap history already
+  stored in other marked packs. These counts identify neither the writer
+  nor packs that are safe to delete.
 - `unmapped` counts sample objects absent from the index. `sample.indexed`
   says whether the index lists the sampled pack itself. Neither count
   establishes which objects a particular Git command read.
@@ -139,6 +143,29 @@ and one v2 pack index, each limited to 128 MiB. It verifies the index
 checksums and compares their tables in memory. It never reads Git object
 payloads or writes an index. The sample cannot establish store-wide coverage,
 validate the pack contents, prove the writer or predict space recovery.
+
+### Check a commit without fetching missing objects
+
+In a partial clone, an object lookup can trigger a lazy fetch. With
+[Git 2.45 or newer](https://github.com/git/git/blob/v2.45.0/Documentation/RelNotes/2.45.0.txt#L109-L111),
+disable that behavior for the read-only command. Set `commit` to the required
+commit's full object ID.
+
+```sh
+git --no-lazy-fetch cat-file -e "${commit}^{commit}"
+```
+
+A successful probe verifies only the commit object. Stop the read-only probe
+on absence, any other error or an unsupported flag. Never retry with the guard
+removed. Git's
+[promisor lookup](https://github.com/git/git/blob/v2.54.0/promisor-remote.c#L29-L45)
+otherwise fetches missing objects with negotiation disabled.
+
+When acquisition is needed and authorized, use the repository owner's workflow
+for a normal negotiated fetch from the approved remote and ref, retaining the
+existing filter. Command-scoped `-c fetch.negotiationAlgorithm=consecutive`
+selects normal negotiation. Do not use `--refetch` for ordinary commit acquisition
+or change global Git settings. Repeat the guarded probe after acquisition.
 
 ### Investigate temporary packs
 
