@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Changed
+
+- Explain why marked packs can still grow and how to check for a local commit without downloading it.
+
 ## [1.6.0]
 
 ### Added
