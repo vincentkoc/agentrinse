@@ -10,11 +10,13 @@ import type { Location } from "./location.js";
 import { packageStores } from "./package-stores.js";
 import { buildAndBrowserCaches } from "./build-and-browser-caches.js";
 import { agentAndSystemStorage } from "./agent-and-system-storage.js";
+import { reaStorageLocations } from "../rea/storage.js";
 
 export const storageLocations: readonly Location[] = [
   ...packageStores,
   ...buildAndBrowserCaches,
   ...agentAndSystemStorage,
+  ...reaStorageLocations,
   ...toolchainsLocations,
   ...mobileLocations,
   ...agentsLocations,
