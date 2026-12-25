@@ -469,3 +469,25 @@ it("applies profile rules, skips off-platform locations without broadening, and 
   expect(explicit.areas).toEqual([]);
   expect(explicit.prDependencies.reviewAgeMinutes).toBe(4320);
 });
+
+it("keeps explicitly named REA profiles and evidence opaque with measurement enabled", async () => {
+  const { home, deps } = await fixture();
+  const profile = join(home, "profile");
+  const evidence = join(home, "saved");
+  await mkdir(profile);
+  await writeFile(join(profile, "cookies"), "private");
+  await symlink(profile, evidence);
+  const result = await inventoryStorage(
+    { home, at: ["rea.browser-profile=" + profile, "rea.evidence=" + evidence], measure: true },
+    deps,
+  );
+  expect(result.data.areas.map(({ rule, scope, coverage }) => ({ rule, scope, coverage }))).toEqual(
+    [
+      { rule: "rea.browser-profile", scope: "retained", coverage: "stat-only" },
+      { rule: "rea.evidence", scope: "retained", coverage: "linked" },
+    ],
+  );
+  expect(result.data.areas.every((area) => area.measurement === undefined)).toBe(true);
+  expect(result.data.entriesInspected).toBe(0);
+  expect(result.data.reclaimableBytes).toBeNull();
+});

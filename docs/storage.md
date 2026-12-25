@@ -44,6 +44,12 @@ Vitest can store every transform in a directory named after an indexed configura
 
 Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
 
+### Caller-selected REA storage
+
+Select an exact retained path with `--at`, for example `agentrinse storage --at rea.browser-profile=/work/run/profile --json --redact`. Use `rea.fixture` for one verifier workspace, `rea.analysis-workspace` for a provider database or working directory, `rea.evidence` for saved results, and `rea.kuna-custom` for a configured Kuna export root.
+
+These rules observe root metadata. `--measure` leaves their contents opaque. REA's session and fixture owners can establish which processes, saved edits, and durable results still depend on those paths. [REA lifecycle audit](https://github.com/morluto/rea/issues/4227), [browser profile residue](https://github.com/morluto/rea/issues/4659), [REA temporary fixture ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/CONTRIBUTING.md#temporary-files-and-diagnostics).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
