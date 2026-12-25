@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- Inspect default REA provider caches, retained Evidence, and legacy state by selecting their storage rules.
+
 ### Changed
 
 - Explain why marked packs can still grow and how to check for a local commit without downloading it.

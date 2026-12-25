@@ -46,6 +46,16 @@ Vitest can store every transform in a directory named after an indexed configura
 
 Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
 
+### REA provider storage
+
+Use `agentrinse storage-rules` to list the `rea.` rules on macOS and Linux. Name each location with `--rule`. For example, inspect the macOS Kuna export cache and Evidence store with:
+
+```sh
+agentrinse storage --rule rea.kuna-macos --rule rea.evidence-macos --json --redact
+```
+
+REA's settings can point these stores elsewhere. The rules observe literal defaults without reading the running shell's REA or XDG settings. The state and caches remain retained. Initial coverage is root metadata, so provider databases, analysis results, and archive contents stay opaque. For an override, inspect the exact path with `--retained-root`. [REA cache configuration](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/src/filesystem/cacheDirectory.ts), [REA cache and state ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/getting-started/installation.md#diagnose-update-and-remove).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
