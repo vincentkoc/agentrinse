@@ -44,6 +44,16 @@ Vitest can store every transform in a directory named after an indexed configura
 
 Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
 
+### REA build output
+
+Select a checkout and rule to measure its build output.
+
+```sh
+agentrinse storage --project /work/rea --rule rea.project-dist --measure --json --redact
+```
+
+This selects `dist/` under the supplied project. The report retains the directory and counts files within the shared entry budget. Symlinks and nested mounts are excluded. The rule leaves compiled code and archives unopened. `--at rea.project-dist=/work/output` observes the supplied root only. [REA build scripts](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/package.json).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.

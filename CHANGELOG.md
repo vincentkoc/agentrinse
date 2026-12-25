@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- Measure the compiled output of a selected REA checkout with `storage --project … --rule rea.project-dist --measure`.
+
 ### Changed
 
 - Explain why marked packs can still grow and how to check for a local commit without downloading it.

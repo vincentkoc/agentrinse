@@ -1,8 +1,11 @@
+import { reaProjectLocations } from "../rea/project-storage.js";
+
 export const projectTransformRule = "project.unverified-transform";
 export const projectTransformFilename = (name: string) => /^[0-9a-f]{40}$/u.test(name);
 
 // Explicit --at paths inspect root metadata only.
 export const suppliedLocations = [
+  ...reaProjectLocations,
   {
     id: "project.maintainer-reports",
     owner: "Project maintainer",
