@@ -2,6 +2,8 @@
 
 Run `agentrinse storage-rules` to find the stable ID and inspection method for a location. Run `agentrinse storage --json --redact` to inventory the default locations on this host. Both commands are read-only. The inventory reports what the process could observe, including missing paths, withheld mounts and incomplete measurements.
 
+The [REA storage audit](rea-storage-audit.md) maps REA's tooling and cleanup history to storage owners and inventory rules.
+
 A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root unless an allowlisted tree rule is named with `--measure`. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
 
 The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. OpenClaw cache inventory lists Crabbox staging and both PR dependency namespaces before recursively measuring their entries. Discovery and measurement charge the same budget. A discovered entry can be listed even when its measurement hits the cap. Higher budgets can take longer. Use `--rule` to focus on one location.
@@ -43,6 +45,16 @@ agentrinse storage --project /work/project --rule project.unverified-transform -
 Vitest can store every transform in a directory named after an indexed configuration, leaving only metadata at the cache root. The rule counts regular files named with 40 lowercase hexadecimal characters under `node_modules/.experimental-vitest-cache` and one level below it in directories such as `0-vitest.config.ts` or `1-test-vitest-vitest.unit.config.ts`. Other directories, deeper files, metadata and symlinks stay unmeasured. Ordinary `--project` and explicit `--at` observations still inspect only root metadata.
 
 Read `measurement.fileBytes` for the combined total. It includes the direct files reported in `fileBytes` and counts hard links once. Compare `measurement.lanes.complete` with `measurement.lanes.matched`. A complete root scan can still have incomplete directory counts. When `measurement.reason` is `entry-limit`, the total is a lower bound. Every name consumes the shared budget, which defaults to 20,000 entries and permits up to 1,000,000. The scan cannot establish producer ownership or reclaimable space.
+
+### REA provider storage
+
+Use `agentrinse storage-rules` to list the `rea.` rules on macOS and Linux. Name each location with `--rule`. For example, inspect the macOS Kuna export cache and Evidence store with:
+
+```sh
+agentrinse storage --rule rea.kuna-macos --rule rea.evidence-macos --json --redact
+```
+
+REA's settings can point these stores elsewhere. The rules observe literal defaults without reading the running shell's REA or XDG settings. The state and caches remain retained. Initial coverage is root metadata, so provider databases, analysis results, and archive contents stay opaque. For an override, inspect the exact path with `--retained-root`. [REA cache configuration](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/src/filesystem/cacheDirectory.ts), [REA cache and state ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/getting-started/installation.md#diagnose-update-and-remove).
 
 ### Caller-selected REA storage
 
