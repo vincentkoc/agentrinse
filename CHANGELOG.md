@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Inspect default REA provider caches, retained Evidence, and legacy state by selecting their storage rules.
+
 - Measure the compiled output of a selected REA checkout with `storage --project … --rule rea.project-dist --measure`.
 
 ### Changed
