@@ -2,6 +2,8 @@
 
 Run `agentrinse storage-rules` to find the stable ID and inspection method for a location. Run `agentrinse storage --json --redact` to inventory the default locations on this host. Both commands are read-only. The inventory reports what the process could observe, including missing paths, withheld mounts and incomplete measurements.
 
+The [REA storage audit](rea-storage-audit.md) maps REA's tooling and cleanup history to storage owners and inventory rules.
+
 A `direct` observation counts immediate regular files and directories. A `retained` observation checks only the root unless an allowlisted tree rule is named with `--measure`. Image observations report logical size and allocated blocks. Byte counts are decimal strings. Use `--measure` on a catalog entry with `treeMeasurement: true` for a bounded traversal of its eligible descendants. An overridden package store can live elsewhere. Use its producer to resolve the effective path.
 
 The shared storage scan budget defaults to 20,000 entries. For larger inventories, set `--max-entries` to an integer from 1 to 1,000,000. With `--measure`, direct catalog scans run before recursive catalog cache measurements. OpenClaw cache inventory lists Crabbox staging and both PR dependency namespaces before recursively measuring their entries. Discovery and measurement charge the same budget. A discovered entry can be listed even when its measurement hits the cap. Higher budgets can take longer. Use `--rule` to focus on one location.
