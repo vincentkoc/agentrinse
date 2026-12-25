@@ -10,6 +10,8 @@ The project follows semantic versioning after its first supported release.
 
 - Inspect default REA provider caches, retained Evidence, and legacy state by selecting their storage rules.
 
+- Inspect exact retained REA browser profiles, fixtures, provider workspaces, Evidence, and custom Kuna paths by root metadata.
+
 ### Changed
 
 - Explain why marked packs can still grow and how to check for a local commit without downloading it.

@@ -56,6 +56,12 @@ agentrinse storage --rule rea.kuna-macos --rule rea.evidence-macos --json --reda
 
 REA's settings can point these stores elsewhere. The rules observe literal defaults without reading the running shell's REA or XDG settings. The state and caches remain retained. Initial coverage is root metadata, so provider databases, analysis results, and archive contents stay opaque. For an override, inspect the exact path with `--retained-root`. [REA cache configuration](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/src/filesystem/cacheDirectory.ts), [REA cache and state ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/getting-started/installation.md#diagnose-update-and-remove).
 
+### Caller-selected REA storage
+
+Select an exact retained path with `--at`, for example `agentrinse storage --at rea.browser-profile=/work/run/profile --json --redact`. Use `rea.fixture` for one verifier workspace, `rea.analysis-workspace` for a provider database or working directory, `rea.evidence` for saved results, and `rea.kuna-custom` for a configured Kuna export root.
+
+These rules observe root metadata. `--measure` leaves their contents opaque. REA's session and fixture owners can establish which processes, saved edits, and durable results still depend on those paths. [REA lifecycle audit](https://github.com/morluto/rea/issues/4227), [browser profile residue](https://github.com/morluto/rea/issues/4659), [REA temporary fixture ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/CONTRIBUTING.md#temporary-files-and-diagnostics).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.

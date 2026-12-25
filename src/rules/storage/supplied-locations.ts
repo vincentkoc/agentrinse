@@ -4,6 +4,31 @@ export const projectTransformFilename = (name: string) => /^[0-9a-f]{40}$/u.test
 // Explicit --at paths inspect root metadata only.
 export const suppliedLocations = [
   {
+    id: "rea.browser-profile",
+    owner: "REA browser session",
+    reason: "A scenario profile can contain cookies, history, credentials, or live browser state.",
+  },
+  {
+    id: "rea.fixture",
+    owner: "REA verifier",
+    reason: "A test fixture remains with the process or recovery path that created it.",
+  },
+  {
+    id: "rea.analysis-workspace",
+    owner: "REA analysis provider",
+    reason: "Provider workspaces can contain the only saved analysis database or unsaved edits.",
+  },
+  {
+    id: "rea.evidence",
+    owner: "REA investigation",
+    reason: "Caller-selected Evidence, captures, and exports are retained analysis results.",
+  },
+  {
+    id: "rea.kuna-custom",
+    owner: "REA Kuna provider",
+    reason: "A configured export root may mix caller material with provider files.",
+  },
+  {
     id: "project.maintainer-reports",
     owner: "Project maintainer",
     reason: "Retained project maintenance reports",
