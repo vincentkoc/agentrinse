@@ -66,6 +66,12 @@ agentrinse storage --project /work/rea --rule rea.project-dist --measure --json 
 
 This selects `dist/` under the supplied project. The report retains the directory and counts files within the shared entry budget. Symlinks and nested mounts are excluded. The rule leaves compiled code and archives unopened. `--at rea.project-dist=/work/output` observes the supplied root only. [REA build scripts](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/package.json).
 
+### REA build caches
+
+Name `rea.project-turbo-cache` for `.turbo/cache/` or `rea.project-ci-build-cache` for `.cache/ci-build-cache/`. Supply `--project` and `--measure` for a bounded byte count of the selected cache.
+
+The paths belong to the checkout's build and CI tooling. REA retains its command-lock database in a separate `.cache/rea-command-locks/` directory. GitHub Actions owns remote cache retention. [REA build cache](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/scripts/ci/portable-build-cache.mjs), [REA command locks](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/CONTRIBUTING.md#temporary-files-and-diagnostics).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
