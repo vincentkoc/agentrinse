@@ -66,6 +66,19 @@ agentrinse storage --project /work/rea --rule rea.project-dist --measure --json 
 
 This selects `dist/` under the supplied project. The report retains the directory and counts files within the shared entry budget. Symlinks and nested mounts are excluded. The rule leaves compiled code and archives unopened. `--at rea.project-dist=/work/output` observes the supplied root only. [REA build scripts](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/package.json).
 
+### REA website and test reports
+
+Use `--project` with a rule from this table and `--measure` to count file sizes.
+
+| Rule                    | Path                    |
+| ----------------------- | ----------------------- |
+| `rea.project-site`      | `website/_site/`        |
+| `rea.project-docs-site` | `docs/.vitepress/dist/` |
+| `rea.project-coverage`  | `coverage/`             |
+| `rea.project-mutation`  | `reports/mutation/`     |
+
+The report retains the directories and leaves their contents unopened. Build previews and deployed site inputs may still reference these paths. Coverage and mutation reports can be evidence for an active review. [REA generated paths](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/.gitignore), [REA test outputs](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/development/testing.md).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
