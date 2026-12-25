@@ -40,7 +40,7 @@ export function selectStorageLocations(
     if (isPathInside(project, home) || project === dirname(project))
       throw new Error("Select a specific project");
     return suppliedLocations.flatMap((rule) =>
-      "projectRelative" in rule && (rules.size ? rules.has(rule.id) : !("projectTree" in rule))
+      "projectRelative" in rule && (!("projectTree" in rule) || rules.has(rule.id))
         ? [
             {
               project,

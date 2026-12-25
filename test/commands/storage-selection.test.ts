@@ -488,8 +488,8 @@ it("measures explicitly selected REA build output within the project and entry b
     (await inventoryStorage(projectOptions, deps)).data.areas.some((area) => area.rule === rule),
   ).toBe(false);
   const result = await inventoryStorage(options, deps);
-  expect(result.data.areas).toHaveLength(1);
-  expect(result.data.areas[0]).toMatchObject({
+  const output = result.data.areas.find((area) => area.rule === rule);
+  expect(output).toMatchObject({
     rule,
     path: dist,
     scope: "retained",
@@ -501,6 +501,12 @@ it("measures explicitly selected REA build output within the project and entry b
     },
   });
   expect(result.data.reclaimableBytes).toBeNull();
+  const mixed = await inventoryStorage({ ...projectOptions, rule: ["npm.content"] }, deps);
+  expect(mixed.data.areas.map((area) => area.rule)).toEqual([
+    "npm.content",
+    "project.vendor",
+    "project.unverified-transform",
+  ]);
   const limited = await inventoryStorage({ ...options, maxEntries: "1" }, deps);
   expect(limited.data.areas[0]?.measurement).toMatchObject({ reason: "entry-limit" });
   const supplied = await inventoryStorage({ home, at: [rule + "=" + dist], measure: true }, deps);
