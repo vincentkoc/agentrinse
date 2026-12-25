@@ -12,6 +12,8 @@ The project follows semantic versioning after its first supported release.
 
 - Measure the compiled output of a selected REA checkout with `storage --project … --rule rea.project-dist --measure`.
 
+- Measure generated REA and VitePress sites, coverage, and Stryker reports in a selected checkout.
+
 ### Changed
 
 - Explain why marked packs can still grow and how to check for a local commit without downloading it.
