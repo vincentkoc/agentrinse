@@ -12,6 +12,8 @@ The project follows semantic versioning after its first supported release.
 
 - Measure the compiled output of a selected REA checkout with `storage --project … --rule rea.project-dist --measure`.
 
+- Measure REA's default Hopper release archives, macOS helpers, and desktop build caches with a named storage rule.
+
 ### Changed
 
 - Explain why marked packs can still grow and how to check for a local commit without downloading it.

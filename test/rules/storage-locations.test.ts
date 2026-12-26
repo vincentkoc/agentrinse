@@ -18,7 +18,7 @@ it("gives each catalog rule a unique ID and each platform one literal path per l
   for (const rule of catalog.locations) {
     if (rule.scope !== "direct" && rule.treeMeasurement) {
       expect(rule.scope).toBe("retained");
-      expect(rule.selection).toBe("system");
+      expect(["system", "explicit"]).toContain(rule.selection);
     }
     if (rule.selection === "system") expect(rule.scope).toBe("retained");
   }

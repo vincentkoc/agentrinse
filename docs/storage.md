@@ -54,7 +54,9 @@ Use `agentrinse storage-rules` to list the `rea.` rules on macOS and Linux. Name
 agentrinse storage --rule rea.kuna-macos --rule rea.evidence-macos --json --redact
 ```
 
-REA's settings can point these stores elsewhere. The rules observe literal defaults without reading the running shell's REA or XDG settings. The state and caches remain retained. Initial coverage is root metadata, so provider databases, analysis results, and archive contents stay opaque. For an override, inspect the exact path with `--retained-root`. [REA cache configuration](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/src/filesystem/cacheDirectory.ts), [REA cache and state ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/getting-started/installation.md#diagnose-update-and-remove).
+REA's settings can point these stores elsewhere. The rules observe literal defaults without reading the running shell's REA or XDG settings. Kuna exports, Evidence, and legacy data remain opaque. For an override, inspect the exact path with `--retained-root`. [REA cache configuration](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/src/filesystem/cacheDirectory.ts), [REA cache and state ownership](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/docs/getting-started/installation.md#diagnose-update-and-remove).
+
+Use `--measure` with `rea.process-helper`, `rea.hopper-releases`, or the corresponding `rea.build-computer-macos` or `rea.build-computer-linux` rule. Measurement counts file metadata within the shared entry budget. The report keeps the cache retained and leaves physical reclaim unknown.
 
 ### REA build output
 
