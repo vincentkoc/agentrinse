@@ -469,3 +469,66 @@ it("applies profile rules, skips off-platform locations without broadening, and 
   expect(explicit.areas).toEqual([]);
   expect(explicit.prDependencies.reviewAgeMinutes).toBe(4320);
 });
+
+it("measures explicitly selected REA build output within the project and entry budget", async () => {
+  const { home, deps } = await fixture();
+  const project = join(home, "project");
+  const dist = join(project, "dist");
+  const other = join(home, "outside");
+  await mkdir(join(dist, "nested"), { recursive: true });
+  await mkdir(other);
+  await writeFile(join(dist, "nested", "generated.js"), "build");
+  await link(join(dist, "nested", "generated.js"), join(dist, "hardlink"));
+  await writeFile(join(other, "unmeasured"), "outside");
+  await symlink(other, join(dist, "linked"), "dir");
+  const rule = "rea.project-dist";
+  const projectOptions = { home, project: [project], measure: true };
+  const options = { ...projectOptions, rule: [rule] };
+  expect(
+    (await inventoryStorage(projectOptions, deps)).data.areas.some((area) => area.rule === rule),
+  ).toBe(false);
+  const result = await inventoryStorage(options, deps);
+  const output = result.data.areas.find((area) => area.rule === rule);
+  expect(output).toMatchObject({
+    rule,
+    path: dist,
+    scope: "retained",
+    coverage: "tree-partial",
+    measurement: {
+      extent: "lower-bound",
+      excluded: 1,
+      fileBytes: { files: 1, logicalBytes: "5" },
+    },
+  });
+  expect(result.data.reclaimableBytes).toBeNull();
+  const mixed = await inventoryStorage({ ...projectOptions, rule: ["npm.content"] }, deps);
+  expect(mixed.data.areas.map((area) => area.rule)).toEqual([
+    "npm.content",
+    "project.vendor",
+    "project.unverified-transform",
+  ]);
+  const limited = await inventoryStorage({ ...options, maxEntries: "1" }, deps);
+  expect(limited.data.areas[0]?.measurement).toMatchObject({ reason: "entry-limit" });
+  const supplied = await inventoryStorage({ home, at: [rule + "=" + dist], measure: true }, deps);
+  expect(supplied.data.areas[0]).toMatchObject({ coverage: "stat-only", scope: "retained" });
+  expect(supplied.data.areas[0]).not.toHaveProperty("measurement");
+});
+
+it("does not measure REA output when the selected tree moved to a different mount or a symlink", async () => {
+  const { home, deps } = await fixture();
+  const project = join(home, "project");
+  const dist = join(project, "dist");
+  const options = { home, project: [project], rule: ["rea.project-dist"], measure: true };
+  await mkdir(dist, { recursive: true });
+  const mounted = {
+    ...deps,
+    readMounts: async () => {
+      const mounts = await deps.readMounts();
+      return [...mounts, { ...mounts[0]!, path: dist }];
+    },
+  };
+  expect((await inventoryStorage(options, mounted)).data.areas[0]?.coverage).toBe("mount-boundary");
+  await rename(dist, join(project, "dist-old"));
+  await symlink(join(project, "dist-old"), dist, "dir");
+  expect((await inventoryStorage(options, deps)).data.areas[0]?.coverage).toBe("linked");
+});
