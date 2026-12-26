@@ -10,6 +10,8 @@ The project follows semantic versioning after its first supported release.
 
 - Inspect default REA provider caches, retained Evidence, and legacy state by selecting their storage rules.
 
+- Measure the compiled output of a selected REA checkout with `storage --project … --rule rea.project-dist --measure`.
+
 - Measure REA's default Hopper release archives, macOS helpers, and desktop build caches with a named storage rule.
 
 ### Changed

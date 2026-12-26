@@ -33,13 +33,14 @@ export function selectStorageLocations(
     };
   });
   const projects = [...new Set((options.project ?? []).map(literal))];
+  const rules = new Set(options.rule);
   if (projects.length + supplied.length > 64)
     throw new Error("At most 64 explicit storage paths are supported");
   const projectAreas = projects.flatMap((project) => {
     if (isPathInside(project, home) || project === dirname(project))
       throw new Error("Select a specific project");
     return suppliedLocations.flatMap((rule) =>
-      "projectRelative" in rule
+      "projectRelative" in rule && (!("projectTree" in rule) || rules.has(rule.id))
         ? [
             {
               project,
@@ -48,12 +49,12 @@ export function selectStorageLocations(
               reason: rule.reason,
               path: join(project, rule.projectRelative),
               scope: "retained" as const,
+              measureTree: "projectTree" in rule,
             },
           ]
         : [],
     );
   });
-  const rules = new Set(options.rule);
   const explicitLocations = Boolean(
     rules.size || supplied.length || projectAreas.length || options.system,
   );

@@ -298,7 +298,7 @@ export async function inventoryStorage(
     areas.push(await collectGoBuildCache(goBuildCache, mounts, budget, refresh, pathKey));
   for (const observation of catalogAreas)
     areas.push(typeof observation === "function" ? await observation() : observation);
-  for (const { project, ...retainedArea } of projectAreas) {
+  for (const { project, measureTree, ...retainedArea } of projectAreas) {
     if (!selected("retained")) continue;
     const measureFiles =
       options.measure &&
@@ -318,7 +318,7 @@ export async function inventoryStorage(
         filesystem: coveringMount(area.path, mounts)?.filesystem ?? null,
       });
     } else {
-      areas.push(await observeArea(area, mounts, budget));
+      areas.push(await observeArea(area, mounts, budget, options.measure && measureTree));
     }
   }
   for (const area of supplied) {

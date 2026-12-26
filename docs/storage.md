@@ -58,6 +58,16 @@ REA's settings can point these stores elsewhere. The rules observe literal defau
 
 Use `--measure` with `rea.process-helper`, `rea.hopper-releases`, or the corresponding `rea.build-computer-macos` or `rea.build-computer-linux` rule. Measurement counts file metadata within the shared entry budget. The report keeps the cache retained and leaves physical reclaim unknown.
 
+### REA build output
+
+Select a checkout and rule to measure its build output.
+
+```sh
+agentrinse storage --project /work/rea --rule rea.project-dist --measure --json --redact
+```
+
+This selects `dist/` under the supplied project. The report retains the directory and counts files within the shared entry budget. Symlinks and nested mounts are excluded. The rule leaves compiled code and archives unopened. `--at rea.project-dist=/work/output` observes the supplied root only. [REA build scripts](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/package.json).
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.
