@@ -81,6 +81,36 @@ async function snapshotTree(root: string) {
 describe("git-inventory", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("preserves Git observations when the requested GWT ledger is absent", async () => {
+    const { options } = await setup();
+    const report = (ledger: string, json = true) =>
+      executeGitInventory(
+        { ...options, json, redact: true, gwtStatusStdin: true },
+        {
+          mounts,
+          input: input({
+            schema: "gwt-finish-inventory.v1",
+            source: "gwt finish-status --all --read-only --inventory-json",
+            ledger,
+            records: [],
+          }),
+        },
+      );
+    const present = JSON.parse(await report("present"));
+    expect(present.status).toBe("ok");
+    expect(present.data.summary.gwtLedger).toBe("present");
+    const absent = JSON.parse(await report("absent"));
+    expect(absent.status).toBe("degraded");
+    expect(absent.data.summary).toMatchObject({
+      commonStores: 1,
+      gwtEvidence: "inventory-v1",
+      gwtLedger: "absent",
+    });
+    expect(absent.data.reclaimableBytes).toBeNull();
+    expect(await report("absent", false)).toContain("Ledger absent");
+    await expect(report("invalid")).rejects.toThrow("gwt-finish-inventory.v1");
+  });
+
   it("counts only stable empty and complete headers, without opening object bodies or aliases", async () => {
     const { repo, options } = await setup();
     const pack = join(repo, ".git", "objects", "pack");
@@ -1284,8 +1314,14 @@ describe("git-inventory", () => {
       source: "gwt finish-status --all --read-only --inventory-json",
       records: [r],
     });
+    await expect(census({ ...projected(row), ledger: "absent" })).rejects.toThrow(
+      "gwt-finish-inventory.v1",
+    );
     afterLooseScan(() => writeFile(join(repo, ".git", "FETCH_HEAD"), "unrelated update"));
-    expect((await census(projected(row))).data.summary.nativeCloseoutReview).toBe(1);
+    expect((await census(projected(row))).data.summary).toMatchObject({
+      gwtLedger: null,
+      nativeCloseoutReview: 1,
+    });
     const broken = join(repo, ".git", "worktrees", "malformed");
     await mkdir(broken);
     await writeFile(join(broken, "gitdir"), "invalid");
@@ -1337,7 +1373,11 @@ describe("git-inventory", () => {
           },
         ])
       ).data.summary,
-    ).toMatchObject({ gwtEvidence: "legacy-signoff-only", nativeCloseoutReview: null });
+    ).toMatchObject({
+      gwtEvidence: "legacy-signoff-only",
+      gwtLedger: null,
+      nativeCloseoutReview: null,
+    });
   });
   it("preserves known owners and withholds pair conclusions when the shared file budget ends", async () => {
     const { repo, parent, options } = await setup();

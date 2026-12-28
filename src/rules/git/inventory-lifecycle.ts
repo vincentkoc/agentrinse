@@ -48,18 +48,25 @@ const projected = z.object({
 const envelope = z.object({
   schema: z.literal("gwt-finish-inventory.v1"),
   source: z.literal("gwt finish-status --all --read-only --inventory-json"),
+  ledger: z.enum(["present", "absent"]).optional(),
   records: z.array(projected).max(100000),
 });
 type Row = z.infer<typeof projected>;
 export type GitLifecycleInput = {
   mode: "not-supplied" | "legacy-signoff-only" | "inventory-v1";
+  ledger: "present" | "absent" | null;
   legacy: Map<string, GwtStatus[]>;
   rows: Map<string, Row[]>;
 };
 export async function gitLifecycleInput(
   input?: AsyncIterable<Uint8Array>,
 ): Promise<GitLifecycleInput> {
-  const result: GitLifecycleInput = { mode: "not-supplied", legacy: new Map(), rows: new Map() };
+  const result: GitLifecycleInput = {
+    mode: "not-supplied",
+    ledger: null,
+    legacy: new Map(),
+    rows: new Map(),
+  };
   if (!input) return result;
   const value = await readGwtInput(input);
   if (Array.isArray(value)) {
@@ -70,7 +77,12 @@ export async function gitLifecycleInput(
   const parsed = envelope.safeParse(value);
   if (!parsed.success)
     throw new Error("Expected a gwt-finish-inventory.v1 envelope or a native finish-status array");
+  if (parsed.data.ledger === "absent" && parsed.data.records.length > 0)
+    throw new Error(
+      "A gwt-finish-inventory.v1 envelope with an absent ledger cannot contain records",
+    );
   result.mode = "inventory-v1";
+  result.ledger = parsed.data.ledger ?? null;
   for (const row of parsed.data.records) {
     const group = result.rows.get(row.worktree) ?? [];
     group.push(row);

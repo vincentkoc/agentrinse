@@ -634,6 +634,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       ]),
     ),
     gwtEvidence: statuses.mode,
+    gwtLedger: statuses.ledger,
     gwtPathCoverage,
     unreportedGwtLocks:
       statuses.mode === "inventory-v1"
@@ -702,6 +703,7 @@ export async function executeWorktreesCommand(
   const report = await inventoryWorktrees(options, dependencies);
   const { startedAt, ...data } = report;
   const status =
+    data.summary.gwtLedger === "absent" ||
     (options.root.length && data.roots.some((root) => root.status !== "available")) ||
     data.openClawPrWorktrees?.some(
       (report) =>
@@ -735,7 +737,7 @@ export async function executeWorktreesCommand(
       `Worktree inventory (${status}): ${summary.registeredLinked} registered linked, ${summary.standalone} standalone, ${summary.unresolved} unresolved, ${summary.missing} missing (${summary.historicalMissing} historical).`,
       `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
-      `GWT evidence: ${summary.gwtEvidence}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
+      `GWT evidence: ${summary.gwtEvidence}. Ledger ${summary.gwtLedger ?? "unknown"}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
       ...(summary.gwtPathCoverage
         ? [
             `GWT path coverage: ${summary.gwtPathCoverage.suppliedPaths} supplied, ${summary.gwtPathCoverage.representedPaths} represented, ${summary.gwtPathCoverage.unrepresentedSelectedPaths} unrepresented under selected roots, ${summary.gwtPathCoverage.outsideSelectedPaths} outside selected roots.`,

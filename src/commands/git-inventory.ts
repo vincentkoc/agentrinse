@@ -390,12 +390,14 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
           ? registrations.filter((r) => r.nativeReview === "review-native-closeout").length
           : null,
       gwtEvidence: statuses.mode,
+      gwtLedger: statuses.ledger,
       unmatchedGwtPaths: [...statuses.rows.keys(), ...statuses.legacy.keys()].filter(
         (p) => !counts.has(p),
       ).length,
       conflictingRegistrations,
     };
   const status =
+    summary.gwtLedger === "absent" ||
     summary.partialOwners ||
     conflictingRegistrations ||
     bytes.changedIdentitiesOmitted ||
@@ -470,7 +472,7 @@ export async function executeGitInventory(
           ) ?? [],
     ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
-    `GWT evidence: ${s.gwtEvidence}; native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
+    `GWT evidence: ${s.gwtEvidence}. Ledger ${s.gwtLedger ?? "unknown"}. Native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
     `Temporary pack metadata age: ${age.over48h.files} distinct inodes over 48 hours (${age.over48h.allocatedBytes} allocated bytes), ${age.within48h.files} within 48 hours (${age.within48h.allocatedBytes} allocated bytes), ${age.unknown.files} unknown (${age.unknown.allocatedBytes} allocated bytes).`,
     `Single-link temporary packs over 48 hours: ${age.singleLinkOver48h.files} inodes, ${age.singleLinkOver48h.allocatedBytes} allocated bytes.`,
     ...Object.entries(b.byKind).map(
