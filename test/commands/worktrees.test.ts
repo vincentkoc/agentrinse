@@ -47,13 +47,11 @@ afterEach(async () => {
 });
 
 const input = (rows: unknown) => Readable.from([Buffer.from(JSON.stringify(rows))]);
-const compactGwt = (...records: unknown[]) =>
-  input({
-    schema: "gwt-finish-inventory.v1",
-    source: "gwt finish-status --all --read-only --inventory-json",
-    ledger: "present",
-    records,
-  });
+const projection = {
+  schema: "gwt-finish-inventory.v1",
+  source: "gwt finish-status --all --read-only --inventory-json",
+};
+const compactGwt = (...records: unknown[]) => input({ ...projection, ledger: "present", records });
 const status = (worktree: string, state = "finished") => ({
   worktree,
   state,
@@ -78,6 +76,7 @@ describe("worktree inventory", () => {
         roots: [{ path: root, status: "available" }],
         summary: {
           gwtEvidence: "inventory-v1",
+          gwtLedger: "present",
           gwtPathCoverage: {
             suppliedPaths: 0,
             representedPaths: 0,
@@ -90,9 +89,36 @@ describe("worktree inventory", () => {
       },
     });
     const legacy = await inventoryWorktrees(options, { input: input([]) });
+    expect(legacy.summary.gwtLedger).toBeNull();
     expect(legacy.summary.gwtPathCoverage).toEqual(JSON.parse(json).data.summary.gwtPathCoverage);
     const notSupplied = await inventoryWorktrees({ ...options, gwtStatusStdin: false });
+    expect(notSupplied.summary.gwtLedger).toBeNull();
     expect(notSupplied.summary.gwtPathCoverage).toBeNull();
+  });
+
+  it("distinguishes an absent GWT ledger from zero paths without discarding the scan", async () => {
+    const home = await fixture();
+    const root = join(home, "managed");
+    await mkdir(root);
+    const options = { home, root: [root], repo: [], redact: true, gwtStatusStdin: true };
+    const report = (ledger: unknown, json = true) =>
+      executeWorktreesCommand(
+        { ...options, json },
+        { input: input({ ...projection, ledger, records: [] }) },
+      );
+    const absent = JSON.parse(await report("absent"));
+    expect(absent.status).toBe("degraded");
+    expect(absent.data.roots[0].status).toBe("available");
+    expect(absent.data.summary).toMatchObject({
+      gwtEvidence: "inventory-v1",
+      gwtLedger: "absent",
+      gwtPathCoverage: { suppliedPaths: 0 },
+    });
+    expect(await report("absent", false)).toContain("Ledger absent");
+    expect(JSON.parse(await report(undefined)).data.summary.gwtLedger).toBeNull();
+    for (const invalid of [null, false, "unknown"]) {
+      await expect(report(invalid)).rejects.toThrow("gwt-finish-inventory.v1");
+    }
   });
 
   it.each(["legacy", "compact"])(
@@ -330,6 +356,22 @@ describe("worktree inventory", () => {
       lifecycle: "unreported",
       disposition: "retain",
     });
+    for (const redact of [false, true]) {
+      const absent = JSON.parse(
+        await executeWorktreesCommand(
+          { ...options, redact },
+          { input: input({ ...projection, ledger: "absent", records: [] }) },
+        ),
+      );
+      expect(absent.status).toBe("degraded");
+      expect(absent.data.summary).toMatchObject({ gwtLedger: "absent", unreportedGwtLocks: 1 });
+      expect(absent.data.entries[0]).toMatchObject({
+        kind: "registered-linked",
+        lifecycle: "unreported",
+        gwtLock: true,
+        disposition: "retain",
+      });
+    }
     for (const gwtStatusStdin of [false, true]) {
       const provisional = await inventoryWorktrees(
         { ...options, gwtStatusStdin },

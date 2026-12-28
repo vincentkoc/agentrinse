@@ -210,7 +210,16 @@ checkout's per-repository parent as `project_directory`. Use
 in the guarded pipeline above. An `ok` result covers that selection only and
 does not resolve other rows or authorize deletion.
 
-In `worktrees`, `summary.gwtEvidence` identifies `inventory-v1` input.
+In both commands, `summary.gwtEvidence` identifies the input format.
+For `inventory-v1`, check `summary.gwtLedger` before interpreting zero paths.
+A `present` ledger can be empty. An `absent` ledger means GWT found no ledger.
+The report is then `degraded` and keeps its independent filesystem observations.
+Check the selected host, account and GWT state directory before relying on
+the counts. An absent ledger with records or an invalid marker is rejected.
+Older projections without the marker, legacy arrays and runs without GWT input
+report `null` for ledger availability.
+
+In `worktrees`, `inventory-v1` supplies the lifecycle records.
 `projectedOwners` counts owners within the selected roots. `finishedEvidence`
 compares signoffs with HEAD and the enrollment lock. Use `git-inventory`
 to check directory identity. Legacy status arrays supply only provisional
@@ -231,7 +240,8 @@ four zero counts.
 `suppliedPaths = representedPaths + unrepresentedSelectedPaths + outsideSelectedPaths`.
 Overlapping roots count each path once. These counts require no extra inspection
 and disclose no omitted paths. A represented path still needs its own identity
-and lifecycle checks. Selection, report status and cleanup eligibility stay unchanged.
+and lifecycle checks. Coverage gaps alone leave selection, report status and
+cleanup eligibility unchanged.
 
 `summary.unreportedGwtLocks` separately counts observed present, registered-linked
 checkouts with a native GWT lock and no row in supplied `inventory-v1` evidence.
