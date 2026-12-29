@@ -953,8 +953,9 @@ macOS implementation:
 
 Linux implementation:
 
-- prefer `/proc/<pid>/cwd` and `/proc/<pid>/fd`
-- handle permission failures as unknown ownership
+- inspect same-user `/proc/<pid>/cwd`, `/proc/<pid>/exe`, and `/proc/<pid>/fd`
+- retain observable holders independently when another source is unavailable
+- when no holder is observed, fall back to `lsof` for incomplete scans and protect unknown ownership
 
 Windows implementation:
 

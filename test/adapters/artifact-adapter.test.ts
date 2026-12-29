@@ -250,20 +250,27 @@ describe("ArtifactAuditAdapter", () => {
     });
   });
 
-  it("protects an artifact owned by a live process", async () => {
-    const { context, adapter, artifact } = await fixture({
-      status: "busy",
-      matches: [{ pid: 42, source: "cwd", path: "/fixture" }],
-    });
-    const probe = await adapter.probe(context);
-    const collection = await adapter.collect(context, probe);
-    const finding = await adapter.classify(context, collection.resources[0]!);
+  it.each(["cwd", "exe"] as const)(
+    "protects an artifact held through process %s",
+    async (source) => {
+      const { context, adapter, artifact } = await fixture({
+        status: "busy",
+        matches: [{ pid: 42, source, path: "/fixture" }],
+      });
+      const probe = await adapter.probe(context);
+      const collection = await adapter.collect(context, probe);
+      const finding = await adapter.classify(context, collection.resources[0]!);
 
-    expect(artifact).toContain("node_modules");
-    expect(finding.state).toBe("protected");
-    expect(finding.roots[0]?.code).toBe("live-process");
-    expect(finding.candidateActions).toEqual([]);
-  });
+      expect(artifact).toContain("node_modules");
+      expect(finding.state).toBe("protected");
+      expect(finding.roots[0]?.code).toBe("live-process");
+      expect(finding.candidateActions).toEqual([]);
+      expect(finding.facts.processOwnership).toEqual({
+        status: "busy",
+        matches: [{ pid: 42, source, path: "/fixture" }],
+      });
+    },
+  );
 
   it("suppresses actions inside a rooted worktree", async () => {
     const { context, projectRoot } = await fixture();

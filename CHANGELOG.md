@@ -10,6 +10,10 @@ The project follows semantic versioning after its first supported release.
 
 - Find native checks for macOS Content Caching in `storage-rules` without scanning the cache.
 
+### Fixed
+
+- Protect Linux artifacts and worktrees containing a running executable even when its working directory and open descriptors are elsewhere. Keep observable process holders when another ownership source is inaccessible or disappears, including paths with a literal ` (deleted)` suffix.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

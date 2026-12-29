@@ -10,7 +10,7 @@ const DEFAULT_PROCESS_OWNERSHIP_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 export type ProcessPathMatch = {
   pid: number;
-  source: "cwd" | "fd";
+  source: "cwd" | "exe" | "fd";
   path: string;
 };
 
@@ -148,6 +148,14 @@ async function inspectLinux(
 
   const matches: ProcessPathMatch[] = [];
   let incomplete = false;
+  const matchesTarget = (path: string): boolean =>
+    isAbsolute(path) && (exactFile ? path === target : isPathInside(target, path));
+  const matchingProcPath = (value: string): string | undefined => {
+    const path = cleanProcLink(value);
+    // The kernel's deletion marker is also a valid literal filename suffix.
+    // Prefer deleted-target provenance, but do not discard a matching raw path.
+    return matchesTarget(path) ? path : matchesTarget(value) ? value : undefined;
+  };
   // Read names only. procfs reports DT_UNKNOWN for a PID whose task is
   // exiting, and `withFileTypes` then lstat()s that entry; if the process is
   // already gone the whole readdir rejects with ENOENT. A vanished PID is
@@ -169,17 +177,34 @@ async function inspectLinux(
       if (processUid !== uid) {
         continue;
       }
-
-      const cwd = cleanProcLink(await readlink(resolve(processRoot, "cwd")));
-      if (isPathInside(target, cwd)) {
-        matches.push({ pid, source: "cwd", path: cwd });
+    } catch (error) {
+      if (!isGone(error)) {
+        incomplete = true;
       }
+      continue;
+    }
 
+    // These proc links can disappear or become unreadable independently. Keep
+    // every observable holder even when another source cannot be inspected.
+    for (const source of ["cwd", "exe"] as const) {
+      try {
+        const path = matchingProcPath(await readlink(resolve(processRoot, source)));
+        if (path !== undefined) {
+          matches.push({ pid, source, path });
+        }
+      } catch (error) {
+        if (!isGone(error)) {
+          incomplete = true;
+        }
+      }
+    }
+
+    try {
       const descriptors = await readdir(resolve(processRoot, "fd"));
       for (const descriptor of descriptors) {
         try {
-          const path = cleanProcLink(await readlink(resolve(processRoot, "fd", descriptor)));
-          if (isAbsolute(path) && isPathInside(target, path)) {
+          const path = matchingProcPath(await readlink(resolve(processRoot, "fd", descriptor)));
+          if (path !== undefined) {
             matches.push({ pid, source: "fd", path });
           }
         } catch (error) {

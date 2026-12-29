@@ -41,7 +41,7 @@ cleanup.
 Linux is Tier 2 for `1.2.0`.
 
 - provider, Git, Docker, and configured artifact inventory
-- same-user `/proc` process ownership inspection
+- same-user `/proc` working-directory, executable-path, and descriptor ownership inspection
 - `lsof` fallback when procfs is incomplete or restricted
 - safe configured artifact apply
 - recoverable linked-worktree quarantine, undo, and purge

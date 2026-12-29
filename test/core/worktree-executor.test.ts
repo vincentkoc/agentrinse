@@ -648,44 +648,47 @@ describe("executeWorktreeQuarantine", () => {
     ).toBe(true);
   });
 
-  it("stops when a process acquires the worktree at the mutation boundary", async () => {
-    const fixture = await gitFixture();
-    const quarantineDirectory = join(fixture.home, "state", "quarantine");
-    const entryId = "entry-process-race";
-    const runId = "run-process-race";
+  it.each(["cwd", "exe"] as const)(
+    "stops when process %s holds the worktree at mutation",
+    async (source) => {
+      const fixture = await gitFixture();
+      const quarantineDirectory = join(fixture.home, "state", "quarantine");
+      const entryId = "entry-process-race";
+      const runId = "run-process-race";
 
-    await expect(
-      executeWorktreeQuarantine(fixture.action, {
-        runId,
-        entryId,
-        quarantineDirectory,
-        dependencies: {
-          ...idle,
-          runGit: fixture.runGit,
-          processProbe: async () => ({
-            status: "busy",
-            matches: [{ pid: 123, source: "cwd", path: fixture.linked }],
-          }),
-          mountProbe: async () => ({ status: "clear", paths: [] }),
-        },
-      }),
-    ).rejects.toMatchObject({
-      name: WorktreeExecutionError.name,
-      outcome: "skipped-stale",
-    });
+      await expect(
+        executeWorktreeQuarantine(fixture.action, {
+          runId,
+          entryId,
+          quarantineDirectory,
+          dependencies: {
+            ...idle,
+            runGit: fixture.runGit,
+            processProbe: async () => ({
+              status: "busy",
+              matches: [{ pid: 123, source, path: fixture.linked }],
+            }),
+            mountProbe: async () => ({ status: "clear", paths: [] }),
+          },
+        }),
+      ).rejects.toMatchObject({
+        name: WorktreeExecutionError.name,
+        outcome: "skipped-stale",
+      });
 
-    expect(await missing(fixture.linked)).toBe(false);
-    expect(await missing(worktreeQuarantinePath(fixture.action, entryId))).toBe(true);
-    await expect(
-      fixture.runGit([
-        "--git-dir",
-        fixture.action.target.repositoryCommonDir,
-        "rev-parse",
-        "--verify",
-        worktreeRecoveryRef(fixture.action, runId),
-      ]),
-    ).rejects.toThrow();
-  });
+      expect(await missing(fixture.linked)).toBe(false);
+      expect(await missing(worktreeQuarantinePath(fixture.action, entryId))).toBe(true);
+      await expect(
+        fixture.runGit([
+          "--git-dir",
+          fixture.action.target.repositoryCommonDir,
+          "rev-parse",
+          "--verify",
+          worktreeRecoveryRef(fixture.action, runId),
+        ]),
+      ).rejects.toThrow();
+    },
+  );
 
   it("stops when the Git index changes after the earlier audit", async () => {
     const fixture = await gitFixture();
