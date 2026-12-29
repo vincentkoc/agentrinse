@@ -18,6 +18,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- Count files under installed pnpm versions on macOS with `storage --rule pnpm.manager --measure`. The default scan still checks only immediate entries.
+
 - Distinguish a missing GWT ledger from an empty one in `worktrees` and `git-inventory`. Both commands report degraded coverage when GWT explicitly reports no ledger.
 
 ## [1.6.0]

@@ -11,6 +11,7 @@
     "~/Library/Caches/ms-playwright",
     "~/Library/Caches/org.swift.swiftpm",
     "~/Library/Developer/Xcode/DerivedData",
+    "~/Library/pnpm/package-manager-store",
     "~/Library/pnpm/store"
   ],
   "direct": [
@@ -83,7 +84,6 @@
     "~/Library/Caches/pypoetry/cache",
     "~/Library/Caches/sccache",
     "~/Library/Caches/uv",
-    "~/Library/pnpm/package-manager-store",
     "~/go/pkg/mod"
   ],
   "retained": [

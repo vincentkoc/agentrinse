@@ -40,6 +40,7 @@ export const packageStores: readonly Location[] = [
     relative: "Library/pnpm/package-manager-store",
     platform: "darwin",
     scope: "direct",
+    measureTree: true,
     reason: "Retained package-manager installations",
   },
   {
