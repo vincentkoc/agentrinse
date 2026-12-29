@@ -953,8 +953,10 @@ macOS implementation:
 
 Linux implementation:
 
-- prefer `/proc/<pid>/cwd` and `/proc/<pid>/fd`
-- handle permission failures as unknown ownership
+- inspect same-user `/proc/<pid>/cwd`, `/proc/<pid>/exe`, and `/proc/<pid>/fd`
+- preserve each observation of a process using the target when another source is unavailable
+- block cleanup for every unresolved gap in process information and use `lsof` only to add evidence that the target is busy
+- resolve missing entries through fresh confirmation of process exit or the documented kernel fields for a sole zombie or single kernel thread
 
 Windows implementation:
 

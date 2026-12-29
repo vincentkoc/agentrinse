@@ -320,34 +320,37 @@ describe("executeArtifactRemove", () => {
     expect(await exists(value.target)).toBe(true);
   });
 
-  it("rolls back when a process acquires the isolated tree", async () => {
-    const value = await fixture();
+  it.each(["fd", "exe"] as const)(
+    "rolls back when process %s holds the isolated tree",
+    async (source) => {
+      const value = await fixture();
 
-    let caught: unknown;
-    try {
-      await executeArtifactRemove(value.action, {
-        id: () => "process-race",
-        processProbe: async () => ({
-          status: "busy",
-          matches: [
-            {
-              pid: 42,
-              source: "fd",
-              path: join(value.target, "cache.bin"),
-            },
-          ],
-        }),
+      let caught: unknown;
+      try {
+        await executeArtifactRemove(value.action, {
+          id: () => "process-race",
+          processProbe: async () => ({
+            status: "busy",
+            matches: [
+              {
+                pid: 42,
+                source,
+                path: join(value.target, "cache.bin"),
+              },
+            ],
+          }),
+        });
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toMatchObject({
+        outcome: "rolled-back",
+        isolationPath: value.target,
       });
-    } catch (error) {
-      caught = error;
-    }
-
-    expect(caught).toMatchObject({
-      outcome: "rolled-back",
-      isolationPath: value.target,
-    });
-    expect(await exists(value.target)).toBe(true);
-  });
+      expect(await exists(value.target)).toBe(true);
+    },
+  );
 
   it.each(["source", "destination"] as const)(
     "rechecks the %s after the protection refresh",

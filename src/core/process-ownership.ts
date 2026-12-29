@@ -10,7 +10,7 @@ const DEFAULT_PROCESS_OWNERSHIP_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 export type ProcessPathMatch = {
   pid: number;
-  source: "cwd" | "fd";
+  source: "cwd" | "exe" | "fd";
   path: string;
 };
 
@@ -123,11 +123,15 @@ function isGone(error: unknown): boolean {
   );
 }
 
-async function readProcessUid(statusPath: string): Promise<number | undefined> {
+async function readProcessStatus(statusPath: string) {
   const status = await readFile(statusPath, "utf8");
-  const uidLine = status.split("\n").find((line) => line.startsWith("Uid:"));
-  const uid = uidLine?.split(/\s+/)[1];
-  return uid === undefined ? undefined : Number.parseInt(uid, 10);
+  const uid = status.match(/^Uid:\s+(\d+)\s/m)?.[1];
+  return {
+    uid: uid === undefined ? undefined : Number(uid),
+    state: status.match(/^State:\s+(\w)/m)?.[1],
+    singleThread: /^Threads:\s+1\s*$/m.test(status),
+    kernelThread: /^Kthread:\s+1\s*$/m.test(status),
+  };
 }
 
 async function inspectLinux(
@@ -147,7 +151,16 @@ async function inspectLinux(
   }
 
   const matches: ProcessPathMatch[] = [];
-  let incomplete = false;
+  let incomplete: string | undefined;
+  let missingCoverage: string | undefined;
+  const matchesTarget = (path: string): boolean =>
+    isAbsolute(path) && (exactFile ? path === target : isPathInside(target, path));
+  const matchingProcPath = (value: string): string | undefined => {
+    const path = cleanProcLink(value);
+    // The kernel's deletion marker is also a valid literal filename suffix.
+    // Prefer deleted-target provenance, but do not discard a matching raw path.
+    return matchesTarget(path) ? path : matchesTarget(value) ? value : undefined;
+  };
   // Read names only. procfs reports DT_UNKNOWN for a PID whose task is
   // exiting, and `withFileTypes` then lstat()s that entry; if the process is
   // already gone the whole readdir rejects with ENOENT. A vanished PID is
@@ -163,44 +176,90 @@ async function inspectLinux(
 
     const pid = Number.parseInt(name, 10);
     const processRoot = resolve(procRoot, name);
+    const statusPath = resolve(processRoot, "status");
+    const missingSources: string[] = [];
+    const recordGap = (source: string): void => {
+      incomplete ??= `Cannot inspect ${source} for Linux PID ${pid}. Cleanup remains blocked until process ownership can be checked.`;
+    };
 
     try {
-      const processUid = await readProcessUid(resolve(processRoot, "status"));
-      if (processUid !== uid) {
+      const status = await readProcessStatus(statusPath);
+      if (status.uid === undefined) recordGap("status UID");
+      if (status.uid !== uid) {
         continue;
       }
-
-      const cwd = cleanProcLink(await readlink(resolve(processRoot, "cwd")));
-      if (isPathInside(target, cwd)) {
-        matches.push({ pid, source: "cwd", path: cwd });
+    } catch (error) {
+      if (!isGone(error)) {
+        recordGap("status");
       }
+      continue;
+    }
 
+    // These proc links can disappear or become unreadable independently. Keep
+    // every observable holder even when another source cannot be inspected.
+    for (const source of ["cwd", "exe"] as const) {
+      try {
+        const path = matchingProcPath(await readlink(resolve(processRoot, source)));
+        if (path !== undefined) {
+          matches.push({ pid, source, path });
+        }
+      } catch (error) {
+        if (isGone(error)) missingSources.push(source);
+        else recordGap(source);
+      }
+    }
+
+    try {
       const descriptors = await readdir(resolve(processRoot, "fd"));
       for (const descriptor of descriptors) {
         try {
-          const path = cleanProcLink(await readlink(resolve(processRoot, "fd", descriptor)));
-          if (isAbsolute(path) && isPathInside(target, path)) {
+          const path = matchingProcPath(await readlink(resolve(processRoot, "fd", descriptor)));
+          if (path !== undefined) {
             matches.push({ pid, source: "fd", path });
           }
         } catch (error) {
           if (!isGone(error)) {
-            incomplete = true;
+            recordGap(`fd ${descriptor}`);
           }
         }
       }
     } catch (error) {
-      if (!isGone(error)) {
-        incomplete = true;
+      if (isGone(error)) missingSources.push("fd");
+      else recordGap("fd directory");
+    }
+
+    if (missingSources.length > 0) {
+      let explained = false;
+      try {
+        const status = await readProcessStatus(statusPath);
+        // A zombie leader can still have live threads. Only a sole zombie has
+        // released all resources; PF_KTHREAD explains missing cwd/exe, not fd.
+        explained =
+          status.uid === uid &&
+          status.singleThread &&
+          (status.state === "Z" || (status.kernelThread && !missingSources.includes("fd")));
+      } catch (error) {
+        explained = isGone(error);
       }
+      // pthread_exit can remove aggregate links while other threads retain the
+      // target. lsof also skips zombie leaders, so an empty fallback is no proof.
+      if (!explained)
+        missingCoverage ??= `Linux PID ${pid} has unavailable ${missingSources.join("/")} information. Cleanup remains blocked until kernel status explains the missing entries or confirms process exit.`;
     }
   }
 
   if (matches.length > 0) {
     return { status: "busy", matches };
   }
-  if (incomplete) {
+  const reason = missingCoverage ?? incomplete;
+  if (reason !== undefined) {
     // lsof +D requires a directory. Preserve the caller’s file selection on fallback.
-    return inspectWithLsof(target, options, exactFile);
+    const fallback = await inspectWithLsof(target, options, exactFile);
+    // Target selection can hide lsof's unreadable-file diagnostics as well as
+    // zombie leaders. It may add holders, but cannot close a known procfs gap.
+    return fallback.status === "busy"
+      ? fallback
+      : { status: "unknown", matches: [], reason, scope: "host" };
   }
   return { status: "idle", matches: [] };
 }

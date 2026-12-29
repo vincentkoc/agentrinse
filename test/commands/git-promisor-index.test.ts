@@ -53,8 +53,11 @@ async function fixture(format = "sha1", version = 1) {
     expect(created).toHaveLength(1);
     return created[0]!.slice(0, -5);
   };
-  const write = (name: string) =>
-    git("multi-pack-index", "write", "--preferred-pack=" + name + ".pack");
+  const write = async (name: string) => {
+    await git("multi-pack-index", "write", "--preferred-pack=" + name + ".pack");
+    // Older Git ignores midx.version, which would silently leave v2 untested.
+    expect((await readFile(join(dir, "multi-pack-index")))[4]).toBe(version);
+  };
   const ordinary = await pack("ordinary");
   await write(ordinary);
   const marked = await pack("overlapping");

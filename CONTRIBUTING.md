@@ -11,7 +11,7 @@ Prerequisites:
   The pinned pnpm requires at least 22.13.0. The published CLI requires Node.js 22.12.0 or newer.
 - pnpm at the version pinned in `package.json` (`packageManager`), for example
   through `corepack enable`.
-- Git.
+- Git 2.54 or newer for the native multi-pack-index tests.
 - `sqlite3` on `PATH`. The Codex database tests skip themselves when it is
   missing, so a run without it passes while leaving that code untested.
 - `lsof` on macOS for the process-ownership tests.
