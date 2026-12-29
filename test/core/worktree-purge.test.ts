@@ -1,3 +1,4 @@
+import "../helpers/native-process-diagnostics.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
