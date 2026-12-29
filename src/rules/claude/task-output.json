@@ -1,0 +1,28 @@
+{
+  "id": "claude.task-output",
+  "kind": "provider-file",
+  "provider": "claude",
+  "ownerRoot": "claude-temp-root",
+  "directory": [],
+  "match": {
+    "claudeTaskOutput": true
+  },
+  "resourceKind": "agent-log-store",
+  "displayName": "Claude background task output",
+  "minAgeDays": 7,
+  "quarantineDays": 7,
+  "description": "Quarantine Claude background task output from a session idle for 7 days",
+  "subject": "Claude background task output",
+  "rootCode": "claude-task-output-owner-contract",
+  "rootDetail": "Claude saves background Bash output under its private temp root and documents no cleanup for it.",
+  "tooRecentDetail": "The task output or its session folder is newer than the 7-day idle threshold.",
+  "discovery": {
+    "kind": "children",
+    "includeBasename": true,
+    "inspectionFailed": "CLAUDE_TASK_OUTPUT_INSPECTION_FAILED",
+    "enumerationFailed": "CLAUDE_TASK_OUTPUT_ENUMERATION_FAILED",
+    "truncated": "CLAUDE_TASK_OUTPUT_ENUMERATION_TRUNCATED",
+    "limitLabel": "Claude task output cleanup",
+    "order": 12
+  }
+}

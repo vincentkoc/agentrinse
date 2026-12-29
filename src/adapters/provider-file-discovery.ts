@@ -12,6 +12,13 @@ import {
 } from "../core/provider-file-policy.js";
 import { cursorLaunchTime, newestCursorLaunch } from "../rules/cursor/main-log.js";
 import { latestQwenLog } from "../rules/qwen/debug-log.js";
+import {
+  claudeSessionActivity,
+  claudeTempRoot,
+  inspectClaudeTempRoot,
+  isClaudeProjectSlug,
+  isClaudeSessionId,
+} from "../rules/claude/temp-root.js";
 import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
 import {
   fileRules,
@@ -115,6 +122,62 @@ export async function collectProviderFileRule(
           remaining -= files.length;
           for (const file of files) names.push(join(day, file));
         }
+      } else if ("claudeTaskOutput" in rule.match) {
+        const safety = await inspectClaudeTempRoot(directory, undefined, inspect);
+        if (safety.status === "unsafe") {
+          warn(discovery.enumerationFailed, safety.reason);
+          return result;
+        }
+        names = [];
+        let remaining = maxEntries - entries.length;
+        for (const slug of entries) {
+          context.signal?.throwIfAborted();
+          if (!isClaudeProjectSlug(slug)) continue;
+          const slugPath = join(directory, slug);
+          const stat = await inspect(slugPath);
+          if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+          const sessions = await readNames(
+            slugPath,
+            remaining,
+            dependencies.openDirectory,
+            context.signal,
+          );
+          if (!sessions) {
+            warn(discovery.truncated, discovery.limitLabel + " exceeded the shared entry budget");
+            return result;
+          }
+          remaining -= sessions.length;
+          for (const session of sessions) {
+            if (!isClaudeSessionId(session)) continue;
+            const activity = await claudeSessionActivity(
+              join(slugPath, session),
+              remaining,
+              dependencies.openDirectory,
+              inspect,
+              context.signal,
+            );
+            if (activity.status !== "measured") {
+              warn(discovery.truncated, discovery.limitLabel + ": " + activity.reason);
+              return result;
+            }
+            remaining -= activity.entries;
+            if (context.now.getTime() - activity.newestMtimeMs < minAgeMinutes * 60_000) continue;
+            const tasks = await readNames(
+              join(slugPath, session, "tasks"),
+              remaining,
+              dependencies.openDirectory,
+              context.signal,
+            ).catch((error: unknown) => {
+              if (isMissing(error)) return [];
+              throw error;
+            });
+            if (!tasks) {
+              warn(discovery.truncated, discovery.limitLabel + " exceeded the shared entry budget");
+              return result;
+            }
+            for (const task of tasks) names.push(join(slug, session, "tasks", task));
+          }
+        }
       } else if ("qwenDebugLog" in rule.match) {
         const latest = await latestQwenLog(directory);
         names = entries.filter((name) => name.toLowerCase() !== latest);
@@ -201,6 +264,13 @@ export async function collectProviderFiles(
       (provider === "t3" && (options.environment ?? process.env).T3CODE_TRACE_FILE?.trim()) ||
       rule.discovery.kind === "native" ||
       (!providerRoot && rule.ownerRoot === "provider-root")
+    )
+      continue;
+    if (
+      rule.ownerRoot === "claude-temp-root" &&
+      (options.root !== undefined ||
+        claudeTempRoot(options.environment ?? process.env, options.platform ?? process.platform) ===
+          undefined)
     )
       continue;
     const root =

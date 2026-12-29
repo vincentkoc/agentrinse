@@ -36,7 +36,7 @@ export const providerFileRuleSchema = z
     id: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/u),
     kind: z.literal("provider-file"),
     provider: providerMutationIdSchema,
-    ownerRoot: z.enum(["provider-root", "zed-log-root"]),
+    ownerRoot: z.enum(["provider-root", "zed-log-root", "claude-temp-root"]),
     directory: z.array(component),
     match: z.union([
       z.strictObject({ name: component }),
@@ -59,6 +59,7 @@ export const providerFileRuleSchema = z
       z.strictObject({ deepAgentsUpdateLog: z.literal(true) }),
       z.strictObject({ t3ServerTrace: z.literal(true) }),
       z.strictObject({ openCodeDatedLog: z.literal(true) }),
+      z.strictObject({ claudeTaskOutput: z.literal(true) }),
     ]),
     discovery: z.discriminatedUnion("kind", [
       z.strictObject({
@@ -95,6 +96,12 @@ export const providerFileRuleSchema = z
     if (
       !rule.id.startsWith(rule.provider + ".") ||
       (rule.ownerRoot === "zed-log-root" && rule.provider !== "zed") ||
+      (rule.ownerRoot === "claude-temp-root") !== "claudeTaskOutput" in rule.match ||
+      ("claudeTaskOutput" in rule.match &&
+        (rule.provider !== "claude" ||
+          rule.discovery.kind !== "children" ||
+          rule.directory.length !== 0 ||
+          rule.resourceKind !== "agent-log-store")) ||
       (rule.discovery.kind === "exact" && !("name" in rule.match)) ||
       childMatchers.some(
         ([matcher, owner, directory, kind]) =>

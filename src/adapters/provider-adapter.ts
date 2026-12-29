@@ -1,5 +1,6 @@
 import { isMissing } from "../core/path-exists.js";
-import type { ProviderRules } from "../config/rule-options.js";
+import { providerFilePolicy, type ProviderRules } from "../config/rule-options.js";
+import { fileRules } from "../rules/file-rule.js";
 import { collectProviderFiles } from "./provider-file-discovery.js";
 import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -27,6 +28,7 @@ import {
   type CodexDatabaseInspection,
 } from "./codex-database.js";
 import { inspectClaudeNativeRetention, usesClaudeNativeRetention } from "./claude-retention.js";
+import { classifyClaudeTempSession, collectClaudeTempSessions } from "./claude-temp-sessions.js";
 import { copilotNativeMaintenanceFor } from "./copilot-maintenance.js";
 import {
   cursorNativeMaintenanceFor,
@@ -475,6 +477,24 @@ export class ProviderAuditAdapter implements AuditAdapter {
       addResources(...files.resources);
       addDiagnostics(...files.diagnostics);
     }
+    if (
+      this.options.quickInventory !== true &&
+      this.spec.id === "claude" &&
+      this.options.root === undefined
+    ) {
+      const taskOutput = fileRules.find((rule) => rule.id === "claude.task-output")!;
+      const sessions = await collectClaudeTempSessions(context, {
+        maxEntries: this.options.maxEntries,
+        idleThresholdMinutes: providerFilePolicy(taskOutput, this.options.providerRules)
+          .minAgeMinutes,
+        ...(this.options.environment === undefined
+          ? {}
+          : { environment: this.options.environment }),
+        ...(this.options.platform === undefined ? {} : { platform: this.options.platform }),
+      });
+      addResources(...sessions.resources);
+      addDiagnostics(...sessions.diagnostics);
+    }
 
     return { resources, diagnostics };
   }
@@ -487,6 +507,10 @@ export class ProviderAuditAdapter implements AuditAdapter {
       this.options.providerRules,
     );
     if (quarantinableFile) return quarantinableFile;
+    if (this.spec.id === "claude") {
+      const tempSession = classifyClaudeTempSession(context, resource);
+      if (tempSession) return tempSession;
+    }
     if (
       this.spec.id === "codex" &&
       resource.resource.kind === "agent-database" &&

@@ -42,7 +42,7 @@
         },
         "ownerRoot": {
           "type": "string",
-          "enum": ["provider-root", "zed-log-root"]
+          "enum": ["provider-root", "zed-log-root", "claude-temp-root"]
         },
         "directory": {
           "type": "array",
@@ -271,6 +271,17 @@
                 }
               },
               "required": ["openCodeDatedLog"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "claudeTaskOutput": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["claudeTaskOutput"],
               "additionalProperties": false
             }
           ]
