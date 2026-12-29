@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-29
+
 ### Added
 
 - Inspect default REA provider caches, retained Evidence, and legacy state by selecting their storage rules.
