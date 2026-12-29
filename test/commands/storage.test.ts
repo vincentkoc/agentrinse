@@ -1,4 +1,4 @@
-import { mkdir, realpath, writeFile, symlink } from "node:fs/promises";
+import { link, mkdir, realpath, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -160,6 +160,54 @@ it("labels incomplete budgets, linked roots and redacts paths in both formats", 
         redact: true,
       }),
     ).not.toContain(home);
+});
+
+it("measures nested macOS pnpm installations only when requested", async () => {
+  const home = await fixture();
+  const store = join(home, "Library/pnpm/package-manager-store");
+  const runtime = join(store, "pnpm", "1.2.3", "bin");
+  const deps = { platform: "darwin" as const, readMounts: async () => local };
+  const options = { home, rule: ["pnpm.manager"], measure: true };
+  expect((await inventoryStorage(options, deps)).data.areas[0]).toMatchObject({
+    coverage: "missing",
+    measurement: { extent: "unknown" },
+  });
+
+  await mkdir(runtime, { recursive: true });
+  await writeFile(join(runtime, "pnpm.cjs"), "12345");
+  await link(join(runtime, "pnpm.cjs"), join(runtime, "alias.cjs"));
+  const direct = await inventoryStorage({ ...options, measure: false }, deps);
+  expect(direct.data.areas[0]).toMatchObject({
+    coverage: "direct-complete",
+    directDirectories: 1,
+    fileBytes: { files: 0, logicalBytes: "0" },
+  });
+  expect(direct.data.areas[0]).not.toHaveProperty("measurement");
+  expect((await inventoryStorage(options, deps)).data.areas[0]).toMatchObject({
+    coverage: "tree-complete",
+    measurement: { extent: "complete", fileBytes: { files: 1, logicalBytes: "5" } },
+  });
+
+  const limited = await inventoryStorage({ ...options, maxEntries: "1" }, deps);
+  expect(limited.data.entriesInspected).toBe(1);
+  expect(limited.data.areas[0]?.measurement).toMatchObject({
+    extent: "lower-bound",
+    reason: "entry-limit",
+  });
+  await mkdir(join(runtime, "sessions"));
+  await writeFile(join(runtime, "sessions", "history"), "protected");
+  await symlink(home, join(store, "external"));
+  const partial = await inventoryStorage(options, deps);
+  expect(partial.status).toBe("degraded");
+  expect(partial.data.areas[0]).toMatchObject({
+    coverage: "tree-partial",
+    measurement: { extent: "lower-bound", excluded: 2, fileBytes: { files: 1, logicalBytes: "5" } },
+  });
+  for (const json of [true, false]) {
+    const text = await executeStorageCommand({ ...options, json, redact: true }, deps);
+    expect(text).not.toContain(home);
+    expect(text).not.toContain("pnpm.cjs");
+  }
 });
 
 it("measures only selected cache leaves and reports excluded history, aliases, mounts and limits", async () => {
