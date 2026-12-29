@@ -954,9 +954,9 @@ macOS implementation:
 Linux implementation:
 
 - inspect same-user `/proc/<pid>/cwd`, `/proc/<pid>/exe`, and `/proc/<pid>/fd`
-- retain observable holders independently when another source is unavailable
-- when no holder is observed, fall back to `lsof` for incomplete scans and protect unknown ownership
-- missing aggregate links on a surviving PID remain unknown even after empty `lsof` output; qualify only fresh disappearance, a sole zombie, or explicit single kernel-thread link absence
+- preserve each observation of a process using the target when another source is unavailable
+- block cleanup for every unresolved gap in process information and use `lsof` only to add evidence that the target is busy
+- resolve missing entries through fresh confirmation of process exit or the documented kernel fields for a sole zombie or single kernel thread
 
 Windows implementation:
 

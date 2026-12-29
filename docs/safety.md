@@ -370,41 +370,42 @@ After acquiring the exclusive lock, every action rechecks:
 Any uncertainty produces `skipped-stale`. Apply never widens the action or
 substitutes another target.
 
-On Linux, AgentRinse reads same-user working directories, executable paths, and
-open descriptors from `/proc`. A running executable protects its containing
-artifact or worktree even when its working directory and descriptors are elsewhere.
-Each source is inspected independently, so an unavailable executable link cannot
-hide a known directory or descriptor holder, and vice versa. Deleted proc links
-retain their original path for protection; literal names ending in ` (deleted)`
-remain protected too. These are observations during the scan,
-not a frozen process snapshot or complete coverage of file mappings.
-If inspection is incomplete without a known holder, AgentRinse falls back to
-`lsof`; if neither path can prove the target idle, cleanup remains blocked.
+On Linux, AgentRinse checks working directories, executable paths, and open files
+through `/proc` for processes owned by the current user. A running executable
+protects its artifact or worktree even when its working directory and open files
+are elsewhere. Each source is checked separately, preserving evidence of a process
+using the target when another source is unavailable. Deleted links retain their
+original path for protection. Names ending in a literal ` (deleted)` stay protected
+too. Each scan records observations at the time of inspection. File mappings
+beyond these sources remain outside its coverage.
 
-Missing aggregate `cwd`, `exe`, or `fd` entries need a fresh PID status check.
-An exited main thread can hide those entries while other threads still hold the
-target; default Linux `lsof` can omit that zombie leader too. Empty fallback
-output therefore cannot clear this coverage gap. A freshly vanished PID is
-ignored, as is ordinary disappearance of an individual descriptor.
+Every unresolved gap in process information blocks cleanup. In that situation,
+a bounded `lsof` scan can only add evidence that the target is busy.
 
-Fresh same-user `State: Z` with `Threads: 1` qualifies a sole zombie whose
-resources have been released. `Kthread: 1` with `Threads: 1` qualifies missing
-kernel-thread `cwd`/`exe` links only; descriptor-directory errors remain protected.
-Process names, UID alone, and an empty descriptor list are not substitutes for
-these kernel fields. Known holders still win over either qualification.
-Permission-only failures still consult bounded `lsof` for positive holders.
-Target-only selection can hide unreadable-file diagnostics, so empty output
-cannot clear either missing or permission-gapped procfs coverage.
+Missing `cwd`, `exe`, or `fd` entries trigger a fresh PID status check. A main
+thread can exit while other threads continue using the target. Linux can hide
+those entries for that process, and default `lsof` can omit the exited thread too.
+Permission failures can also hide file diagnostics from an `lsof` scan limited
+to the target.
 
-An unexplained missing source can block every target in that scan, including on
-root-run Linux hosts whose kernels do not expose `Kthread`, or hosts with
-credential-restricted same-user processes. The diagnostic names
-the PID and unavailable sources. Inspect that process and its native procfs
-visibility, then rerun after the owner resolves the condition; there is no force
-override. These distinctions follow the Linux [proc link contract](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html),
+A fresh status check resolves a missing entry when it confirms the process has
+disappeared. Individual file descriptors can also disappear during normal use.
+Fresh same-user `State: Z` with `Threads: 1` identifies a sole zombie whose
+resources have been released. Fresh `Kthread: 1` with `Threads: 1` explains missing
+`cwd` and `exe` links for a kernel thread. Its `fd` directory still needs inspection.
+These two cases require the listed kernel fields. Any known process using the
+target keeps it protected.
+
+Unexplained gaps can block every target in the scan. This can happen when running
+as root on a kernel that omits `Kthread`, or when access to another process owned
+by the same user is restricted. The diagnostic identifies the PID and unavailable
+sources. Inspect that process and access to its `/proc` entries, then rerun after
+the owner resolves the condition.
+
+These checks follow the Linux [proc link contract](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html),
 [kernel status fields](https://github.com/torvalds/linux/blob/v6.12/fs/proc/array.c),
 and [exit ordering](https://github.com/torvalds/linux/blob/v6.12/kernel/exit.c).
-The fallback limitation follows lsof's [Linux process collector](https://github.com/lsof-org/lsof/blob/master/lib/dialects/linux/dproc.c)
+The limits of `lsof` follow its [Linux process collector](https://github.com/lsof-org/lsof/blob/master/lib/dialects/linux/dproc.c)
 and [file selection](https://github.com/lsof-org/lsof/blob/master/lib/proc.c).
 
 ## Isolation and Removal

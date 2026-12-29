@@ -179,7 +179,7 @@ async function inspectLinux(
     const statusPath = resolve(processRoot, "status");
     const missingSources: string[] = [];
     const recordGap = (source: string): void => {
-      incomplete ??= `Linux PID ${pid}: cannot inspect ${source}; ownership coverage is incomplete and cleanup remains blocked`;
+      incomplete ??= `Cannot inspect ${source} for Linux PID ${pid}. Cleanup remains blocked until process ownership can be checked.`;
     };
 
     try {
@@ -244,7 +244,7 @@ async function inspectLinux(
       // pthread_exit can remove aggregate links while other threads retain the
       // target. lsof also skips zombie leaders, so an empty fallback is no proof.
       if (!explained)
-        missingCoverage ??= `Linux PID ${pid} has unavailable ${missingSources.join("/")} coverage without verified process exit; cleanup remains blocked`;
+        missingCoverage ??= `Linux PID ${pid} has unavailable ${missingSources.join("/")} information. Cleanup remains blocked until kernel status explains the missing entries or confirms process exit.`;
     }
   }
 
