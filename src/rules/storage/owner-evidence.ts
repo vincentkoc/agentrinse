@@ -147,6 +147,12 @@ export const ownerEvidence = [
       "Review the entire simulated removal set, including protected packages. Installed sizes are not reclaim estimates.",
   },
   {
+    id: "apple.content-cache",
+    owner: "macOS Content Caching",
+    requires:
+      "Check Active and CacheLimit with AssetCacheManagerUtil -j status. Only if active, check DataPath with AssetCacheManagerUtil -j settings. Keep CacheUsed, ActualCacheUsed and transfer totals separate. None establishes physical reclaim. Protect personal iCloud data.",
+  },
+  {
     id: "mobile.runtime-state",
     owner: "Xcode and mobile tool owners",
     requires:
