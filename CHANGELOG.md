@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- Find native checks for macOS Content Caching in `storage-rules` without scanning the cache.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

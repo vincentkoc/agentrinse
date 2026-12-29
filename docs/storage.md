@@ -68,6 +68,12 @@ agentrinse storage --project /work/rea --rule rea.project-dist --measure --json 
 
 This selects `dist/` under the supplied project. The report retains the directory and counts files within the shared entry budget. Symlinks and nested mounts are excluded. The rule leaves compiled code and archives unopened. `--at rea.project-dist=/work/output` observes the supplied root only. [REA build scripts](https://github.com/morluto/rea/blob/b16b710d45ac41369ba757077062473e96c1d583/package.json).
 
+### macOS Content Caching
+
+`agentrinse storage-rules` lists `apple.content-cache` as guidance for the Mac owner. AgentRinse never queries the service, scans its cache or offers cleanup. An inactive Mac can retain the default directory, and an active cache can [use another volume](https://support.apple.com/guide/deployment/advanced-content-caching-settings-depc8f669b20/web).
+
+Check `Active` and `CacheLimit` in `AssetCacheManagerUtil -j status`. Only if active, read `DataPath` in `AssetCacheManagerUtil -j settings`. Keep `CacheUsed`, `ActualCacheUsed` and transfer totals separate. None tells you how many physical bytes you could free. Protect personal iCloud content and keep raw output private.
+
 ### Homebrew cask staging
 
 Use the rule for the installed macOS prefix.

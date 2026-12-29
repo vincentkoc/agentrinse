@@ -1,8 +1,12 @@
 import { link, mkdir, realpath, rename, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { executeStorageCommand, inventoryStorage } from "../../src/commands/storage.js";
+import {
+  executeStorageRulesCommand,
+  type storageRuleCatalog,
+} from "../../src/commands/storage-rules.js";
 import { parseStorageMounts } from "../../src/core/storage-mounts.js";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 
@@ -19,6 +23,35 @@ async function fixture() {
   };
   return { home, systemRoot, deps };
 }
+
+it("lists macOS Content Caching as owner guidance and rejects scans before discovery", async () => {
+  const id = "apple.content-cache";
+  const { data } = JSON.parse(executeStorageRulesCommand(true)) as {
+    data: ReturnType<typeof storageRuleCatalog>;
+  };
+  const entry = data.ownerEvidence.find((rule) => rule.id === id)!;
+  expect(entry).toStrictEqual({
+    id,
+    owner: "macOS Content Caching",
+    requires: expect.stringContaining("Active and CacheLimit with AssetCacheManagerUtil -j status"),
+  });
+  expect(entry.requires).toContain(
+    "Only if active, check DataPath with AssetCacheManagerUtil -j settings",
+  );
+  expect(entry.requires).toContain("CacheUsed, ActualCacheUsed and transfer totals");
+  expect(executeStorageRulesCommand(false)).toContain(`${id}  ${entry.owner}  ${entry.requires}`);
+
+  const { home, deps } = await fixture();
+  const readMounts = vi.fn(deps.readMounts);
+  const inspect = { ...deps, readMounts };
+  await expect(inventoryStorage({ home, rule: [id], measure: true }, inspect)).rejects.toThrow(
+    "Unknown storage rule",
+  );
+  await expect(inventoryStorage({ home, at: [`${id}=${home}/cache`] }, inspect)).rejects.toThrow(
+    "known supplied rule",
+  );
+  expect(readMounts).not.toHaveBeenCalled();
+});
 
 it("requires selection for credential caches and global system locations and keeps them opaque", async () => {
   const { home, systemRoot, deps } = await fixture();
