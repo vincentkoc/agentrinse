@@ -1,4 +1,3 @@
-import "../helpers/native-process-diagnostics.js";
 import { execFile } from "node:child_process";
 import { access, mkdir, readFile, realpath, utimes, writeFile } from "node:fs/promises";
 import { createFixtureDirectory } from "../helpers/fixture-directory.js";

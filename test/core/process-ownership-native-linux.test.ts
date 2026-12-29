@@ -3,6 +3,7 @@ import { once } from "node:events";
 import {
   copyFile,
   mkdir,
+  readdir,
   readFile,
   readlink,
   realpath,
@@ -61,6 +62,89 @@ it.runIf(process.platform === "linux")(
       expect(await findProcessesUsingFile(executable, options)).toEqual(expected);
     } finally {
       // EOF lets the child finish naturally; its own deadline also closes stdin.
+      child.stdin.end();
+      expect(await exited).toEqual([0, null]);
+    }
+  },
+  10_000,
+);
+
+it.runIf(process.platform === "linux")(
+  "protects an executable when a live same-user process denies native inspection",
+  async () => {
+    expect(process.getuid?.()).toBeGreaterThan(0);
+    expect(process.getgid?.()).toBeGreaterThan(0);
+    const root = await realpath(
+      createFixtureDirectory(join(tmpdir(), "agentrinse-native-denied-")),
+    );
+    const target = join(root, "build");
+    const elsewhere = join(root, "elsewhere");
+    const procRoot = join(root, "proc");
+    for (const directory of [target, elsewhere, procRoot]) await mkdir(directory);
+    const source = join(root, "private.c");
+    const executable = join(target, "private");
+    await writeFile(
+      source,
+      `
+#include <sys/prctl.h>
+#include <poll.h>
+#include <stdio.h>
+#include <unistd.h>
+int main(void) {
+  if (prctl(PR_SET_DUMPABLE, 0L, 0L, 0L, 0L)) return 1;
+  struct pollfd input = { STDIN_FILENO, POLLIN, 0 };
+  puts("ready"); fflush(stdout);
+  poll(&input, 1, 5000);
+  return 0;
+}
+`,
+    );
+    await promisify(execFile)("/usr/bin/cc", [source, "-o", executable], {
+      cwd: elsewhere,
+      env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
+      maxBuffer: 64 * 1024,
+    });
+    const child = spawn(executable, [], {
+      cwd: elsewhere,
+      env: {},
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    const exited = once(child, "close");
+    try {
+      await Promise.race([
+        once(child.stdout, "data"),
+        exited.then(() => {
+          throw new Error("private process exited before readiness");
+        }),
+      ]);
+      const nativeProcess = `/proc/${child.pid}`;
+      const status = await readFile(join(nativeProcess, "status"), "utf8");
+      expect(status.match(/^Uid:\s+(\d+)/m)?.[1]).toBe(String(process.getuid?.()));
+      for (const link of ["cwd", "exe"]) {
+        await expect(readlink(join(nativeProcess, link))).rejects.toMatchObject({
+          code: "EACCES",
+        });
+      }
+      await expect(readdir(join(nativeProcess, "fd"))).rejects.toMatchObject({ code: "EACCES" });
+      await symlink(nativeProcess, join(procRoot, String(child.pid)), "dir");
+      const options = { platform: "linux" as const, procRoot, timeoutMs: 1000 };
+      const emptyLsofOptions = {
+        ...options,
+        runLsof: async () => ({ stdout: "", stderr: "" }),
+      };
+      // Use real lsof first. A target-only empty fallback also leaves the gap open.
+      for (const inspectionOptions of [options, emptyLsofOptions]) {
+        expect(await findProcessesUsingPath(target, inspectionOptions)).toMatchObject({
+          status: "unknown",
+          scope: "host",
+        });
+        expect(await findProcessesUsingFile(executable, inspectionOptions)).toMatchObject({
+          status: "unknown",
+          scope: "host",
+        });
+      }
+      expect(await readFile(join(nativeProcess, "status"), "utf8")).not.toMatch(/^State:\s+Z/m);
+    } finally {
       child.stdin.end();
       expect(await exited).toEqual([0, null]);
     }

@@ -22,12 +22,15 @@ jobs:
     permissions:
       contents: read
     env:
+      LINUX_NODE_IMAGE: node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+      LINUX_NODE_VERSION: v24.24.0
       RELEASE_TAG: ${{ github.event.release.tag_name }}
 
     steps:
       - name: Check out release source
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: refs/tags/${{ github.event.release.tag_name }}
 
       - name: Verify selected tag
@@ -41,17 +44,100 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: pnpm
+          node-version: 24.24.0
+
+      - &prepare-linux
+        name: Prepare isolated Linux verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(id -g)" -ne 0
+          verification_root="$(mktemp -d "$RUNNER_TEMP/agentrinse-linux.XXXXXX")"
+          control="$verification_root/control"
+          verification_home="$verification_root/home"
+          trap 'status=$?; if [ "$status" -ne 0 ]; then rm -rf -- "$verification_root"; fi' EXIT
+          mkdir "$control" "$verification_home"
+          # Only this literal recipe runs during image preparation. No checkout context is sent.
+          docker build --platform linux/amd64 --iidfile "$control/image" \
+            --build-arg "NODE_IMAGE=$LINUX_NODE_IMAGE" \
+            --build-arg "RUNNER_UID=$(id -u)" --build-arg "RUNNER_GID=$(id -g)" \
+            --build-arg "VERIFY_NPM_VERSION=${VERIFY_NPM_VERSION:-}" - <<'DOCKERFILE'
+          ARG NODE_IMAGE
+          FROM ${NODE_IMAGE}
+          RUN apt-get update && apt-get install -y --no-install-recommends lsof sqlite3 procps util-linux \
+              && rm -rf /var/lib/apt/lists/*
+          ARG RUNNER_UID
+          ARG RUNNER_GID
+          RUN test "$RUNNER_UID" -gt 0 && test "$RUNNER_GID" -gt 0 \
+              && if ! getent group "$RUNNER_GID" >/dev/null; then groupadd --gid "$RUNNER_GID" ci; fi \
+              && if getent passwd "$RUNNER_UID" >/dev/null; then \
+                   usermod --gid "$RUNNER_GID" --home /home/ci "$(getent passwd "$RUNNER_UID" | cut -d: -f1)"; \
+                 else useradd --uid "$RUNNER_UID" --gid "$RUNNER_GID" --no-create-home --home-dir /home/ci ci; fi
+          RUN npm install --global --ignore-scripts --no-audit --no-fund pnpm@11.2.2
+          ARG VERIFY_NPM_VERSION
+          RUN if [ -n "$VERIFY_NPM_VERSION" ]; then \
+                test "$VERIFY_NPM_VERSION" = 11.18.0 && \
+                npm install --global --ignore-scripts --no-audit --no-fund "npm@$VERIFY_NPM_VERSION"; \
+              fi
+          RUN test -x /usr/bin/cc && test "$(pnpm --version)" = 11.2.2 \
+              && command -v git && command -v lsof && command -v sqlite3 && command -v flock && command -v ps
+          DOCKERFILE
+          cat > "$control/run" <<'LAUNCHER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(id -g)" -ne 0
+          # Each step gets its own PID namespace and shares only this job's source and home.
+          exec docker run --rm --init --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace" \
+            --mount "type=bind,src=$AGENTRINSE_LINUX_HOME,dst=/home/ci" \
+            --workdir /workspace \
+            --env CI=true --env HOME=/home/ci --env LC_ALL=C.UTF-8 --env TZ=UTC \
+            --env PNPM_HOME=/home/ci/.local/share/pnpm \
+            --env XDG_CACHE_HOME=/home/ci/.cache --env npm_config_cache=/home/ci/.npm \
+            --env NODE_DISABLE_COMPILE_CACHE=1 \
+            --env GIT_CONFIG_NOSYSTEM=1 --env GIT_CONFIG_GLOBAL=/dev/null \
+            --env GIT_AUTHOR_NAME='Test User' --env GIT_AUTHOR_EMAIL=test@example.com \
+            --env GIT_COMMITTER_NAME='Test User' --env GIT_COMMITTER_EMAIL=test@example.com \
+            "$AGENTRINSE_LINUX_IMAGE" "$@"
+          LAUNCHER
+          chmod 700 "$control/run"
+          {
+            echo "AGENTRINSE_LINUX_RUNNER=$control/run"
+            echo "AGENTRINSE_LINUX_ROOT=$verification_root"
+            echo "AGENTRINSE_LINUX_HOME=$verification_home"
+            echo "AGENTRINSE_LINUX_IMAGE=$(cat "$control/image")"
+          } >> "$GITHUB_ENV"
+
+      - &verify-linux
+        name: Verify Linux runtime and permissions
+        shell: bash
+        run: |
+          "$AGENTRINSE_LINUX_RUNNER" node -e '
+            const assert = require("node:assert/strict");
+            const fs = require("node:fs");
+            const os = require("node:os");
+            assert(process.getuid() > 0 && process.getgid() > 0);
+            assert.equal(os.userInfo().uid, process.getuid());
+            assert.equal(os.userInfo().gid, process.getgid());
+            assert.equal(os.userInfo().homedir, process.env.HOME);
+            const status = fs.readFileSync("/proc/self/status", "utf8");
+            assert.match(status, /^CapEff:\s+0+$/m);
+            assert.match(status, /^NoNewPrivs:\s+1$/m);
+            assert.equal(process.version, process.argv[1]);
+          ' "$LINUX_NODE_VERSION"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: '"$AGENTRINSE_LINUX_RUNNER" pnpm install --frozen-lockfile'
 
       - name: Verify source and package
         run: |
-          pnpm check
-          pnpm smoke
-          pnpm pack:check
+          "$AGENTRINSE_LINUX_RUNNER" pnpm check
+          "$AGENTRINSE_LINUX_RUNNER" pnpm smoke
+          "$AGENTRINSE_LINUX_RUNNER" pnpm pack:check
 
       - name: Verify release version
         run: |
@@ -70,7 +156,9 @@ jobs:
 
       - name: Smoke exact release package
         if: env.RELEASE_TAG != 'v0.0.0'
-        run: pnpm smoke:package -- release/agentrinse-*.tgz
+        run: |
+          # Expand the exact release package path inside the verification workspace.
+          "$AGENTRINSE_LINUX_RUNNER" bash -euo pipefail -c 'pnpm smoke:package -- release/agentrinse-*.tgz'
 
       - name: Store release package
         uses: actions/upload-artifact@v7
@@ -80,6 +168,12 @@ jobs:
             release/agentrinse-*.tgz
             release/agentrinse-*.tgz.sha256
           if-no-files-found: error
+
+      - &cleanup-linux
+        name: Remove private Linux verification files
+        if: always() && env.AGENTRINSE_LINUX_ROOT != ''
+        shell: bash
+        run: rm -rf -- "$AGENTRINSE_LINUX_ROOT"
 
   npm:
     if: github.event_name == 'release'
@@ -213,12 +307,16 @@ jobs:
     permissions:
       contents: read
     env:
+      LINUX_NODE_IMAGE: node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+      LINUX_NODE_VERSION: v24.24.0
+      VERIFY_NPM_VERSION: 11.18.0
       RELEASE_TAG: ${{ inputs.release_tag }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Verify selected tag
@@ -232,20 +330,23 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 24
-          cache: pnpm
+          node-version: 24.24.0
+
+      - *prepare-linux
+
+      - *verify-linux
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: '"$AGENTRINSE_LINUX_RUNNER" pnpm install --frozen-lockfile'
 
       - name: Install verification npm
         run: npm install --global npm@11.18.0
 
       - name: Verify source and package
         run: |
-          pnpm check
-          pnpm smoke
-          pnpm pack:check
+          "$AGENTRINSE_LINUX_RUNNER" pnpm check
+          "$AGENTRINSE_LINUX_RUNNER" pnpm smoke
+          "$AGENTRINSE_LINUX_RUNNER" pnpm pack:check
 
       - name: Verify release version
         run: |
@@ -263,7 +364,9 @@ jobs:
 
       - name: Smoke exact release package
         if: env.RELEASE_TAG != 'v0.0.0'
-        run: pnpm smoke:package -- release/agentrinse-*.tgz
+        run: |
+          # Expand the exact release package path inside the verification workspace.
+          "$AGENTRINSE_LINUX_RUNNER" bash -euo pipefail -c 'pnpm smoke:package -- release/agentrinse-*.tgz'
 
       - name: Verify bootstrap package
         if: env.RELEASE_TAG == 'v0.0.0'
@@ -283,3 +386,5 @@ jobs:
             "$bootstrap_root/local-tree/package" \
             "$bootstrap_root/registry-tree/package"
           rm -rf "$bootstrap_root"
+
+      - *cleanup-linux

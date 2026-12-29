@@ -4,9 +4,11 @@ Development and CI use synthetic homes only.
 
 ## Local Verification
 
-Linux process-ownership fixtures use `/usr/bin/cc` with POSIX threads to verify
-main-thread exit against real `/proc` entries. They inspect only test-owned child
-processes, end them through EOF, and are skipped on other platforms.
+Linux process-ownership fixtures use `/usr/bin/cc` to verify executable holders,
+main-thread exit and restricted access against real `/proc` entries. They inspect
+only test-owned child processes, end them through EOF, and are skipped on other
+platforms. Linux test files run sequentially so a fixture that denies process
+inspection cannot interfere with another test's cleanup checks.
 
 ```bash
 pnpm check
@@ -17,6 +19,19 @@ pnpm pack:check
 
 `pnpm check` runs formatting, lint, type checking, all unit and integration
 tests, and JSON Schema drift verification.
+
+Linux CI runs each verification step in a disposable Docker container with its
+own PID namespace. The containers use pinned full Node 22 or Node 24 images, a
+non-root user, no Linux capabilities, and one dependency installation per job.
+Only the job's workspace and private home are mounted. Source checks, package
+checks and both smoke commands keep their normal assertions. Release validation
+uses the same containers around verification while preserving the selected tag,
+package creation, checksums and exact tarball smoke.
+
+These checks prove behavior within the container's visible processes. On a host
+with restricted same-user process information, AgentRinse continues to block
+cleanup. The native denial fixture verifies that refusal inside CI too. Run local
+checks as a non-root user so permission tests remain active.
 
 `pnpm smoke` builds the CLI and:
 

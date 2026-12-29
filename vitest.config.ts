@@ -7,7 +7,9 @@ export default defineConfig({
       provider: "v8",
     },
     environment: "node",
-    globalSetup: ["test/helpers/native-process-sample.ts"],
+    // Native Linux fixtures deliberately make their process information unavailable.
+    // Keep them separate from consumer tests that inspect the whole PID namespace.
+    fileParallelism: process.platform !== "linux",
     include: ["test/**/*.test.ts"],
     maxWorkers: 8,
     testTimeout: 10_000,
