@@ -16,5 +16,15 @@ export const geminiRuleset: ProviderSpec = {
       displayName: "Gemini CLI project history",
       kind: "agent-snapshot-store",
     },
+    {
+      relativePath: "antigravity-cli",
+      displayName: "Antigravity CLI settings and conversations",
+      kind: "agent-session-store",
+    },
+    {
+      relativePath: "antigravity",
+      displayName: "Antigravity conversation artifacts",
+      kind: "agent-session-store",
+    },
   ],
 };

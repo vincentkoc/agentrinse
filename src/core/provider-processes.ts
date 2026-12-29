@@ -62,6 +62,8 @@ const COMMAND_PATTERNS: Record<ProviderMutationId, RegExp[]> = {
     /(?:^|\s)(?:\S*[/\\])?gemini(?:\.exe)?(?:\s|$)/iu,
     /@google[/\\]gemini-cli(?:[/\\]|\s|$)/iu,
     /[/\\]bundle[/\\]gemini\.js(?:\s|$)/iu,
+    /(?:^|\s)(?:\S*[/\\])?(?:agy|antigravity)(?:\.exe)?(?:\s|$)/iu,
+    /Antigravity\.app[/\\]Contents[/\\]/iu,
   ],
   t3: [
     /(?:^|\s)(?:\S*[/\\])?t3(?:code)?(?:\.exe)?(?:\s|$)/iu,

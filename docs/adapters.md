@@ -17,7 +17,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | <img width="22" src="client-openclaw.svg" alt="" /> [OpenClaw](https://docs.openclaw.ai/)                            | Sessions, memory, worktrees, logs and caches                     | Clean up old generated shell snapshots                                                                                        |
 | <img width="22" src="client-hermes.png" alt="" /> [Hermes Agent](https://github.com/NousResearch/hermes-agent)       | Sessions, state database and logs                                | Clean up numbered log backups                                                                                                 |
 | <img width="22" src="client-pi.png" alt="" /> [Pi](https://github.com/earendil-works/pi)                             | Sessions and downloaded tools                                    | Clean up leftover `fd` and `ripgrep` downloads                                                                                |
-| <img width="22" src="client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | Project history and background logs                              | Clean up old background process logs                                                                                          |
+| <img width="22" src="client-gemini.png" alt="" /> [Gemini CLI](https://github.com/google-gemini/gemini-cli)          | Project history, background logs and Antigravity folders         | Clean up old background process logs                                                                                          |
 | <img width="22" src="client-t3.png" alt="" /> [T3 Code](https://github.com/pingdotgg/t3code)                         | Server data and traces                                           | Clean up rotated server traces                                                                                                |
 | <img width="22" src="client-cline.png" alt="" /> [Cline CLI](https://github.com/cline/cline)                         | Sessions, databases and CLI logs                                 | Clean up the stale CLI log                                                                                                    |
 | <img width="22" src="client-qwen.png" alt="" /> [Qwen Code](https://github.com/QwenLM/qwen-code)                     | Project histories and debug logs                                 | Clean up old debug logs, keep `latest`                                                                                        |
@@ -197,6 +197,24 @@ to `tmp/background-processes/background-<pid>.log`. Its
 runs after seven days. AgentRinse waits 30 days and skips a log if the PID
 is live or its status is uncertain. Close Gemini CLI before cleanup.
 Chats, project logs, checkpoints and other files under `tmp/` stay in place.
+
+The Antigravity CLI, `agy`, keeps
+[settings](https://antigravity.google/docs/cli/reference.md) and its
+[updater state](https://antigravity.google/docs/cli/troubleshooting.md) in
+`antigravity-cli/` under the same `~/.gemini` root. The
+[SDK](https://antigravity.google/docs/sdk/sessions.md) writes per-conversation
+artifacts to `antigravity/brain/<conversation_id>/`. AgentRinse reports both
+folders without proposing changes. Conversation cleanup belongs to
+[`agy conversations clean`](https://antigravity.google/docs/cli/conversations.md).
+Nothing documents agy writing Gemini CLI background logs, so the background-log
+rule does not claim agy output.
+
+A running `agy`, `antigravity` or Antigravity app process counts as a Gemini
+root owner. It blocks background-log quarantine and apply, even when the process
+uses another root through the undocumented `--gemini-dir` option. To inventory
+that root, set `adapters.gemini.root` to the same directory. Its background-log
+rule then applies only to Gemini CLI's own file names under
+`tmp/background-processes/`.
 
 ### T3 Code
 

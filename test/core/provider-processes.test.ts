@@ -89,6 +89,24 @@ describe("provider process inspection", () => {
     ).resolves.toEqual({ status: "busy", pids: [410, 411, 412] });
   });
 
+  it("treats Antigravity CLI and app processes as Gemini root owners", async () => {
+    const agyHome = "/var/lib/openclaw-native/.openclaw/acpx/agy-contained/gemini";
+    await expect(
+      inspectProviderProcesses("gemini", {
+        runPs: async () =>
+          [
+            "430 agy acp --gemini-dir " + agyHome + " --include-default-customizations=false",
+            "431 /home/me/.local/bin/agy --prompt-interactive",
+            "432 antigravity acp --process-per-session",
+            "433 /Applications/Antigravity.app/Contents/MacOS/Electron",
+            "440 tail -f " + agyHome + "/antigravity-cli/agy.log",
+            "441 node /opt/agy-acp/dist/index.js",
+            "442 /usr/bin/agyle",
+          ].join("\n"),
+      }),
+    ).resolves.toEqual({ status: "busy", pids: [430, 431, 432, 433] });
+  });
+
   it("recognizes T3 Code owners and ignores log readers", async () => {
     await expect(
       inspectProviderProcesses("t3", {
