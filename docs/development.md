@@ -4,6 +4,10 @@ Development and CI use synthetic homes only.
 
 ## Local Verification
 
+Linux process-ownership fixtures use `/usr/bin/cc` with POSIX threads to verify
+main-thread exit against real `/proc` entries. They inspect only test-owned child
+processes, end them through EOF, and are skipped on other platforms.
+
 ```bash
 pnpm check
 pnpm smoke

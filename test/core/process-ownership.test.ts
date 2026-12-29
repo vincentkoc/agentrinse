@@ -99,6 +99,9 @@ describe("findProcessesUsingPath", () => {
       await mkdir(processRoot, { recursive: true });
       await writeFile(join(processRoot, "status"), "Name:\tfixture\nUid:\t501\t501\t501\t501\n");
       await writeFile(join(processRoot, "cwd"), "not a symlink");
+      // Isolate the permission/error fallback from genuinely missing aggregates.
+      await symlink(join(root, "runtime"), join(processRoot, "exe"));
+      await mkdir(join(processRoot, "fd"));
 
       const probe = async (stdout: string, stderr = "") => {
         const runLsof = vi.fn(async () => ({ stdout, stderr }));
@@ -107,7 +110,7 @@ describe("findProcessesUsingPath", () => {
         return result;
       };
 
-      expect(await probe("")).toEqual({ status: "idle", matches: [] });
+      expect(await probe("")).toMatchObject({ status: "unknown", matches: [] });
       expect(await probe("p42\0\nf4\0n" + target + "\0\n")).toEqual({
         status: "busy",
         matches: [{ pid: 42, source: "fd", path: target }],

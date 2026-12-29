@@ -13,6 +13,7 @@ The project follows semantic versioning after its first supported release.
 ### Fixed
 
 - Protect Linux artifacts and worktrees containing a running executable even when its working directory and open descriptors are elsewhere. Keep observable process holders when another ownership source is inaccessible or disappears, including paths with a literal ` (deleted)` suffix.
+- Keep Linux cleanup blocked when an exited process leader hides ownership held by surviving threads, or procfs visibility is incomplete. Distinguish fresh process disappearance and explicit single zombie/kernel-thread state from missing coverage; empty target-selected `lsof` output cannot override missing or permission-gapped evidence.
 
 ## [1.7.0] - 2026-12-29
 

@@ -956,6 +956,7 @@ Linux implementation:
 - inspect same-user `/proc/<pid>/cwd`, `/proc/<pid>/exe`, and `/proc/<pid>/fd`
 - retain observable holders independently when another source is unavailable
 - when no holder is observed, fall back to `lsof` for incomplete scans and protect unknown ownership
+- missing aggregate links on a surviving PID remain unknown even after empty `lsof` output; qualify only fresh disappearance, a sole zombie, or explicit single kernel-thread link absence
 
 Windows implementation:
 

@@ -123,11 +123,15 @@ function isGone(error: unknown): boolean {
   );
 }
 
-async function readProcessUid(statusPath: string): Promise<number | undefined> {
+async function readProcessStatus(statusPath: string) {
   const status = await readFile(statusPath, "utf8");
-  const uidLine = status.split("\n").find((line) => line.startsWith("Uid:"));
-  const uid = uidLine?.split(/\s+/)[1];
-  return uid === undefined ? undefined : Number.parseInt(uid, 10);
+  const uid = status.match(/^Uid:\s+(\d+)\s/m)?.[1];
+  return {
+    uid: uid === undefined ? undefined : Number(uid),
+    state: status.match(/^State:\s+(\w)/m)?.[1],
+    singleThread: /^Threads:\s+1\s*$/m.test(status),
+    kernelThread: /^Kthread:\s+1\s*$/m.test(status),
+  };
 }
 
 async function inspectLinux(
@@ -147,7 +151,8 @@ async function inspectLinux(
   }
 
   const matches: ProcessPathMatch[] = [];
-  let incomplete = false;
+  let incomplete: string | undefined;
+  let missingCoverage: string | undefined;
   const matchesTarget = (path: string): boolean =>
     isAbsolute(path) && (exactFile ? path === target : isPathInside(target, path));
   const matchingProcPath = (value: string): string | undefined => {
@@ -171,15 +176,21 @@ async function inspectLinux(
 
     const pid = Number.parseInt(name, 10);
     const processRoot = resolve(procRoot, name);
+    const statusPath = resolve(processRoot, "status");
+    const missingSources: string[] = [];
+    const recordGap = (source: string): void => {
+      incomplete ??= `Linux PID ${pid}: cannot inspect ${source}; ownership coverage is incomplete and cleanup remains blocked`;
+    };
 
     try {
-      const processUid = await readProcessUid(resolve(processRoot, "status"));
-      if (processUid !== uid) {
+      const status = await readProcessStatus(statusPath);
+      if (status.uid === undefined) recordGap("status UID");
+      if (status.uid !== uid) {
         continue;
       }
     } catch (error) {
       if (!isGone(error)) {
-        incomplete = true;
+        recordGap("status");
       }
       continue;
     }
@@ -193,9 +204,8 @@ async function inspectLinux(
           matches.push({ pid, source, path });
         }
       } catch (error) {
-        if (!isGone(error)) {
-          incomplete = true;
-        }
+        if (isGone(error)) missingSources.push(source);
+        else recordGap(source);
       }
     }
 
@@ -209,23 +219,47 @@ async function inspectLinux(
           }
         } catch (error) {
           if (!isGone(error)) {
-            incomplete = true;
+            recordGap(`fd ${descriptor}`);
           }
         }
       }
     } catch (error) {
-      if (!isGone(error)) {
-        incomplete = true;
+      if (isGone(error)) missingSources.push("fd");
+      else recordGap("fd directory");
+    }
+
+    if (missingSources.length > 0) {
+      let explained = false;
+      try {
+        const status = await readProcessStatus(statusPath);
+        // A zombie leader can still have live threads. Only a sole zombie has
+        // released all resources; PF_KTHREAD explains missing cwd/exe, not fd.
+        explained =
+          status.uid === uid &&
+          status.singleThread &&
+          (status.state === "Z" || (status.kernelThread && !missingSources.includes("fd")));
+      } catch (error) {
+        explained = isGone(error);
       }
+      // pthread_exit can remove aggregate links while other threads retain the
+      // target. lsof also skips zombie leaders, so an empty fallback is no proof.
+      if (!explained)
+        missingCoverage ??= `Linux PID ${pid} has unavailable ${missingSources.join("/")} coverage without verified process exit; cleanup remains blocked`;
     }
   }
 
   if (matches.length > 0) {
     return { status: "busy", matches };
   }
-  if (incomplete) {
+  const reason = missingCoverage ?? incomplete;
+  if (reason !== undefined) {
     // lsof +D requires a directory. Preserve the caller’s file selection on fallback.
-    return inspectWithLsof(target, options, exactFile);
+    const fallback = await inspectWithLsof(target, options, exactFile);
+    // Target selection can hide lsof's unreadable-file diagnostics as well as
+    // zombie leaders. It may add holders, but cannot close a known procfs gap.
+    return fallback.status === "busy"
+      ? fallback
+      : { status: "unknown", matches: [], reason, scope: "host" };
   }
   return { status: "idle", matches: [] };
 }

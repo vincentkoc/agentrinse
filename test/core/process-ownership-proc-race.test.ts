@@ -47,6 +47,8 @@ async function fakeProcess(procRoot: string, pid: number, cwd: string): Promise<
   await mkdir(join(root, "fd"), { recursive: true });
   await writeFile(join(root, "status"), "Name:\tfixture\nUid:\t501\t501\t501\t501\n");
   await symlink(cwd, join(root, "cwd"));
+  // This is a live process with complete links; only VANISHED_PID disappears.
+  await symlink(join(procRoot, "runtime"), join(root, "exe"));
 }
 
 async function fixture(): Promise<{ procRoot: string; target: string; elsewhere: string }> {

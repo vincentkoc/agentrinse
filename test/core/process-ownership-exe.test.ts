@@ -12,16 +12,23 @@ import { createFixtureDirectory } from "../helpers/fixture-directory.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, readlink: vi.fn(actual.readlink), readdir: vi.fn(actual.readdir) };
+  return {
+    ...actual,
+    readFile: vi.fn(actual.readFile),
+    readlink: vi.fn(actual.readlink),
+    readdir: vi.fn(actual.readdir),
+  };
 });
 
 const actualFs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 const readlinkMock = vi.mocked(fs.readlink);
 const readdirMock = vi.mocked(fs.readdir);
+const readFileMock = vi.mocked(fs.readFile);
 
 afterEach(() => {
   readlinkMock.mockImplementation(actualFs.readlink);
   readdirMock.mockImplementation(actualFs.readdir);
+  readFileMock.mockImplementation(actualFs.readFile);
 });
 
 async function fixture(uid = 501) {
@@ -79,6 +86,7 @@ describe("Linux executable ownership", () => {
 
   it("ignores an executable owned by another UID", async () => {
     const value = await fixture(999);
+    failLinks([join(value.processRoot, "cwd"), join(value.processRoot, "exe")], "EACCES");
     expect(await findProcessesUsingPath(value.target, value.options)).toEqual({
       status: "idle",
       matches: [],
@@ -206,15 +214,177 @@ describe("Linux executable ownership", () => {
   });
 
   it.each(["ENOENT", "ESRCH"])(
-    "does not require fallback for a disappeared exe (%s)",
+    "does not mistake a missing exe for a vanished process (%s)",
     async (code) => {
       const value = await fixture();
       failLinks([join(value.processRoot, "exe")], code);
+      value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+      expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+        status: "unknown",
+        matches: [],
+        reason: expect.stringContaining("PID 101"),
+      });
+      expect(value.runLsof).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["cwd", "exe", "fd"])(
+    "protects a surviving PID with missing %s coverage",
+    async (source) => {
+      const value = await fixture();
+      await replaceLink(join(value.processRoot, "exe"), join(value.elsewhere, "runtime"));
+      if (source === "fd") {
+        readdirMock.mockImplementation((async (path: string) => {
+          if (path === join(value.processRoot, "fd"))
+            throw Object.assign(new Error("gone"), { code: "ENOENT" });
+          return actualFs.readdir(path);
+        }) as never);
+      } else failLinks([join(value.processRoot, source)], "ENOENT");
+      value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+      expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+        status: "unknown",
+      });
+    },
+  );
+
+  it.each(["ENOENT", "ESRCH"])(
+    "accepts fresh status disappearance after missing exe (%s)",
+    async (code) => {
+      const value = await fixture();
+      failLinks([join(value.processRoot, "exe")], "ENOENT");
+      let statusReads = 0;
+      readFileMock.mockImplementation((async (path: string, options: never) => {
+        if (path === join(value.processRoot, "status") && ++statusReads === 2)
+          throw Object.assign(new Error("gone"), { code });
+        return actualFs.readFile(path, options);
+      }) as never);
       expect(await findProcessesUsingPath(value.target, value.options)).toEqual({
         status: "idle",
         matches: [],
       });
+      expect(statusReads).toBe(2);
       expect(value.runLsof).not.toHaveBeenCalled();
     },
   );
+
+  it("retains a missing-source gap when fresh status is unreadable", async () => {
+    const value = await fixture();
+    failLinks([join(value.processRoot, "exe")], "ENOENT");
+    let statusReads = 0;
+    readFileMock.mockImplementation((async (path: string, options: never) => {
+      if (path === join(value.processRoot, "status") && ++statusReads === 2)
+        throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return actualFs.readFile(path, options);
+    }) as never);
+    value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "unknown",
+    });
+  });
+
+  it.each([
+    ["sole zombie", "State:\tZ (zombie)\nThreads:\t1\n", "idle"],
+    ["zombie leader", "State:\tZ (zombie)\nThreads:\t2\n", "unknown"],
+    ["zombie without count", "State:\tZ (zombie)\n", "unknown"],
+    ["single kernel thread", "Kthread:\t1\nThreads:\t1\n", "idle"],
+    ["kernel thread without count", "Kthread:\t1\n", "unknown"],
+    ["kernel-looking name", "Name:\t[kworker]\nThreads:\t1\n", "unknown"],
+    ["ordinary single thread", "Kthread:\t0\nThreads:\t1\n", "unknown"],
+  ])(
+    "qualifies missing links for %s only with explicit kernel state",
+    async (_, fields, status) => {
+      const value = await fixture();
+      await fs.writeFile(join(value.processRoot, "status"), `Uid:\t501\t501\t501\t501\n${fields}`);
+      await fs.unlink(join(value.processRoot, "fd", "0"));
+      failLinks([join(value.processRoot, "cwd"), join(value.processRoot, "exe")], "ENOENT");
+      value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+      expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+        status,
+        matches: [],
+      });
+    },
+  );
+
+  it("does not excuse a missing fd directory with a kernel marker", async () => {
+    const value = await fixture();
+    await fs.writeFile(
+      join(value.processRoot, "status"),
+      "Uid:\t501\t501\t501\t501\nKthread:\t1\nThreads:\t1\n",
+    );
+    await replaceLink(join(value.processRoot, "exe"), join(value.elsewhere, "runtime"));
+    await fs.unlink(join(value.processRoot, "fd", "0"));
+    await fs.rmdir(join(value.processRoot, "fd"));
+    value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "unknown",
+    });
+  });
+
+  it("does not block a root scan solely for a qualified kernel thread's absent executable", async () => {
+    const value = await fixture(0);
+    await fs.writeFile(
+      join(value.processRoot, "status"),
+      "Uid:\t0\t0\t0\t0\nKthread:\t1\nThreads:\t1\n",
+    );
+    failLinks([join(value.processRoot, "exe")], "ENOENT");
+    expect(await findProcessesUsingPath(value.target, { ...value.options, uid: 0 })).toEqual({
+      status: "idle",
+      matches: [],
+    });
+    expect(value.runLsof).not.toHaveBeenCalled();
+  });
+
+  it("preserves normal per-descriptor disappearance", async () => {
+    const value = await fixture();
+    await replaceLink(join(value.processRoot, "exe"), join(value.elsewhere, "runtime"));
+    failLinks([join(value.processRoot, "fd", "0")], "ENOENT");
+    expect(await findProcessesUsingPath(value.target, value.options)).toEqual({
+      status: "idle",
+      matches: [],
+    });
+    expect(value.runLsof).not.toHaveBeenCalled();
+  });
+
+  it("does not use empty lsof to clear a permission-only gap", async () => {
+    const value = await fixture();
+    failLinks([join(value.processRoot, "exe")], "EACCES");
+    value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "unknown",
+      matches: [],
+    });
+    expect(value.runLsof).toHaveBeenCalledOnce();
+  });
+
+  it("protects indeterminate UID visibility even when lsof is empty", async () => {
+    const value = await fixture();
+    readFileMock.mockImplementation((async (path: string, options: never) => {
+      if (path === join(value.processRoot, "status"))
+        throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return actualFs.readFile(path, options);
+    }) as never);
+    value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "unknown",
+    });
+  });
+
+  it("does not use empty lsof to clear unreadable descriptors", async () => {
+    const value = await fixture();
+    await replaceLink(join(value.processRoot, "exe"), join(value.elsewhere, "runtime"));
+    failLinks([join(value.processRoot, "fd", "0")], "EACCES");
+    value.runLsof.mockResolvedValue({ stdout: "", stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "unknown",
+    });
+  });
+
+  it("retains positive lsof evidence when aggregate coverage is missing", async () => {
+    const value = await fixture();
+    failLinks([join(value.processRoot, "exe")], "ENOENT");
+    value.runLsof.mockResolvedValue({ stdout: `p42\0\nf4\0n${value.executable}\0\n`, stderr: "" });
+    expect(await findProcessesUsingPath(value.target, value.options)).toMatchObject({
+      status: "busy",
+    });
+  });
 });

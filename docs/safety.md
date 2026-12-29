@@ -381,6 +381,32 @@ not a frozen process snapshot or complete coverage of file mappings.
 If inspection is incomplete without a known holder, AgentRinse falls back to
 `lsof`; if neither path can prove the target idle, cleanup remains blocked.
 
+Missing aggregate `cwd`, `exe`, or `fd` entries need a fresh PID status check.
+An exited main thread can hide those entries while other threads still hold the
+target; default Linux `lsof` can omit that zombie leader too. Empty fallback
+output therefore cannot clear this coverage gap. A freshly vanished PID is
+ignored, as is ordinary disappearance of an individual descriptor.
+
+Fresh same-user `State: Z` with `Threads: 1` qualifies a sole zombie whose
+resources have been released. `Kthread: 1` with `Threads: 1` qualifies missing
+kernel-thread `cwd`/`exe` links only; descriptor-directory errors remain protected.
+Process names, UID alone, and an empty descriptor list are not substitutes for
+these kernel fields. Known holders still win over either qualification.
+Permission-only failures still consult bounded `lsof` for positive holders.
+Target-only selection can hide unreadable-file diagnostics, so empty output
+cannot clear either missing or permission-gapped procfs coverage.
+
+An unexplained missing source can block every target in that scan, including on
+root-run Linux hosts whose kernels do not expose `Kthread`, or hosts with
+credential-restricted same-user processes. The diagnostic names
+the PID and unavailable sources. Inspect that process and its native procfs
+visibility, then rerun after the owner resolves the condition; there is no force
+override. These distinctions follow the Linux [proc link contract](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html),
+[kernel status fields](https://github.com/torvalds/linux/blob/v6.12/fs/proc/array.c),
+and [exit ordering](https://github.com/torvalds/linux/blob/v6.12/kernel/exit.c).
+The fallback limitation follows lsof's [Linux process collector](https://github.com/lsof-org/lsof/blob/master/lib/dialects/linux/dproc.c)
+and [file selection](https://github.com/lsof-org/lsof/blob/master/lib/proc.c).
+
 ## Isolation and Removal
 
 An unchanged target is atomically renamed to a unique tombstone in the same
