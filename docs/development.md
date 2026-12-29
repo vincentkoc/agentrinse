@@ -28,6 +28,11 @@ checks and both smoke commands keep their normal assertions. Release validation
 uses the same containers around verification while preserving the selected tag,
 package creation, checksums and exact tarball smoke.
 
+The verification images build Git 2.56.1 from the upstream archive after checking
+its pinned SHA-256. Each job verifies that its runtime selects that Git. The
+native multi-pack-index tests check the written format version so both v1 and v2
+are exercised. Local runs of those tests need Git 2.54 or newer.
+
 These checks prove behavior within the container's visible processes. On a host
 with restricted same-user process information, AgentRinse continues to block
 cleanup. The native denial fixture verifies that refusal inside CI too. Run local

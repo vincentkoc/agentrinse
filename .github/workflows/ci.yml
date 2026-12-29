@@ -46,8 +46,24 @@ jobs:
             --build-arg "VERIFY_NPM_VERSION=${VERIFY_NPM_VERSION:-}" - <<'DOCKERFILE'
           ARG NODE_IMAGE
           FROM ${NODE_IMAGE}
-          RUN apt-get update && apt-get install -y --no-install-recommends lsof sqlite3 procps util-linux \
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+                lsof sqlite3 procps util-linux curl xz-utils make gcc gettext \
+                libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev \
               && rm -rf /var/lib/apt/lists/*
+          # Bookworm Git has a preferred-pack bug and cannot write MIDX v2.
+          RUN git_build="$(mktemp -d)" \
+              && curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
+                   --connect-timeout 20 --max-time 120 --output "$git_build/git.tar.xz" \
+                   https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz \
+              && printf '%s  %s\n' \
+                   f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f \
+                   "$git_build/git.tar.xz" | sha256sum --strict --check - \
+              && tar -xJf "$git_build/git.tar.xz" -C "$git_build" \
+              && make -C "$git_build/git-2.56.1" -j2 prefix=/usr/local NO_RUST=YesPlease NO_TCLTK=YesPlease all \
+              && make -C "$git_build/git-2.56.1" prefix=/usr/local NO_RUST=YesPlease NO_TCLTK=YesPlease install \
+              && rm -rf "$git_build" \
+              && test "$(command -v git)" = /usr/local/bin/git \
+              && test "$(git --version)" = 'git version 2.56.1'
           ARG RUNNER_UID
           ARG RUNNER_GID
           RUN test "$RUNNER_UID" -gt 0 && test "$RUNNER_GID" -gt 0 \
@@ -99,6 +115,7 @@ jobs:
         run: |
           "$AGENTRINSE_LINUX_RUNNER" node -e '
             const assert = require("node:assert/strict");
+            const { execFileSync } = require("node:child_process");
             const fs = require("node:fs");
             const os = require("node:os");
             assert(process.getuid() > 0 && process.getgid() > 0);
@@ -109,6 +126,8 @@ jobs:
             assert.match(status, /^CapEff:\s+0+$/m);
             assert.match(status, /^NoNewPrivs:\s+1$/m);
             assert.equal(process.version, process.argv[1]);
+            assert.equal(execFileSync("git", ["--version"], { encoding: "utf8" }).trim(), "git version 2.56.1");
+            assert.equal(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "/usr/local/libexec/git-core");
           ' "$LINUX_NODE_VERSION"
 
       - name: Install dependencies
