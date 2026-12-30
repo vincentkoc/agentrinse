@@ -225,6 +225,24 @@ compares signoffs with HEAD and the enrollment lock. Use `git-inventory`
 to check directory identity. Legacy status arrays supply only provisional
 signoff information.
 
+With a present compact inventory ledger, both commands can show optional
+`lastRetention: { reason, checkedAt }` from supplied GWT `last_retention` metadata. The reason is `pr-not-merged` or `admission-deadline`.
+`checkedAt` is the recorded positive, JSON-safe integer Unix timestamp in seconds.
+Human output shows counts and the latest recorded timestamp for each reason.
+It labels them historical and says current status is unverified. Recheck with
+the native owner. This is not current PR state, cleanup eligibility, a scheduled
+retry or removal authority.
+
+The field requires a unique finished, released, unpinned enrollment record with
+positive generation and no cancellation or removal evidence. `worktrees` matches
+the observed HEAD, lock, branch, configured root and checkout identity at its
+existing registration check. `git-inventory` uses its existing full native-review
+binding. Conflicts and changed observations withhold history. `--redact` omits it.
+Malformed optional compact metadata rejects the input without echoing values.
+Older payloads omit the field. Legacy arrays ignore the new metadata because
+they cannot bind a reused path to a recorded checkout. Grades, dispositions,
+counts and filesystem selection are unchanged.
+
 `summary.gwtPathCoverage` accounts for unique paths in supplied compact or legacy
 GWT input. It is `null` when no GWT input was requested. An empty input reports
 four zero counts.

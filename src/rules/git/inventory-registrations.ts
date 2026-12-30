@@ -1,3 +1,4 @@
+import type { LastRetention } from "../../commands/worktree-lifecycle.js";
 import type { BigIntStats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { githubOrigin } from "../../adapters/git/refs.js";
@@ -82,6 +83,7 @@ export type AdminInspection =
       reason: AdminInspectionReason;
     };
 export type Registration = LinkedCheckoutEvidence & {
+  lastRetention?: LastRetention;
   path: string;
   scope: string;
   presence: "missing" | "reciprocal" | "present-unverified" | "withheld";

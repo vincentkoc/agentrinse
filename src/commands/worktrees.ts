@@ -33,10 +33,13 @@ import { isPathInside } from "../core/safety.js";
 import { createCommandEnvelope, jsonDocument } from "../machine-output.js";
 import {
   finishedEvidence,
+  lastRetentionFor,
   gitLifecycleInput,
   lifecycleEvidence,
   projectedOwnerCounts,
 } from "../rules/git/inventory-lifecycle.js";
+
+import { lastRetentionText, type LastRetention } from "./worktree-lifecycle.js";
 
 const DISCOVERY_LIMIT = 50_000;
 const TIME_BUDGET_MS = 180_000;
@@ -46,6 +49,7 @@ type Kind = "registered-linked" | "standalone" | "unresolved" | "missing";
 type Size = { status: "complete" | "lower-bound" | "unavailable"; logicalBytes: number | null };
 type Entry = LinkedCheckoutEvidence &
   ReturnType<typeof lifecycleEvidence> & {
+    lastRetention?: LastRetention;
     path: string;
     kind: Kind;
     unresolvedReason?:
@@ -202,6 +206,14 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       if (item.kind === "registered-linked" && item.detached !== undefined) {
         const evidence = finishedEvidence(statuses, item.path, record);
         if (evidence) item.finishedEvidence = evidence;
+        if (!options.redact && evidence?.enrolledLock) {
+          const retention = lastRetentionFor(statuses, item.path, {
+            record,
+            roots: paths,
+            checkoutStats: stats,
+          });
+          if (retention) item.lastRetention = retention;
+        }
       }
       return;
     }
@@ -516,6 +528,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       delete item.checkoutAge;
       delete item.detached;
       delete item.finishedEvidence;
+      delete item.lastRetention;
       item.unresolvedReason = "unverified-checkout";
       item.disposition = "retain";
       problems.push({ path: item.path, code: "WORKTREE_REGISTRATION_CONFLICT" });
@@ -762,6 +775,7 @@ export async function executeWorktreesCommand(
             `  PR #${row.pr}  ${row.native}${"prState" in row ? " " + row.prState : ""}  ${row.grade}  ${row.reason}  ${row.path}`,
         ),
       ]),
+      ...lastRetentionText(view.entries.map((item) => item.lastRetention)),
       ...view.roots.map((root) => `Root ${root.status}: ${root.path}`),
       ...view.entries
         .filter((item) => item.disposition !== "recorded-removed")
