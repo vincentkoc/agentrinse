@@ -1,6 +1,43 @@
 import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 
+export const lastRetentionSchema = z
+  .object({
+    reason: z.enum(["pr-not-merged", "admission-deadline"]),
+    checked_at: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict();
+export type LastRetention = {
+  reason: z.infer<typeof lastRetentionSchema>["reason"];
+  checkedAt: number;
+};
+
+export function lastRetentionText(values: Iterable<LastRetention | undefined>): string[] {
+  const counts = {
+    "pr-not-merged": { count: 0, latest: 0 },
+    "admission-deadline": { count: 0, latest: 0 },
+  };
+  for (const value of values) {
+    if (!value) continue;
+    const group = counts[value.reason];
+    group.count++;
+    group.latest = Math.max(group.latest, value.checkedAt);
+  }
+  return Object.entries(counts).flatMap(([reason, group]) =>
+    group.count
+      ? [
+          "Last recorded retention (historical): " +
+            reason +
+            ", " +
+            group.count +
+            (group.count === 1 ? " checkout, latest UNIX " : " checkouts, latest UNIX ") +
+            group.latest +
+            ". Current status unverified. Check with the native owner.",
+        ]
+      : [],
+  );
+}
+
 const statusSchema = z.object({
   worktree: z.string().refine(isAbsolute),
   state: z.string(),

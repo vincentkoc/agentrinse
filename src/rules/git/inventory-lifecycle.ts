@@ -2,6 +2,8 @@ import type { BigIntStats } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import {
+  lastRetentionSchema,
+  type LastRetention,
   lifecycleFor,
   ownerSignoffFor,
   legacyGwtStatus,
@@ -44,6 +46,7 @@ const projected = z.object({
   cancelled_count: count,
   owner_signoff: z.enum(["released", "cancelled", "pending", "report-only", "unknown"]),
   identity: z.unknown(),
+  last_retention: lastRetentionSchema.optional(),
 });
 const envelope = z.object({
   schema: z.literal("gwt-finish-inventory.v1"),
@@ -231,4 +234,52 @@ export function nativeReview(input: GitLifecycleInput, path: string, now?: Curre
   )
     return "identity-mismatch";
   return "review-native-closeout";
+}
+
+// Historical waits never affect current grades. Legacy arrays cannot bind a
+// reused path to the recorded checkout, so only compact inventory can supply them.
+export function lastRetentionFor(
+  input: GitLifecycleInput,
+  path: string,
+  current?: { record: GitWorktreeRecord; roots: ReadonlySet<string>; checkoutStats: BigIntStats },
+): LastRetention | undefined {
+  if (input.mode !== "inventory-v1" || input.ledger !== "present") return;
+  const rows = input.rows.get(path);
+  const row = rows?.length === 1 ? rows[0] : undefined;
+  if (
+    !row?.last_retention ||
+    row.state !== "finished" ||
+    row.checkout !== "retained" ||
+    row.retirement_state !== "enrolled" ||
+    !row.generation ||
+    row.cancellation_head !== null ||
+    row.pin_count !== 0 ||
+    row.has_intent !== false ||
+    row.has_result !== false ||
+    row.owner_signoff !== "released" ||
+    !row.owner_count ||
+    row.owner_count !== row.completed_count ||
+    row.owner_count !== row.released_count ||
+    row.cancelled_count !== 0
+  )
+    return;
+  if (current) {
+    const proof = identity.safeParse(row.identity);
+    const r = current.record;
+    if (
+      !proof.success ||
+      !current.roots.has(proof.data.root) ||
+      path === proof.data.root ||
+      !isPathInside(proof.data.root, path) ||
+      row.finish_head !== r.head ||
+      !row.branch?.startsWith("refs/heads/") ||
+      row.branch !== r.branch ||
+      r.prunable !== undefined ||
+      row.lock_reason !== r.locked ||
+      !/^gwt-finish\.v2:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(row.lock_reason ?? "") ||
+      !sameId(current.checkoutStats, path, proof.data.checkout)
+    )
+      return;
+  }
+  return { reason: row.last_retention.reason, checkedAt: row.last_retention.checked_at };
 }

@@ -24,7 +24,8 @@ import {
   type ReviewRegistrations,
 } from "../rules/git/inventory-registrations.js";
 import { linkedCheckoutSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
-import { gitLifecycleInput } from "../rules/git/inventory-lifecycle.js";
+import { lastRetentionText } from "./worktree-lifecycle.js";
+import { gitLifecycleInput, lastRetentionFor } from "../rules/git/inventory-lifecycle.js";
 
 export type GitInventoryOptions = {
   home: string;
@@ -316,6 +317,18 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
         };
       conflictingRegistrations++;
     }
+  if (!options.redact)
+    for (const r of registrations) {
+      if (
+        r.presence === "reciprocal" &&
+        r.detached !== undefined &&
+        counts.get(r.path) === 1 &&
+        r.nativeReview === "review-native-closeout"
+      ) {
+        const retention = lastRetentionFor(statuses, r.path);
+        if (retention) r.lastRetention = retention;
+      }
+    }
   const headerCounts = packHeaderCounts();
   let observedHeaderStores = 0,
     completeHeaderStores = 0;
@@ -481,6 +494,11 @@ export async function executeGitInventory(
     ),
     ...Object.entries(b.missingAdminByState).map(
       ([kind, n]) => `Missing registration ${kind}: ${n.allocatedBytes} allocated bytes`,
+    ),
+    ...lastRetentionText(
+      view.repositories.flatMap(
+        (repo) => repo.worktrees?.entries.map((r) => r.lastRetention) ?? [],
+      ),
     ),
     ...view.repoRoots.map(
       (r) => `Repository parent ${r.path}: ${r.coverage}, ${r.excluded} withheld.`,
