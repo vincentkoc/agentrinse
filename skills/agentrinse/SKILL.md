@@ -11,6 +11,8 @@ Check `agentrinse --version` and the selected command's `--help`. Ask for a repo
 
 Run `agentrinse git-inventory --repo-root "$REPOSITORY_PARENT" --redact --json`. The parent selects direct child owners, including hidden repositories and bare clones. Repeat `--repo-root` or name an individual owner with `--repo`. All native registrations of those owners matter, including missing checkouts and checkouts outside conventional worktree roots.
 
+Read optional registration `checkoutDevice` and `summary.checkoutDevices` to compare verified checkout directory devices with their common Git directories at scan time. The summary counts same, different and unknown across observed registrations. Omission means unknown. This works without GWT input and with redaction. It does not identify physical disks, APFS space pools or reclaim, and moving a checkout leaves shared Git storage in place.
+
 For many unpacked objects, add `--loose-objects`. It counts regular names against Git’s object format without opening object contents. For partial results, compare `fanoutsComplete` with `fanoutsObserved` to see how many directories stayed stable during their scan.
 
 If fetches repeatedly grow a mixed Git store, run `agentrinse git-inventory --repo "$OWNER" --promisor-index auto --redact --json` on the affected owner. Check `packs.promisorIndex.coverage`. If `selectedUnmarked` is positive, investigate fetch-time repacking before fetching again. Use the same known marked pack basename instead of `auto` for a before-and-after comparison. This sample grants no repair or cleanup authority. Keep all packs and sidecars.
