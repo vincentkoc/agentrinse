@@ -84,6 +84,18 @@ JSON byte totals are decimal strings. Name counts include hard links.
 Global unique totals count each stable device and inode pair once. Shared
 blocks, snapshots and open files can all affect the space a deletion would free.
 
+Linked registrations can include `checkoutDevice`, either `same-as-common` or
+`different-from-common`. AgentRinse compares the two directories' filesystem devices
+when it verifies the linked checkout.
+`summary.checkoutDevices` counts `sameAsCommon`, `differentFromCommon` and `unknown`
+across the rows observed. The three counts add up to `registrations`. Conflicts
+count as unknown. Missing,
+protected, ambiguous or changed bindings omit the field and count as unknown.
+Unvisited registrations are outside that denominator. The comparison works without
+GWT input and survives redaction. It does not identify a physical disk, an APFS
+space pool, alternates or caches, inspect holders, predict reclaim or authorize cleanup.
+Moving a checkout does not move its shared Git directory.
+
 ### Investigate repeated growth after fetches
 
 In a partial clone, Git may receive a pack that references objects already

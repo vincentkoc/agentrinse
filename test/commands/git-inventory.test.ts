@@ -28,6 +28,8 @@ import * as gitCommand from "../../src/adapters/git/inventory-command.js";
 import { observePackHeader } from "../../src/rules/git/temporary-pack-header.js";
 import * as apfsPacks from "../../src/rules/git/temporary-pack-apfs.js";
 import * as loose from "../../src/rules/git/inventory-loose.js";
+import * as registrations from "../../src/rules/git/inventory-registrations.js";
+import * as owners from "../../src/rules/git/inventory-owner.js";
 import { executeWorktreeGrades } from "../../src/commands/worktree-grades.js";
 import {
   coveringMount,
@@ -80,6 +82,109 @@ async function snapshotTree(root: string) {
 }
 describe("git-inventory", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("compares verified checkout devices without GWT input and preserves redacted counts", async () => {
+    const { repo, parent, home, options } = await setup();
+    const checkout = join(home, "linked");
+    const missing = join(home, "missing");
+    const unverified = join(home, "unverified");
+    for (const path of [checkout, missing, unverified])
+      await runFixtureGit(["-C", repo, "worktree", "add", "--detach", path, "HEAD"]);
+    await rm(missing, { recursive: true });
+    await writeFile(join(unverified, ".git"), "gitdir: ../foreign\n");
+    const alias = join(parent, "same-store");
+    await mkdir(alias);
+    const discover = owners.discoverOwner;
+    // Exercise two qualified owner routes that identify the same shared directory.
+    vi.spyOn(owners, "discoverOwner").mockImplementation((path, mounts) =>
+      discover(path === alias ? repo : path, mounts),
+    );
+    const selected = { ...options, repo: [repo] };
+    const before = await snapshotTree(home);
+    const { data } = await inventoryGitOwners(selected, { mounts });
+    expect(data.summary).toMatchObject({
+      commonStores: 1,
+      gwtEvidence: "not-supplied",
+      checkoutDevices: { registrations: 3, sameAsCommon: 1, differentFromCommon: 0, unknown: 2 },
+    });
+    expect(data.repositories.some((r) => r.coverage === "duplicate-store")).toBe(true);
+    const entries = data.repositories.flatMap((r) => r.worktrees?.entries ?? []);
+    expect(entries.find((r) => r.path === checkout)?.checkoutDevice).toBe("same-as-common");
+    for (const path of [missing, unverified])
+      expect(entries.find((r) => r.path === path)).not.toHaveProperty("checkoutDevice");
+    const redacted = await executeGitInventory(
+      { ...selected, json: true, redact: true },
+      { mounts },
+    );
+    expect(JSON.parse(redacted).data.summary.checkoutDevices).toEqual(data.summary.checkoutDevices);
+    expect(redacted).toContain('"checkoutDevice": "same-as-common"');
+    expect(redacted).not.toContain(home);
+    expect(redacted).not.toMatch(/"(?:dev|ino)"\s*:/u);
+    expect(await executeGitInventory({ ...selected, redact: true }, { mounts })).toContain(
+      "Linked checkout directory devices (3 observed registrations): 1 same as the common Git directory, 0 different, 2 unknown.",
+    );
+    expect(data.reclaimableBytes).toBeNull();
+    expect(data.holderStatus).toBe("not-inspected");
+    expect(await snapshotTree(home)).toEqual(before);
+  });
+
+  it("compares a different trusted common device without consulting lifecycle evidence", async () => {
+    const { repo, home, options } = await setup();
+    await runFixtureGit(["-C", repo, "worktree", "add", "--detach", join(home, "linked"), "HEAD"]);
+    const collect = registrations.inventoryRegistrations;
+    vi.spyOn(registrations, "inventoryRegistrations").mockImplementation((owner, ...args) =>
+      collect(
+        {
+          ...owner,
+          commonStats: Object.assign(Object.create(owner.commonStats), {
+            dev: owner.commonStats.dev + 1n,
+          }),
+        },
+        ...args,
+      ),
+    );
+    const { data } = await inventoryGitOwners(options, { mounts });
+    expect(data.repositories[0]?.worktrees?.entries[0]?.checkoutDevice).toBe(
+      "different-from-common",
+    );
+    expect(data.summary.checkoutDevices).toEqual({
+      registrations: 1,
+      sameAsCommon: 0,
+      differentFromCommon: 1,
+      unknown: 0,
+    });
+    expect(data.summary.nativeCloseoutReview).toBeNull();
+    expect(data.reclaimableBytes).toBeNull();
+  });
+
+  it.each(["same owner", "other owner"])(
+    "withholds checkout devices for duplicate paths in %s",
+    async (duplicateOwner) => {
+      const { repo, parent, home, options } = await setup();
+      const checkout = join(home, "linked");
+      await runFixtureGit(["-C", repo, "worktree", "add", "--detach", checkout, "HEAD"]);
+      const other = duplicateOwner === "same owner" ? repo : join(parent, "other");
+      if (other !== repo) await runFixtureGit(["init", "-b", "main", other]);
+      const admin = join(other, ".git", "worktrees", "duplicate");
+      await mkdir(admin, { recursive: true });
+      await writeFile(join(admin, "gitdir"), join(checkout, ".git") + "\n");
+      await writeFile(join(admin, "commondir"), "../..\n");
+      await writeFile(join(admin, "HEAD"), "a".repeat(40) + "\n");
+      const { data } = await inventoryGitOwners(options, { mounts });
+      expect(data.summary.conflictingRegistrations).toBe(2);
+      expect(data.summary.checkoutDevices).toEqual({
+        registrations: 2,
+        sameAsCommon: 0,
+        differentFromCommon: 0,
+        unknown: 2,
+      });
+      expect(
+        data.repositories
+          .flatMap((r) => r.worktrees?.entries ?? [])
+          .every((r) => r.checkoutDevice === undefined),
+      ).toBe(true);
+    },
+  );
 
   it("preserves Git observations when the requested GWT ledger is absent", async () => {
     const { options } = await setup();
@@ -842,6 +947,9 @@ describe("git-inventory", () => {
       nativeListed: null,
     });
     expect(detachedRow).not.toHaveProperty("detached");
+    expect(detachedRow).not.toHaveProperty("checkoutDevice");
+    expect(symbolicRow).not.toHaveProperty("checkoutDevice");
+    expect(siblingRow.checkoutDevice).toBe("same-as-common");
     expect(symbolicRow).not.toHaveProperty("detached");
     expect(siblingRow).not.toHaveProperty("adminInspection");
     expect(siblingRow.detached).toBe(true);
@@ -858,6 +966,7 @@ describe("git-inventory", () => {
       finishedHeadAndRelease: null,
       enrolledUnpinnedMatchingLock: null,
       nativeCloseoutReview: null,
+      checkoutDevices: { registrations: 3, sameAsCommon: 1, differentFromCommon: 0, unknown: 2 },
     });
     const protectedAdminPaths = [detachedAdmin, symbolicAdmin];
     const protectedReads = projectReads.mock.calls
@@ -1337,13 +1446,22 @@ describe("git-inventory", () => {
       presence: "reciprocal",
       source: "admin-backlink",
       nativeReview: "review-native-closeout",
+      checkoutDevice: "same-as-common",
     });
     afterLooseScan(async () => {
       await writeFile(join(admin, "locked"), "replacement");
       await writeFile(join(repo, ".git", "ORIG_HEAD"), head);
     });
-    expect((await census(projected(row))).data.summary.nativeCloseoutReview).toBe(0);
+    const changed = (await census(projected(row))).data;
+    expect(changed.summary.nativeCloseoutReview).toBe(0);
+    expect(changed.repositories[0]?.worktrees?.entries[0]).not.toHaveProperty("checkoutDevice");
     await writeFile(join(admin, "locked"), lock + "\n");
+    const marker = await readFile(join(path, ".git"));
+    afterLooseScan(() => writeFile(join(path, ".git"), "gitdir: ../foreign\n"));
+    const rebound = (await census(projected(row))).data.repositories[0]?.worktrees?.entries[0];
+    expect(rebound?.nativeReview).toBe("binding-mismatch");
+    expect(rebound).not.toHaveProperty("checkoutDevice");
+    await writeFile(join(path, ".git"), marker);
     for (const replacement of [
       { ...row, finish_head: "0".repeat(40) },
       { ...row, has_intent: true },
@@ -1357,7 +1475,9 @@ describe("git-inventory", () => {
         },
       },
     ]) {
-      expect((await census(projected(replacement))).data.summary.nativeCloseoutReview).toBe(0);
+      const stale = (await census(projected(replacement))).data;
+      expect(stale.summary.nativeCloseoutReview).toBe(0);
+      expect(stale.repositories[0]?.worktrees?.entries[0]?.checkoutDevice).toBe("same-as-common");
     }
     expect(
       (

@@ -304,6 +304,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
     if (counts.get(r.path) !== 1) {
       r.presence = "withheld";
       delete r.checkoutAge;
+      delete r.checkoutDevice;
       delete r.detached;
       r.nativeReview = "retain";
       r.finishedEvidence = null;
@@ -377,6 +378,14 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       ).length,
       ...linkedCheckoutSummary(registrations),
       linkedRegistrations: registrations.length,
+      checkoutDevices: {
+        registrations: registrations.length,
+        sameAsCommon: registrations.filter((r) => r.checkoutDevice === "same-as-common").length,
+        differentFromCommon: registrations.filter(
+          (r) => r.checkoutDevice === "different-from-common",
+        ).length,
+        unknown: registrations.filter((r) => r.checkoutDevice === undefined).length,
+      },
       nativeListedRegistrations: registrations.filter((r) => r.nativeListed === true).length,
       adminBacklinkOnly: registrations.filter((r) => r.source === "admin-backlink").length,
       missing: registrations.filter((r) => r.presence === "missing").length,
@@ -474,6 +483,7 @@ export async function executeGitInventory(
     `Loose objects: ${s.looseObjects.requested ? `${s.looseObjects.regularNames} observed regular names, ${s.looseObjects.completeStores}/${s.commonStores} complete stores` : "not measured; use --loose-objects"}.`,
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
     `Linked checkout HEAD: ${s.detached} detached, ${s.attached} attached, ${s.unknownHeadMode} unknown.`,
+    `Linked checkout directory devices (${s.checkoutDevices.registrations} observed registrations): ${s.checkoutDevices.sameAsCommon} same as the common Git directory, ${s.checkoutDevices.differentFromCommon} different, ${s.checkoutDevices.unknown} unknown.`,
     `Linked checkout creation age: ${s.checkoutAge.over48h} over 48 hours, ${s.checkoutAge.within48h} within 48 hours, ${s.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
     ...view.repositories.flatMap(
       (repo) =>

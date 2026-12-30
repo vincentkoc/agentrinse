@@ -608,6 +608,7 @@ describe("worktree inventory", () => {
     );
     expect(item.checkoutAge).toBe("unknown");
     expect(item).not.toHaveProperty("detached");
+    expect(item).not.toHaveProperty("checkoutDevice");
   });
 
   it.each([

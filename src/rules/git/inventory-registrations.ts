@@ -84,6 +84,7 @@ export type AdminInspection =
     };
 export type Registration = LinkedCheckoutEvidence & {
   lastRetention?: LastRetention;
+  checkoutDevice?: "same-as-common" | "different-from-common";
   path: string;
   scope: string;
   presence: "missing" | "reciprocal" | "present-unverified" | "withheld";
@@ -305,6 +306,7 @@ async function adminRecord(
   };
 }
 async function review(
+  item: Registration,
   slot: Slot,
   owner: Owner,
   roots: string[],
@@ -328,6 +330,12 @@ async function review(
   };
   const grade = nativeReview(inputs, slot.path, current);
   if (grade !== "review-native-closeout") return grade;
+  // Stale lifecycle input does not invalidate the independent directory observation.
+  // A change detected by the fresh native checks does.
+  function changed(reason: "identity-mismatch" | "binding-mismatch") {
+    delete item.checkoutDevice;
+    return reason;
+  }
   // The native listing, filesystem pointers and enrollment were observed at different times.
   const bindings = [
     [slot.path, current.checkoutStats],
@@ -350,7 +358,7 @@ async function review(
     }
     return true;
   }
-  if (!(await bindingsMatch())) return "identity-mismatch";
+  if (!(await bindingsMatch())) return changed("identity-mismatch");
   const fresh = await readSlot(slot.admin, slot.stats, owner, mounts);
   const checked = await adminRecord(owner, slot, mounts);
   if (
@@ -362,8 +370,8 @@ async function review(
     checked.branch !== record.branch ||
     checked.locked !== record.locked
   )
-    return "binding-mismatch";
-  if (!(await bindingsMatch())) return "identity-mismatch";
+    return changed("binding-mismatch");
+  if (!(await bindingsMatch())) return changed("identity-mismatch");
   return grade;
 }
 
@@ -470,6 +478,10 @@ export async function inventoryRegistrations(
         if (reciprocalPointer && r) {
           const current = await observeStoragePath(path, mounts);
           if (current.stats && sameDirectoryBinding(checkout.stats, current.stats)) {
+            item.checkoutDevice =
+              current.stats.dev === owner.commonStats.dev
+                ? "same-as-common"
+                : "different-from-common";
             Object.assign(
               item,
               await recheckedLinkedCheckoutEvidence(r, checkout.stats.birthtimeNs, started, {
@@ -564,6 +576,7 @@ export async function inventoryRegistrations(
       );
       for (const { slot, record, item } of candidates) {
         item.nativeReview = await review(
+          item,
           slot,
           current,
           roots,

@@ -77,6 +77,12 @@ const inventory = JSON.parse(
 );
 assert.equal(inventory.data.repositories[0].packs.promisorIndex.coverage, "not-mixed");
 assert.equal(inventory.data.reclaimableBytes, null);
+assert.deepEqual(inventory.data.summary.checkoutDevices, {
+  registrations: 0,
+  sameAsCommon: 0,
+  differentFromCommon: 0,
+  unknown: 0,
+});
 const version = (await execFileAsync(executable, ["--version"], { cwd: root })).stdout.trim();
 if (process.platform === "linux") {
   await readFile(join(installRoot, "node_modules", "agentrinse", "resources", "apt-review.conf"));

@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Show whether verified linked checkout directories share a filesystem device with their common Git directory in `git-inventory`, with explicit unknown counts.
+
 - Show the last recorded GWT retention reason in worktree inventories without implying current PR status or cleanup authority.
 
 - Find native checks for macOS Content Caching in `storage-rules` without scanning the cache.
