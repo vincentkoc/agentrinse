@@ -35,6 +35,8 @@ import {
   finishedEvidence,
   lastRetentionFor,
   gitLifecycleInput,
+  gwtHolderContracts,
+  gwtHolderContractsText,
   lifecycleEvidence,
   projectedOwnerCounts,
 } from "../rules/git/inventory-lifecycle.js";
@@ -648,6 +650,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
     ),
     gwtEvidence: statuses.mode,
     gwtLedger: statuses.ledger,
+    gwtHolderContracts: gwtHolderContracts(statuses),
     gwtPathCoverage,
     unreportedGwtLocks:
       statuses.mode === "inventory-v1"
@@ -751,6 +754,7 @@ export async function executeWorktreesCommand(
       `Linked checkout HEAD: ${summary.detached} detached, ${summary.attached} attached, ${summary.unknownHeadMode} unknown.`,
       `Linked checkout creation age: ${summary.checkoutAge.over48h} over 48 hours, ${summary.checkoutAge.within48h} within 48 hours, ${summary.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
       `GWT evidence: ${summary.gwtEvidence}. Ledger ${summary.gwtLedger ?? "unknown"}. ${summary.gwtEvidence === "inventory-v1" ? "Reported signoffs only." : `Provisional signoff review: ${summary.nativeCloseoutReview} path matches.`} Use git-inventory with the native inventory projection to verify recorded identity. Confirm checkout identity, HEAD, owners, holders, pins and history with the allocator.`,
+      ...gwtHolderContractsText(summary.gwtHolderContracts),
       ...(summary.gwtPathCoverage
         ? [
             `GWT path coverage: ${summary.gwtPathCoverage.suppliedPaths} supplied, ${summary.gwtPathCoverage.representedPaths} represented, ${summary.gwtPathCoverage.unrepresentedSelectedPaths} unrepresented under selected roots, ${summary.gwtPathCoverage.outsideSelectedPaths} outside selected roots.`,

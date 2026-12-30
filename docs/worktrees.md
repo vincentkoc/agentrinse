@@ -231,6 +231,24 @@ the counts. An absent ledger with records or an invalid marker is rejected.
 Older projections without the marker, legacy arrays and runs without GWT input
 report `null` for ledger availability.
 
+With a present compact ledger, both commands report `summary.gwtHolderContracts`
+over all supplied records, including paths outside the selected roots.
+`enrolledRecords` counts rows whose `retirement_state` is `enrolled`.
+`matching`, `nonmatching` and `unknown` add up to that denominator. They count
+`automatic_removal_supported` values of `true`, `false` and omitted, respectively.
+`true` means the current bounded holder contract was recorded at enrollment.
+`false` means the recorded contract does not match.
+Duplicate paths make every enrolled row in that group unknown, even when another
+row is removed or report-only. Other retirement states do not enter the denominator.
+
+These are recorded enrollment contracts. They do not establish current holders,
+admission, scheduling or removal eligibility, and do not change native review or
+cleanup decisions. Older producers can omit the boolean. No input, legacy input
+and absent or unmarked ledgers report `null`. A present empty ledger reports zeros.
+For this metric, `--redact` preserves only the counts. Human output adds one summary line when
+enrolled records are present. Malformed booleans reject the input without echoing
+their values.
+
 In `worktrees`, `inventory-v1` supplies the lifecycle records.
 `projectedOwners` counts owners within the selected roots. `finishedEvidence`
 compares signoffs with HEAD and the enrollment lock. Use `git-inventory`

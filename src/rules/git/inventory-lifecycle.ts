@@ -47,6 +47,7 @@ const projected = z.object({
   owner_signoff: z.enum(["released", "cancelled", "pending", "report-only", "unknown"]),
   identity: z.unknown(),
   last_retention: lastRetentionSchema.optional(),
+  automatic_removal_supported: z.boolean().optional(),
 });
 const envelope = z.object({
   schema: z.literal("gwt-finish-inventory.v1"),
@@ -93,6 +94,32 @@ export async function gitLifecycleInput(
   }
   return result;
 }
+
+export function gwtHolderContracts(input: GitLifecycleInput) {
+  if (input.mode !== "inventory-v1" || input.ledger !== "present") return null;
+  const summary = { enrolledRecords: 0, matching: 0, nonmatching: 0, unknown: 0 };
+  for (const group of input.rows.values()) {
+    for (const row of group) {
+      if (row.retirement_state !== "enrolled") continue;
+      summary.enrolledRecords++;
+      // Any duplicate path makes its enrollment stamp ambiguous, including removed rows.
+      const supported = group.length === 1 ? row.automatic_removal_supported : undefined;
+      if (supported === true) summary.matching++;
+      else if (supported === false) summary.nonmatching++;
+      else summary.unknown++;
+    }
+  }
+  return summary;
+}
+
+export function gwtHolderContractsText(summary: ReturnType<typeof gwtHolderContracts>): string[] {
+  return summary?.enrolledRecords
+    ? [
+        `Across the supplied GWT ledger, ${summary.enrolledRecords} enrolled records have ${summary.matching} matching, ${summary.nonmatching} nonmatching and ${summary.unknown} unknown holder contracts. Removal requires separate checks.`,
+      ]
+    : [];
+}
+
 export type CurrentRegistration = {
   owner: string;
   common: string;

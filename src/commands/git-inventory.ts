@@ -25,7 +25,12 @@ import {
 } from "../rules/git/inventory-registrations.js";
 import { linkedCheckoutSummary, managedWorktreeRoots } from "../rules/git/checkout-age.js";
 import { lastRetentionText } from "./worktree-lifecycle.js";
-import { gitLifecycleInput, lastRetentionFor } from "../rules/git/inventory-lifecycle.js";
+import {
+  gitLifecycleInput,
+  gwtHolderContracts,
+  gwtHolderContractsText,
+  lastRetentionFor,
+} from "../rules/git/inventory-lifecycle.js";
 
 export type GitInventoryOptions = {
   home: string;
@@ -413,6 +418,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
           : null,
       gwtEvidence: statuses.mode,
       gwtLedger: statuses.ledger,
+      gwtHolderContracts: gwtHolderContracts(statuses),
       unmatchedGwtPaths: [...statuses.rows.keys(), ...statuses.legacy.keys()].filter(
         (p) => !counts.has(p),
       ).length,
@@ -496,6 +502,7 @@ export async function executeGitInventory(
     ),
     `Direct files of missing registrations: ${b.missingAdminFiles.allocatedBytes} allocated bytes. Reclaimable bytes unknown.`,
     `GWT evidence: ${s.gwtEvidence}. Ledger ${s.gwtLedger ?? "unknown"}. Native closeout review: ${s.gwtEvidence === "inventory-v1" ? s.nativeCloseoutReview : "unverified"}. Confirm holders, protected history and native retirement gates with the allocator.`,
+    ...gwtHolderContractsText(s.gwtHolderContracts),
     `Temporary pack metadata age: ${age.over48h.files} distinct inodes over 48 hours (${age.over48h.allocatedBytes} allocated bytes), ${age.within48h.files} within 48 hours (${age.within48h.allocatedBytes} allocated bytes), ${age.unknown.files} unknown (${age.unknown.allocatedBytes} allocated bytes).`,
     `Single-link temporary packs over 48 hours: ${age.singleLinkOver48h.files} inodes, ${age.singleLinkOver48h.allocatedBytes} allocated bytes.`,
     ...Object.entries(b.byKind).map(
