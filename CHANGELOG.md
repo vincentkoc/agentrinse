@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Count recorded GWT holder contracts in both worktree inventories, including unknown enrollment evidence without implying removal eligibility.
+
 - Show whether verified linked checkout directories share a filesystem device with their common Git directory in `git-inventory`, with explicit unknown counts.
 
 - Show the last recorded GWT retention reason in worktree inventories without implying current PR status or cleanup authority.
