@@ -18,6 +18,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Fixed
 
+- Report logical length and observed allocated bytes for an explicitly supplied regular virtual-disk file without opening it or estimating reclaim.
+
 - Protect Linux artifacts and worktrees while their executables are running, even when their working directories and open files are elsewhere. Block cleanup when missing or restricted process information leaves ownership uncertain.
 - Run Linux checks and package smoke tests in isolated containers while preserving cleanup refusals for restricted process information. Pin Git to test both supported multi-pack-index formats.
 

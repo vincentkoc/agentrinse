@@ -30,6 +30,16 @@ The shared storage scan budget defaults to 20,000 entries. For larger inventorie
 
 Repeat `--rule`, `--at` or `--project` for additional locations. Combine them with `--system` to include system locations. These selectors restrict the location list. `--family` further limits the owners shown. For an unclassified retained root, use `--retained-root /absolute/path`.
 
+For a virtual disk, supply the absolute backing-file path verified by its owner:
+
+```sh
+agentrinse storage --at runtime.virtual-disk=/work/vm/guest.raw --json --redact
+```
+
+A qualified regular file reports `fileBytes.logicalBytes` from its logical length and `fileBytes.allocatedBytes` from the observed block count multiplied by 512. Both are decimal byte strings. The location stays `retained` with `stat-only` coverage, with or without `--measure`. AgentRinse does not open the image or traverse a supplied directory. Symlinks, unavailable paths and nonlocal mounts have no file totals. Sparse images can have a much larger logical length than allocated bytes. Physical reclaim and guest filesystem usage remain unknown.
+
+[Podman machine list](https://docs.podman.io/en/latest/markdown/podman-machine-list.1.html) and [machine inspect](https://docs.podman.io/en/latest/markdown/podman-machine-inspect.1.html) describe machines and their resources. Their output does not guarantee a backing-file path. Have the VM owner verify the exact path without starting a guest or inferring it from the machine name.
+
 On macOS, run `agentrinse storage --rule pnpm.manager --measure` to count files inside pnpm's installed package manager versions. Without `--measure`, the rule counts only immediate files and directories. The `pnpm.store-mac` rule covers the separate package store. Shared files can contribute to the totals even when removing one installation would free no space.
 
 Use `agentrinse storage --rule go.module-downloads --measure` to measure the default Go module proxy cache at `~/go/pkg/mod/cache/download`. The explicit rule counts eligible download-cache files by metadata and keeps extracted module trees outside the measurement. Use Go's effective configuration to identify an overridden module cache. The measured totals do not establish ownership or reclaim.

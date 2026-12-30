@@ -30,6 +30,7 @@ export function selectStorageLocations(
       reason: rule.reason,
       path,
       scope: "retained" as const,
+      ...(rule.id === "runtime.virtual-disk" ? { statFile: true as const } : {}),
     };
   });
   const projects = [...new Set((options.project ?? []).map(literal))];

@@ -31,7 +31,7 @@ export type AreaReport = Area & {
 };
 
 export async function observeArea(
-  area: Area,
+  { statFile, ...area }: Area & { statFile?: true },
   mounts: StorageMount[] | undefined,
   budget: EntryBudget,
   measure = false,
@@ -62,7 +62,10 @@ export async function observeArea(
       measurement,
     };
   }
-  if (area.scope === "retained") return report;
+  if (area.scope === "retained")
+    return statFile && result.stats.isFile()
+      ? { ...report, fileBytes: fileTotals([result.stats]) }
+      : report;
   if (area.scope === "image") {
     if (!result.stats.isFile()) return { ...report, coverage: "unexpected-kind" };
     return { ...report, fileBytes: fileTotals([result.stats]) };

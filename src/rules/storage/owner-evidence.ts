@@ -103,7 +103,7 @@ export const ownerEvidence = [
     owner: "Virtual machine owner",
     inventory: "storage --at runtime.virtual-disk=<path>",
     requires:
-      "Host image allocation is separate from guest filesystem usage, Btrfs superblocks, Parallels snapshot registrations and WSL VHDX discovery. The guest owner inspects an already running guest.",
+      "Supply an owner-verified backing file for host logical length and observed allocated blocks. Physical reclaim remains unknown. Guest filesystem usage, Btrfs superblocks, Parallels snapshot registrations and WSL VHDX discovery require owner evidence. The guest owner inspects an already running guest.",
   },
   {
     id: "container.volumes",

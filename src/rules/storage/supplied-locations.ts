@@ -3,7 +3,7 @@ import { reaProjectLocations } from "../rea/project-storage.js";
 export const projectTransformRule = "project.unverified-transform";
 export const projectTransformFilename = (name: string) => /^[0-9a-f]{40}$/u.test(name);
 
-// Explicit --at paths inspect root metadata only.
+// Explicit --at paths inspect root metadata only, including regular virtual-disk file stats.
 export const suppliedLocations = [
   ...reaProjectLocations,
   {
@@ -76,7 +76,7 @@ export const suppliedLocations = [
     id: "runtime.virtual-disk",
     owner: "Virtual machine owner",
     reason:
-      "Disk and snapshot custody, guest filesystem usage and host compaction require the VM owner.",
+      "A supplied regular file reports logical length and observed allocated blocks by stat only. Guest usage, physical reclaim, disk and snapshot custody require the VM owner.",
   },
   {
     id: "runtime.container-data",
