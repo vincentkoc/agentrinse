@@ -19,6 +19,7 @@ import { isPathInside } from "../../core/safety.js";
 import { GitNameTotals, gitFileObservation, type GitIdentityLedger } from "./inventory-bytes.js";
 import {
   nativeReview,
+  gwtDirectoryBindings,
   finishedEvidence,
   lifecycleEvidence,
   type GitLifecycleInput,
@@ -85,6 +86,7 @@ export type AdminInspection =
 export type Registration = LinkedCheckoutEvidence & {
   lastRetention?: LastRetention;
   checkoutDevice?: "same-as-common" | "different-from-common";
+  gwtDirectoryBindings: ReturnType<typeof gwtDirectoryBindings>;
   path: string;
   scope: string;
   presence: "missing" | "reciprocal" | "present-unverified" | "withheld";
@@ -329,10 +331,17 @@ async function review(
     ownerStats: owner.ownerStats,
   };
   const grade = nativeReview(inputs, slot.path, current);
-  if (grade !== "review-native-closeout") return grade;
+  // An earlier transient checkout change remains unknown even if it later recovers.
+  const comparison = item.checkoutDevice
+    ? gwtDirectoryBindings(inputs, slot.path, current)
+    : "unknown";
+  if (grade !== "review-native-closeout" && comparison === "unknown") return grade;
   // Stale lifecycle input does not invalidate the independent directory observation.
   // A change detected by the fresh native checks does.
   function changed(reason: "identity-mismatch" | "binding-mismatch") {
+    // Diagnostic-only rechecks must not change an earlier native decision or
+    // its independent checkout-device observation, even when those checks fail.
+    if (grade !== "review-native-closeout") return grade;
     delete item.checkoutDevice;
     return reason;
   }
@@ -372,6 +381,7 @@ async function review(
   )
     return changed("binding-mismatch");
   if (!(await bindingsMatch())) return changed("identity-mismatch");
+  item.gwtDirectoryBindings = comparison;
   return grade;
 }
 
@@ -470,6 +480,7 @@ export async function inventoryRegistrations(
       ...lifecycleEvidence(statuses, path, r),
       finishedEvidence: finishedEvidence(statuses, path, reciprocalPointer ? r : undefined),
       nativeReview: nativeReview(statuses, path),
+      gwtDirectoryBindings: "unknown",
     };
     if (seenPaths.get(path) === 1) {
       if (checkout.status === "missing") item.presence = "missing";
@@ -541,6 +552,7 @@ export async function inventoryRegistrations(
       ...lifecycleEvidence(statuses, path),
       finishedEvidence: finishedEvidence(statuses, path),
       nativeReview: "retain",
+      gwtDirectoryBindings: "unknown",
       adminInspection:
         seenPaths.get(path) === 1
           ? await protectedAdminInspection(owner, slot, mounts)
@@ -561,6 +573,7 @@ export async function inventoryRegistrations(
       ...lifecycleEvidence(statuses, path, r),
       finishedEvidence: finishedEvidence(statuses, path),
       nativeReview: "retain",
+      gwtDirectoryBindings: "unknown",
     });
     issue("unmatched-native-record");
   }

@@ -6,6 +6,10 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+### Added
+
+- Report per-registration GWT directory binding comparisons and counts in `git-inventory`, distinguishing device-only differences from other mismatches or unknown evidence without changing native closeout decisions.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added
