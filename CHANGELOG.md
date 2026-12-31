@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Inventory Claude Code session folders under its private temp root (`/private/tmp/claude-<uid>` on macOS, `/tmp/claude-<uid>` on Linux, or `CLAUDE_CODE_TMPDIR`) with size, idle time and Claude process status. The `claude.task-output` rule can quarantine background task output from a session folder idle for seven days.
+
 - Count recorded GWT holder contracts in both worktree inventories, including unknown enrollment evidence without implying removal eligibility.
 
 - Show whether verified linked checkout directories share a filesystem device with their common Git directory in `git-inventory`, with explicit unknown counts.
