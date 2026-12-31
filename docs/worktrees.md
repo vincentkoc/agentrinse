@@ -59,6 +59,21 @@ give `unknown`. The separate `directoryAgeDays` field uses modification
 time. Neither age establishes inactivity. A missing `detached` field means
 the HEAD mode is unknown.
 
+### Find checkouts that only hold dependency installs
+
+```sh
+agentrinse worktree-grades --repo "$PWD" --worktree "$PWD/.worktrees/old-task" --json |
+  jq '.data.rows[] | select(.reasons | index("ignored-dependency-install"))'
+```
+
+A clean checkout often keeps a copied `node_modules` after its task ends.
+When every ignored path is a `node_modules` directory, the grade reports
+`ignored-dependency-install` instead of `ignored-worktree-content`. Both
+reasons keep the checkout out of quarantine. The narrower reason tells you
+that a reinstall can recreate the ignored content, so the checkout's owner
+can remove it through its native route, such as `git worktree remove` or
+`gwt rm`. Other reasons in the same row still apply.
+
 For cleanup, [worktree quarantine](safety.md#recoverable-worktree-boundary)
 checks both the newest file or directory change and the latest HEAD reflog
 entry. Ignored files, unpushed commits and active sessions can each keep

@@ -550,6 +550,7 @@ export class GitWorktreeAuditAdapter implements AuditAdapter {
           untracked,
           conflicted,
           ignored,
+          ignoredDependencyInstalls: status?.ignoredDependencyInstalls ?? 0,
           statusSuppressedEntries,
           ...stashes,
           dirty: staged + modified + untracked + conflicted + ignored > 0,

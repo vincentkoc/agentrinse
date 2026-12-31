@@ -52,6 +52,7 @@ export function confirmedRetention(root: RootEvidence): boolean {
       "unpushed-commit",
       "stashed-worktree",
       "ignored-worktree-content",
+      "ignored-dependency-install",
     ].includes(root.code) || sessionProtection(root)
   );
 }
@@ -104,10 +105,17 @@ export function worktreeProtectionRoots(
     protect("dirty-worktree", "Git reports staged, modified, conflicted, or untracked work.");
   }
   if (typeof facts.ignored === "number" && facts.ignored > 0) {
-    protect(
-      "ignored-worktree-content",
-      "Git reports ignored content that would be lost by whole-worktree cleanup.",
-    );
+    if (facts.ignored === facts.ignoredDependencyInstalls) {
+      protect(
+        "ignored-dependency-install",
+        "Only ignored node_modules directories remain. Remove the checkout through its owner's native route.",
+      );
+    } else {
+      protect(
+        "ignored-worktree-content",
+        "Git reports ignored content that would be lost by whole-worktree cleanup.",
+      );
+    }
   }
   roots.push(...stashProtectionRoots(facts, observedAt));
   if (typeof facts.statusSuppressedEntries === "number" && facts.statusSuppressedEntries > 0) {

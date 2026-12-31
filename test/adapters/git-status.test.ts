@@ -34,6 +34,7 @@ describe("parseGitStatusPorcelainV2", () => {
       untracked: 1,
       conflicted: 1,
       ignored: 1,
+      ignoredDependencyInstalls: 0,
     });
   });
 
@@ -50,7 +51,26 @@ describe("parseGitStatusPorcelainV2", () => {
       untracked: 0,
       conflicted: 0,
       ignored: 0,
+      ignoredDependencyInstalls: 0,
     });
+  });
+
+  it("counts only ignored node_modules directories as dependency installs", () => {
+    const facts = parseGitStatusPorcelainV2(
+      [
+        "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "# branch.head task",
+        "! node_modules/",
+        "! packages/core/node_modules/",
+        "! node_modules",
+        "! vendor/node_modules.txt",
+        "! not_node_modules/",
+        "! dist/",
+        "",
+      ].join("\0"),
+    );
+
+    expect(facts).toMatchObject({ ignored: 6, ignoredDependencyInstalls: 2 });
   });
 
   it("fails closed on unknown records", () => {

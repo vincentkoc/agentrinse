@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Report `ignored-dependency-install` for a linked checkout whose only ignored content is `node_modules` directories, so stale checkouts holding just a dependency install stand out from ones holding other ignored files. Both reasons still keep the checkout out of quarantine.
+
 - Inventory Claude Code session folders under its private temp root (`/private/tmp/claude-<uid>` on macOS, `/tmp/claude-<uid>` on Linux, or `CLAUDE_CODE_TMPDIR`) with size, idle time and Claude process status. The `claude.task-output` rule can quarantine background task output from a session folder idle for seven days.
 
 - Count recorded GWT holder contracts in both worktree inventories, including unknown enrollment evidence without implying removal eligibility.
