@@ -14,21 +14,31 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#121215" />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23121215%27/%3E%3Cpath d=%27M4 9c8 0 9 7 16 7M4 23c8 0 9-7 16-7M4 16h16%27 stroke=%27%234fd1e8%27 stroke-width=%272%27 fill=%27none%27/%3E%3Cpath d=%27M20 16h8%27 stroke=%27%23ecebe6%27 stroke-width=%272%27/%3E%3Ccircle cx=%2720%27 cy=%2716%27 r=%273%27 fill=%27%23121215%27 stroke=%27%23ecebe6%27 stroke-width=%271.5%27/%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <script>
+      try {
+        if (localStorage.getItem("agentrinse.theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').content = "#fbfaf7";
+        }
+      } catch {
+        /* Storage is optional. */
+      }
+    </script>
+    <script defer src="preferences.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist+Mono:wght@400;500&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <style>
       :root {
         --paper: #121215;
         --ink: #ecebe6;
-        --mute: #8b8a86;
+        --mute: #a09f9b;
         --hair: #26262b;
         --well: #19191d;
         --wet: #4fd1e8;
@@ -41,7 +51,7 @@
       :root[data-theme="light"] {
         --paper: #fbfaf7;
         --ink: #141416;
-        --mute: #6f6e69;
+        --mute: #66645f;
         --hair: #e6e4de;
         --well: #f1efea;
         --wet: #0a83a3;
@@ -119,8 +129,12 @@
         align-items: center;
         gap: 1rem;
         flex-wrap: wrap;
-        padding-block: 1.25rem;
+        padding-block: 0.375rem;
         border-bottom: 1px solid var(--hair);
+      }
+      nav .home img {
+        width: 20px;
+        height: 20px;
       }
       nav .home {
         font: 500 1.3rem/1 var(--serif);
@@ -130,15 +144,138 @@
       nav ul {
         display: flex;
         align-items: center;
-        gap: clamp(0.9rem, 3vw, 1.5rem);
+        gap: clamp(0.625rem, 1.35vw, 1rem);
         margin: 0;
         padding: 0;
         list-style: none;
         font: 400 0.8125rem/1.4 var(--mono);
         color: var(--mute);
       }
-      nav ul a {
+      nav a,
+      .actions a,
+      .preferences:not([hidden]),
+      .language,
+      #theme {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 2.5rem;
+      }
+      nav ul li {
+        display: flex;
+        align-items: center;
+      }
+      nav ul a span,
+      #locale-code {
+        line-height: 1;
+        text-box: trim-both cap alphabetic;
+      }
+      nav a {
         text-decoration: none;
+      }
+      nav ul a {
+        min-width: 2.25rem;
+      }
+      nav svg,
+      .actions svg {
+        width: 1.0625rem;
+        height: 1.0625rem;
+        flex: none;
+        fill: currentColor;
+      }
+      .btn .love {
+        color: #c12156;
+      }
+      [data-theme="light"] .btn .love {
+        color: #ff83a9;
+      }
+      .preferences {
+        position: relative;
+        padding-left: 0.625rem;
+      }
+      .preferences::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 25%;
+        height: 50%;
+        width: 1px;
+        background: var(--hair);
+      }
+      .language {
+        position: relative;
+        gap: 0.25rem;
+        padding-inline: 0.35rem;
+      }
+      .language svg {
+        width: 0.65rem;
+        height: 0.5rem;
+      }
+      .language select {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .language:focus-within {
+        outline: 2px solid var(--wet);
+        border-radius: 5px;
+      }
+      .language:hover {
+        color: var(--wet);
+      }
+      #theme {
+        width: 2.5rem;
+      }
+      :root:not([data-theme="light"]) .moon,
+      [data-theme="light"] .sun {
+        display: none;
+      }
+      @media (max-width: 820px) {
+        nav {
+          gap: 0.25rem;
+          padding-block: 0.25rem;
+        }
+        nav ul {
+          gap: 0.1rem;
+        }
+        nav ul a span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        nav .home {
+          font-size: 1.15rem;
+          gap: 0.35rem;
+        }
+        nav .preferences {
+          padding-left: 0.15rem;
+          margin-left: 0.15rem;
+          gap: 0;
+        }
+      }
+      @media (max-width: 360px) {
+        nav .home {
+          font-size: 1rem;
+          gap: 0.25rem;
+        }
+        nav .home img {
+          width: 16px;
+          height: 16px;
+        }
+        .language {
+          padding-inline: 0.125rem;
+        }
+        nav ul a,
+        #theme {
+          width: 2rem;
+          min-width: 2rem;
+        }
       }
       nav ul button {
         border: 0;
@@ -147,21 +284,24 @@
         font: inherit;
         color: inherit;
       }
-      nav ul button:hover {
-        color: var(--wet);
+      nav ul button:hover,
+      nav a:hover,
+      nav .language:hover {
+        color: var(--ink);
       }
 
       .hero {
         text-align: center;
-        padding-top: clamp(3.5rem, 9vw, 7rem);
-        max-width: 48rem;
+        padding-top: clamp(2.4rem, 11svh, 7.5rem);
+        max-width: 40rem;
         margin-inline: auto;
       }
       h1 {
-        font: 400 clamp(2.5rem, 6.4vw, 4.4rem)/1.06 var(--serif);
+        font: 400 clamp(1.95rem, 4.35vw, 3.45rem)/1.1 var(--serif);
         font-variation-settings: "opsz" 72;
         letter-spacing: -0.025em;
-        margin: 0 0 1.4rem;
+        max-width: 22ch;
+        margin: 0 auto 1.1rem;
         text-wrap: balance;
       }
       h1,
@@ -181,11 +321,11 @@
         color: var(--ink);
       }
       .lede {
-        font-size: clamp(1.125rem, 2.1vw, 1.3rem);
+        font-size: clamp(1rem, 1.45vw, 1.125rem);
         line-height: 1.55;
         color: color-mix(in srgb, var(--ink) 78%, var(--paper));
         max-width: 34rem;
-        margin: 0 auto 2.25rem;
+        margin: 0 auto 1.8rem;
         text-wrap: pretty;
       }
       .lede b {
@@ -198,63 +338,162 @@
         margin: 0 auto;
         text-align: left;
       }
+      @property --sweep {
+        syntax: "<angle>";
+        initial-value: 45deg;
+        inherits: false;
+      }
+      @keyframes rinse-edge {
+        to {
+          --sweep: 405deg;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .box {
+          animation: rinse-edge 9s linear infinite;
+        }
+      }
       .box {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
         background: var(--well);
-        border: 1px solid var(--hair);
+        border: 1px solid var(--wet);
+        background:
+          linear-gradient(var(--well), var(--well)) padding-box,
+          conic-gradient(
+              from var(--sweep, 45deg),
+              var(--hair),
+              var(--wet) 19%,
+              #a77bff 29%,
+              var(--hair) 46%,
+              var(--hair) 56%,
+              #ec6799 70%,
+              var(--wet) 80%,
+              var(--hair)
+            )
+            border-box;
+        border-color: transparent;
         border-radius: 10px;
-        padding: 0.45rem 0.45rem 0.45rem 1.1rem;
+        padding: 0.35rem;
         font: 400 0.9rem/1.4 var(--mono);
-        box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.5);
+        box-shadow:
+          0 0 24px -6px color-mix(in srgb, var(--wet) 32%, transparent),
+          0 10px 30px -15px #0004;
       }
-      .box code {
+      .command {
+        display: flex;
+        gap: 0.35rem;
+        align-items: center;
+        padding: 0.25rem 0 0.25rem 0.6rem;
+      }
+      .command code {
+        min-width: 0;
         flex: 1;
-        overflow-x: auto;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
       }
-      .box code::before {
+      .command code::before {
         content: "$ ";
         color: var(--mute);
       }
-      .box button {
-        border-color: transparent;
-        min-width: 4.25rem;
-      }
-      .box button:hover {
-        border-color: var(--hair);
-      }
       .row {
-        display: flex;
-        justify-content: space-between;
+        display: grid;
+        grid-template-columns: auto 1fr;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        margin-top: 0.75rem;
+      }
+      .agent {
+        grid-area: 1 / 2;
+        justify-self: end;
+        line-height: 1.4;
+      }
+      .command {
+        grid-column: 1/-1;
       }
       .tabs {
         display: flex;
-        gap: 0.25rem;
+        gap: 0.125rem;
+        padding: 2px;
+        border-radius: 7px;
+        background: var(--paper);
       }
-      .tabs button {
+      .box button {
         border-color: transparent;
-        min-height: 2.25rem;
         padding: 0 0.75rem;
+        min-height: 2.25rem;
       }
       .tabs button[aria-selected="true"] {
         color: var(--ink);
         border-color: var(--hair);
         background: var(--well);
+        box-shadow: 0 1px 3px #0001;
       }
+      #cmd-copy,
       .agent {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
         color: var(--ink);
+      }
+      #cmd-copy:hover,
+      .agent:hover {
+        background: var(--paper);
+      }
+      .box svg {
+        flex: none;
+        width: 1.1rem;
+        height: 1.1rem;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #cmd-copy .check,
+      #cmd-copy[data-status="copied"] .sheets {
+        display: none;
+      }
+      #cmd-copy[data-status="copied"] .check {
+        display: block;
+        color: var(--wet);
+      }
+      #cmd-copy {
+        position: relative;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      #cmd-copy span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+      #cmd-copy[data-status] span {
+        clip-path: none;
+        width: max-content;
+        max-width: 65vw;
+        height: auto;
+        right: 0;
+        bottom: 100%;
+        padding: 0.5rem;
+        background: var(--ink);
+        color: var(--paper);
+        border-radius: 6px;
+        line-height: 1.35;
+      }
+      @media (min-width: 601px) {
+        .platforms::before {
+          content: "· ";
+        }
+      }
+      @media (max-width: 600px) {
+        .platforms {
+          display: block;
+        }
       }
 
       .top {
         position: relative;
         isolation: isolate;
-        padding-bottom: clamp(4rem, 9vw, 6.5rem);
+        padding-bottom: 2rem;
       }
       .top canvas {
         position: absolute;
@@ -263,42 +502,110 @@
         height: 100%;
         display: block;
         z-index: -1;
-        -webkit-mask-image:
-          radial-gradient(
-            ellipse 40% 50% at 50% 46%,
-            rgba(0, 0, 0, 0.05) 0,
-            rgba(0, 0, 0, 0.05) 62%,
-            #000 100%
-          ),
-          linear-gradient(#000 70%, transparent);
-        -webkit-mask-composite: source-in;
         mask-image:
           radial-gradient(
-            ellipse 40% 50% at 50% 46%,
-            rgba(0, 0, 0, 0.05) 0,
-            rgba(0, 0, 0, 0.05) 62%,
+            ellipse clamp(21rem, 31vw, 33rem) 54% at 50% 43%,
+            transparent 0 62%,
             #000 100%
           ),
-          linear-gradient(#000 70%, transparent);
+          linear-gradient(transparent, #000 12% 76%, transparent 98%);
         mask-composite: intersect;
       }
-      @media (max-width: 700px) {
-        .top canvas {
-          -webkit-mask-image: linear-gradient(
-            rgba(0, 0, 0, 0.05),
-            rgba(0, 0, 0, 0.05) 84%,
-            #000 92%,
-            transparent
-          );
-          mask-image: linear-gradient(
-            rgba(0, 0, 0, 0.05),
-            rgba(0, 0, 0, 0.05) 84%,
-            #000 92%,
-            transparent
-          );
+      .more {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.55rem;
+        width: fit-content;
+        margin: clamp(2rem, 9svh, 6rem) auto 0;
+        padding: 0.8rem;
+        text-decoration: none;
+        color: var(--mute);
+        font: 400 0.75rem/1.4 var(--mono);
+      }
+      .more svg {
+        width: 16px;
+        height: 16px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .more svg {
+          animation: nudge 3s ease-in-out infinite;
+        }
+        @keyframes nudge {
+          0%,
+          55%,
+          100% {
+            transform: translateY(0);
+          }
+          75% {
+            transform: translateY(4px);
+          }
         }
       }
-
+      @media (max-width: 800px) {
+        .hero {
+          padding-top: 2.5rem;
+        }
+        .top canvas {
+          mask-image:
+            linear-gradient(to right, transparent, #000 8%, #000 92%, transparent),
+            linear-gradient(
+              transparent var(--flow-start),
+              #000 calc(var(--flow-start) + 16px) calc(var(--flow-end) - 14px),
+              transparent var(--flow-end)
+            );
+          mask-composite: intersect;
+        }
+        .lede {
+          margin-bottom: 4.5rem;
+        }
+        .top {
+          padding-bottom: 0;
+        }
+        .box {
+          display: flex;
+          flex-direction: column;
+          font-size: clamp(0.75rem, 3.15vw, 0.9rem);
+        }
+        .row {
+          display: contents;
+        }
+        .tabs button {
+          flex: 1;
+          min-height: 44px;
+          padding: 0 0.25rem;
+        }
+        .command {
+          padding-left: 0.4rem;
+        }
+        .command code::before {
+          content: none;
+        }
+        .box .agent {
+          min-height: 44px;
+          border-top: 1px solid var(--hair);
+          border-radius: 0 0 6px 6px;
+          color: var(--mute);
+          line-height: 1.4;
+        }
+        .box .agent:hover {
+          color: var(--ink);
+        }
+        .meta {
+          margin-top: 4.25rem;
+        }
+        .more {
+          display: none;
+        }
+      }
+      @media (min-width: 801px) and (max-height: 720px) {
+        .hero {
+          padding-top: 2.5rem;
+        }
+        .more {
+          margin-top: 1.3rem;
+        }
+      }
       section {
         margin-top: clamp(4rem, 9vw, 7rem);
       }
@@ -488,6 +795,31 @@
         padding: 3px;
         flex: none;
       }
+      .agents img.lobster {
+        background: transparent;
+        border-radius: 0;
+        padding: 0;
+      }
+      .hero,
+      .prompt,
+      .note,
+      .how,
+      .term header,
+      footer {
+        overflow-wrap: anywhere;
+      }
+      :is(:lang(zh), :lang(ja), :lang(ko)) h1 {
+        line-height: 1.22;
+      }
+      :lang(ko) {
+        word-break: keep-all;
+      }
+      .term button {
+        flex: none;
+      }
+      .term header {
+        gap: 0.5rem;
+      }
       .agents img.full {
         object-fit: cover;
         padding: 0;
@@ -551,121 +883,223 @@
         td {
           padding-right: 0.6rem;
         }
-        .row {
-          justify-content: center;
-        }
-        .box code {
-          white-space: normal;
-        }
-        .top {
-          padding-bottom: 8rem;
-        }
       }
     </style>
   </head>
   <body>
     <div class="wrap">
+      <svg
+        width="0"
+        height="0"
+        style="position: absolute"
+        aria-hidden="true"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <!-- GitHub mark: Simple Icons (CC0) -->
+        <symbol id="github" viewBox="0 0 24 24">
+          <path
+            d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+          />
+        </symbol>
+        <symbol id="heart" viewBox="0 0 24 24">
+          <path d="M12 21 3.3 12.4C-2.5 6.2 6.3-1.3 12 5.5c5.7-6.8 14.5.7 8.7 6.9Z" />
+        </symbol>
+        <symbol id="world" viewBox="0 0 24 24">
+          <g fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9.5" />
+            <ellipse cx="12" cy="12" rx="4.2" ry="9.5" />
+            <path d="M2.5 12h19" />
+          </g>
+        </symbol>
+      </svg>
       <nav>
-        <a class="home" href="#top">agentrinse</a>
+        <a class="home" href="#top"
+          ><img src="favicon.svg" alt="" width="26" height="26" />agentrinse</a
+        >
         <ul>
-          <li><a href="https://github.com/vincentkoc/agentrinse">GitHub</a></li>
-          <li><a href="https://github.com/sponsors/vincentkoc">Sponsor</a></li>
-          <li><a href="https://vincent.build/">vincent.build</a></li>
+          <li>
+            <a href="https://github.com/vincentkoc/agentrinse" title="GitHub"
+              ><svg aria-hidden="true"><use href="#github" /></svg><span>GitHub</span></a
+            >
+          </li>
+          <li>
+            <a href="https://github.com/sponsors/vincentkoc"
+              ><svg class="love" aria-hidden="true"><use href="#heart" /></svg
+              ><span data-i18n="sponsor">Sponsor</span></a
+            >
+          </li>
+          <li>
+            <a href="https://vincent.build/" title="vincent.build"
+              ><svg aria-hidden="true"><use href="#world" /></svg><span>vincent.build</span></a
+            >
+          </li>
+          <li class="preferences" hidden>
+            <label class="language">
+              <span aria-hidden="true" id="locale-code">EN</span>
+              <svg aria-hidden="true" viewBox="0 0 12 8">
+                <path d="m1 1 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" />
+              </svg>
+              <select id="language" aria-label="Language">
+                <option value="en" lang="en">English</option>
+                <option value="zh-CN" lang="zh-CN">简体中文</option>
+                <option value="ja" lang="ja">日本語</option>
+                <option value="ko" lang="ko">한국어</option>
+                <option value="es" lang="es">Español</option>
+                <option value="fr" lang="fr">Français</option>
+                <option value="de" lang="de">Deutsch</option>
+                <option value="ru" lang="ru">Русский</option>
+              </select>
+            </label>
+            <button id="theme" type="button" aria-label="Switch to light mode">
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <g class="sun" fill="none">
+                  <circle cx="12" cy="12" r="4" />
+                  <path
+                    d="M12 1.5v3m0 15v3M1.5 12h3m15 0h3M4.6 4.6l2.1 2.1m10.6 10.6 2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"
+                  />
+                </g>
+                <path class="moon" fill="none" d="M21 14A9.4 9.4 0 0 1 10 3a9.4 9.4 0 1 0 11 11Z" />
+              </svg>
+            </button>
+          </li>
         </ul>
       </nav>
     </div>
     <div class="top">
-      <canvas
-        id="rinse"
-        role="img"
-        aria-label="Tangled coloured lines, one per agent, run behind the headline and come out on the right as three neat lines, over a glowing dot grid"
-      ></canvas>
+      <canvas id="rinse" aria-hidden="true"></canvas>
       <div class="wrap">
         <header class="hero" id="top">
-          <h1>Get back the disk space your coding agents use up</h1>
-          <p class="lede">
+          <h1 data-i18n="headline">Get back the disk space your coding agents use up</h1>
+          <p class="lede" data-i18n="intro">
             Agent sessions leave old worktrees, logs and caches behind.
             <b>agentrinse</b> finds them, shows you what it would clean, and only cleans when you
             say so. Recovery depends on what you clean.
           </p>
           <div class="get">
             <div class="box">
-              <code id="cmd">brew install vincentkoc/tap/agentrinse</code
-              ><button type="button" id="cmd-copy">copy</button>
-            </div>
-            <div class="row">
-              <div class="tabs" role="tablist" aria-label="Install method">
-                <button
-                  type="button"
-                  role="tab"
-                  id="t-brew"
-                  aria-selected="true"
-                  data-cmd="brew install vincentkoc/tap/agentrinse"
-                >
-                  Homebrew
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="t-npm"
-                  aria-selected="false"
-                  data-cmd="npm install -g agentrinse"
-                >
-                  npm
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="t-npx"
-                  aria-selected="false"
-                  data-cmd="npx agentrinse worktrees --measure"
-                >
-                  npx
+              <div class="row">
+                <div class="tabs" role="tablist" aria-label="Install method">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-controls="install-command"
+                    id="t-brew"
+                    aria-selected="true"
+                    data-cmd="brew install vincentkoc/tap/agentrinse"
+                  >
+                    Homebrew
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-controls="install-command"
+                    id="t-npm"
+                    aria-selected="false"
+                    tabindex="-1"
+                    data-cmd="npm install -g agentrinse"
+                  >
+                    npm
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-controls="install-command"
+                    id="t-npx"
+                    aria-selected="false"
+                    tabindex="-1"
+                    data-cmd="npx agentrinse worktrees --measure"
+                  >
+                    npx
+                  </button>
+                </div>
+                <div class="command" role="tabpanel" id="install-command" aria-labelledby="t-brew">
+                  <code id="cmd">brew install vincentkoc/tap/agentrinse</code>
+                  <button type="button" id="cmd-copy" data-c="cmd" aria-describedby="cmd">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <g class="sheets">
+                        <rect x="8" y="8" width="13" height="13" rx="2.5" />
+                        <path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" />
+                      </g>
+                      <path class="check" d="m4 12 5 5L20 6" />
+                    </svg>
+                    <span data-i18n="copy" aria-live="polite">copy</span>
+                  </button>
+                </div>
+                <button type="button" class="agent" id="agent-copy" data-c="prompt">
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <rect x="3" y="7" width="18" height="14" rx="4" />
+                    <path d="M12 7V3m-2 0h4M8 13v2m8-2v2M1 12v4m22-4v4" />
+                  </svg>
+                  <span aria-live="polite" data-i18n="hand">Copy agent prompt</span>
                 </button>
               </div>
-              <button type="button" class="agent" id="agent-copy">Hand it to your agent</button>
             </div>
             <p class="meta">
-              <a href="https://github.com/vincentkoc/agentrinse/releases/latest">Latest release</a>
-              · MIT · Node.js 22.12+ · macOS, Linux, WSL
+              <a href="https://github.com/vincentkoc/agentrinse/releases/latest" data-i18n="latest"
+                >Latest release</a
+              >
+              · MIT <span class="platforms">Node.js 22.12+ · macOS, Linux, WSL</span>
             </p>
           </div>
         </header>
+        <a class="more" href="#start"
+          ><span data-i18n="start">Get started</span
+          ><svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M10 3v13m-5-5 5 5 5-5" /></svg
+        ></a>
       </div>
     </div>
 
     <div class="wrap">
       <section id="start">
-        <h2>Get started</h2>
+        <h2 data-i18n="start">Get started</h2>
         <div class="split">
           <div>
-            <h3>Run it yourself</h3>
+            <h3 data-i18n="yourself">Run it yourself</h3>
             <div class="term">
               <header>
-                <span>a Git checkout you're keeping</span
-                ><button type="button" data-c="diy">copy</button>
+                <span data-i18n="checkout">a Git checkout you're keeping</span
+                ><button type="button" data-c="diy" data-i18n="copy">copy</button>
               </header>
-              <pre class="code" id="diy"><code><i># run from a Git checkout you want to keep</i>
-<i># 1. measure discovered worktrees</i>
+              <pre
+                class="code"
+                id="diy"
+              ><code><i data-i18n="comment"># run from a Git checkout you want to keep</i>
+<i data-i18n="measure"># 1. measure discovered worktrees</i>
 agentrinse worktrees --measure
 
-<i># 2. preview cleanup for this repository</i>
+<i data-i18n="preview"># 2. preview cleanup for this repository</i>
 agentrinse clean --profile closeout --max-risk recoverable</code></pre>
             </div>
-            <p class="note">
+            <p class="note" data-i18n="review">
               Preview saves a plan without cleaning. This risk ceiling includes permanent removal of
               rebuildable artifacts. Review each action before adding <code>--apply</code> and
               confirming the fresh plan. After cleanup, <code>agentrinse history</code> lists runs.
             </p>
           </div>
           <div>
-            <h3>Or ask your agent to do it</h3>
+            <h3 data-i18n="askAgent">Or ask your agent to do it</h3>
             <div class="term">
               <header>
-                <span>copy this into Claude Code, Codex, Cursor or any agent</span
-                ><button type="button" data-c="prompt">copy</button>
+                <span data-i18n="paste">copy this into Claude Code, Codex, Cursor or any agent</span
+                ><button type="button" data-c="prompt" data-i18n="copy">copy</button>
               </header>
-              <p class="prompt" id="prompt">
+              <p class="prompt" id="prompt" data-i18n="prompt">
                 Install agentrinse with <code>npm install -g agentrinse</code>. Run from a Git
                 checkout I want to keep. Run <code>agentrinse worktrees --measure</code>
                 and report the discovered worktree sizes. Then run
@@ -675,37 +1109,37 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
               </p>
             </div>
             <ul class="steps">
-              <li>Your agent installs agentrinse</li>
-              <li>It reports discovered worktree sizes</li>
-              <li>It shows you what it would clean</li>
-              <li>It waits for your yes</li>
+              <li data-i18n="installs">Your agent installs agentrinse</li>
+              <li data-i18n="reports">It reports discovered worktree sizes</li>
+              <li data-i18n="shows">It shows you what it would clean</li>
+              <li data-i18n="waits">It waits for your yes</li>
             </ul>
           </div>
         </div>
       </section>
 
       <section class="rail" id="ethos">
-        <h2>Is it safe?</h2>
+        <h2 data-i18n="safe">Is it safe?</h2>
         <ol class="how prose">
-          <li>
+          <li data-i18n="first">
             <b>You review cleanup first.</b> <code>agentrinse clean</code> previews a plan. Applying
             it requires <code>--apply</code> and confirmation.
           </li>
-          <li>
+          <li data-i18n="protect">
             <b>Closeout protects the checkout you're in.</b> Branches, stashes and chat history stay
             intact. Other worktrees must be clean, pushed and idle, with no ignored files or
             protection blockers. The default minimum age is 14 days.
           </li>
-          <li>
+          <li data-i18n="restore">
             <b>Recovery depends on the action.</b> Quarantined worktrees and supported log or cache
             files can be restored before purge if unchanged and idle. Build artifacts are removed
             permanently and must be rebuilt.
           </li>
-          <li>
+          <li data-i18n="local">
             <b>Cleanup runs on your computer.</b> Scanning, planning and cleaning run locally.
             Opt-in finished-worktree checks send repository and branch names to GitHub.
           </li>
-          <li>
+          <li data-i18n="choose">
             <b>You choose what gets cleaned.</b> Pick which build folders go and how long to keep
             them. Using a tool it doesn't know yet? Copy an existing rule and adjust it.
           </li>
@@ -713,51 +1147,55 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
       </section>
 
       <section class="rail" id="recovery">
-        <h2>What can be undone</h2>
+        <h2 data-i18n="recovery">What can be undone</h2>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th>What it cleans</th>
-                <th>Undo?</th>
-                <th>How</th>
+                <th data-i18n="what">What it cleans</th>
+                <th data-i18n="undo">Undo?</th>
+                <th data-i18n="how">How</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>Quarantined worktrees</td>
-                <td class="r">before purge</td>
+                <td data-i18n="trees">Quarantined worktrees</td>
+                <td class="r" data-i18n="before">before purge</td>
                 <td><code>agentrinse undo</code></td>
               </tr>
               <tr>
-                <td>Quarantined logs and caches</td>
-                <td class="r">before purge</td>
+                <td data-i18n="logs">Quarantined logs and caches</td>
+                <td class="r" data-i18n="before">before purge</td>
                 <td><code>agentrinse undo</code></td>
               </tr>
               <tr>
-                <td>Build folders</td>
-                <td class="r">no</td>
-                <td>run your build again</td>
+                <td data-i18n="builds">Build folders</td>
+                <td class="r" data-i18n="no">no</td>
+                <td data-i18n="rebuild">run your build again</td>
               </tr>
               <tr>
-                <td>Codex database (experimental)</td>
-                <td class="r">yes</td>
-                <td><code>agentrinse undo</code>, before you open Codex again</td>
+                <td data-i18n="codex">Codex database (experimental)</td>
+                <td class="r" data-i18n="yes">yes</td>
+                <td data-i18n="beforeCodex">
+                  <code>agentrinse undo</code>, before you open Codex again
+                </td>
               </tr>
               <tr>
-                <td>Immediate removal of eligible provider logs and caches</td>
-                <td class="r d">never</td>
-                <td>gone for good</td>
+                <td data-i18n="immediate">
+                  Immediate removal of eligible provider logs and caches
+                </td>
+                <td class="r d" data-i18n="never">never</td>
+                <td data-i18n="forever">gone for good</td>
               </tr>
               <tr>
-                <td>Emptying the holding area</td>
-                <td class="r d">never</td>
-                <td>gone for good</td>
+                <td data-i18n="empty">Emptying the holding area</td>
+                <td class="r d" data-i18n="never">never</td>
+                <td data-i18n="forever">gone for good</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="note">
+        <p class="note" data-i18n="purge">
           Quarantine doesn't free space yet. Find the run ID with <code>agentrinse history</code>,
           then preview its backups with <code>agentrinse purge --run RUN_ID</code>. Add
           <code>--apply</code> and confirm only when you no longer need them. Purged data has no
@@ -766,9 +1204,11 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
       </section>
 
       <section class="rail" id="clients">
-        <h2>Works with the agents you already use</h2>
+        <h2 data-i18n="clients">Works with the agents you already use</h2>
         <ul class="agents">
-          <li><img src="icons/openclaw.svg" alt="" width="24" height="24" />OpenClaw</li>
+          <li>
+            <img class="lobster" src="icons/openclaw.svg" alt="" width="24" height="24" />OpenClaw
+          </li>
           <li>
             <img src="icons/claude.jpg" alt="" width="24" height="24" class="full" />Claude Code
           </li>
@@ -810,21 +1250,27 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
       </section>
 
       <section class="rail" id="support">
-        <h2>Support the project</h2>
+        <h2 data-i18n="supportTitle">Support the project</h2>
         <div>
-          <p class="prose">
+          <p class="prose" data-i18n="support">
             agentrinse is free and open source. If it saved you some space, sponsoring on GitHub
             helps me keep adding new agents and keep it working as they change.
           </p>
           <div class="actions">
-            <a class="btn" href="https://github.com/sponsors/vincentkoc">Sponsor on GitHub</a>
-            <a href="https://github.com/vincentkoc/agentrinse">Read the source</a>
+            <a class="btn" href="https://github.com/sponsors/vincentkoc"
+              ><svg class="love" aria-hidden="true"><use href="#heart" /></svg
+              ><span data-i18n="sponsorButton">Sponsor on GitHub</span></a
+            >
+            <a href="https://github.com/vincentkoc/agentrinse"
+              ><svg aria-hidden="true"><use href="#github" /></svg
+              ><span data-i18n="source">Read the source</span></a
+            >
           </div>
         </div>
       </section>
 
       <footer>
-        <span class="made"
+        <span data-i18n="made" class="made"
           >Made with
           <svg class="heart" viewBox="0 0 24 24" aria-label="love" role="img">
             <path
@@ -835,7 +1281,7 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
         >
         <ul>
           <li><a href="https://github.com/vincentkoc/agentrinse">GitHub</a></li>
-          <li><a href="https://github.com/sponsors/vincentkoc">Sponsor</a></li>
+          <li><a href="https://github.com/sponsors/vincentkoc" data-i18n="sponsor">Sponsor</a></li>
           <li><a href="https://vincent.build/">vincent.build</a></li>
         </ul>
       </footer>
@@ -843,45 +1289,43 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
 
     <script>
       {
-        const flash = (b, text, back) => {
-          b.textContent = text;
-          setTimeout(() => {
-            b.textContent = back;
-          }, 1500);
-        };
-        const copy = async (b, text, back) => {
-          try {
-            await navigator.clipboard.writeText(text);
-            flash(b, "copied", back);
-          } catch {
-            flash(b, "copy failed", back);
-          }
-        };
         const $ = (id) => document.getElementById(id);
-
-        $("cmd-copy").addEventListener("click", (e) =>
-          copy(e.currentTarget, $("cmd").textContent, "copy"),
-        );
-        $("agent-copy").addEventListener("click", (e) =>
-          copy(
-            e.currentTarget,
-            $("prompt").textContent.replace(/\s+/g, " ").trim(),
-            "Hand it to your agent",
-          ),
-        );
-        for (const b of document.querySelectorAll("button[data-c]")) {
-          b.addEventListener("click", () => copy(b, $(b.dataset.c).textContent.trim(), "copy"));
-        }
         const tabs = [...document.querySelectorAll(".tabs button")];
-        for (const t of tabs) {
-          t.addEventListener("click", () => {
-            for (const o of tabs) o.setAttribute("aria-selected", String(o === t));
-            $("cmd").textContent = t.dataset.cmd;
+        for (const [index, tab] of tabs.entries()) {
+          tab.addEventListener("click", () => {
+            for (const other of tabs) {
+              other.setAttribute("aria-selected", String(other === tab));
+              other.tabIndex = other === tab ? 0 : -1;
+            }
+            $("install-command").setAttribute("aria-labelledby", tab.id);
+            $("cmd").textContent = tab.dataset.cmd;
+          });
+          tab.addEventListener("keydown", (event) => {
+            const next = {
+              ArrowLeft: (index + tabs.length - 1) % tabs.length,
+              ArrowRight: (index + 1) % tabs.length,
+              Home: 0,
+              End: tabs.length - 1,
+            }[event.key];
+            if (typeof next !== "number") return;
+            event.preventDefault();
+            tabs[next].focus();
+            tabs[next].click();
           });
         }
 
         const cv = $("rinse");
-        const fig = cv.parentElement;
+        const inkColors = [
+          "#cc3159",
+          "#da5821",
+          "#be8008",
+          "#369039",
+          "#008574",
+          "#0085ae",
+          "#385add",
+          "#8553c1",
+          "#bf3688",
+        ];
         const ctx = cv.getContext("2d");
         const glow = document.createElement("canvas");
         const gx = glow.getContext("2d");
@@ -920,21 +1364,61 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
           c.lineTo(l[0], l[1]);
         };
 
+        const box = document.querySelector(".box");
+        const narrow = matchMedia("(max-width: 800px)");
+        // The command is the filter: tangled lines in above it, three tidy paths out below.
+        const mobileFlow = (palette) => {
+          const top = box.offsetTop;
+          const bottom = top + box.offsetHeight;
+          cv.style.setProperty("--flow-start", `${top - 68}px`);
+          cv.style.setProperty("--flow-end", `${bottom + 60}px`);
+          const middle = W / 2;
+          gate = [-1, 0, 1].map((i) => [middle + i * 17, bottom + 8]);
+          streams = palette.map((col, i) => {
+            const offset = i - 4;
+            const x = middle - 10 * offset;
+            const pts = [];
+            for (let step = 0; step <= 24; step++) {
+              const p = step / 24;
+              const wave = Math.sin(2.5 * Math.PI * p + i * 0.46);
+              pts.push([-6 + (x - 8) * p, top - 34 + offset * 3.8 + wave * 13]);
+            }
+            pts.push([x, top - 22 + offset * 2], [x, top + 2]);
+            return { col, pts, sp: 24 + 2 * i, w: 1.25 };
+          });
+          outs = gate.map(([x, y], i) => {
+            const pts = [
+              [x, bottom - 2],
+              [x, y],
+              [x, bottom + 28 - i * 5],
+            ];
+            for (let step = 0; step <= 20; step++) {
+              const p = step / 20;
+              pts.push([
+                x + 18 + (W - x - 12) * p,
+                bottom + 31 + (1 - i) * 8 + 10 * Math.sin(p * 2.35 * Math.PI),
+              ]);
+            }
+            return pts;
+          });
+        };
         const build = () => {
+          const palette = document.documentElement.dataset.theme === "light" ? inkColors : COLS;
+          if (narrow.matches) return mobileFlow(palette);
           seed = 11;
-          const gxp = W * (W < 700 ? 0.9 : 0.84),
-            cy = H * (W < 700 ? 0.915 : 0.58),
+          const gxp = W * 0.83,
+            cy = H * 0.52,
             gap = Math.max(10, U * 0.045);
           gate = [cy - gap, cy, cy + gap].map((y) => [gxp, y]);
-          streams = COLS.map((col, i) => {
+          streams = palette.map((col, i) => {
             const g = gate[i % 3];
-            const y0 = H * (0.06 + 0.9 * (i / (COLS.length - 1)));
+            const y0 = H * (0.14 + 0.72 * (i / (palette.length - 1)));
             const pts = [[-20, y0]];
             const steps = 6;
             for (let s = 1; s <= steps; s++) {
               const x = gxp * (s / (steps + 1));
               const pull = s / (steps + 1);
-              const wild = (1 - pull) * H * 0.55;
+              const wild = (1 - pull) * H * 0.46;
               pts.push([
                 x + (rnd() - 0.5) * W * 0.05,
                 y0 * (1 - pull) + g[1] * pull + (rnd() - 0.5) * wild,
@@ -978,32 +1462,34 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
           gx.globalAlpha = 1;
           gx.globalCompositeOperation = "destination-in";
           const step = 5;
-          gx.fillStyle = "#000";
-          for (let y = step / 2; y < H; y += step)
-            for (let x = step / 2; x < W; x += step) {
-              gx.beginPath();
-              gx.arc(x, y, 1.6, 0, Math.PI * 2);
-              gx.fill();
-            }
+          // Apply the mask once: per-dot destination-in clears all the other dots.
+          const dots = (context, radius) => {
+            const tile = document.createElement("canvas");
+            tile.width = tile.height = Math.round(step * dpr);
+            const dot = tile.getContext("2d");
+            const center = tile.width / 2;
+            dot.fillStyle = ink;
+            dot.beginPath();
+            dot.arc(center, center, radius * dpr, 0, Math.PI * 2);
+            dot.fill();
+            context.setTransform(1, 0, 0, 1, 0, 0);
+            context.fillStyle = context.createPattern(tile, "repeat");
+            context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+          };
+          dots(gx, 1.6);
           gx.globalCompositeOperation = "source-over";
           grid.width = W * dpr;
           grid.height = H * dpr;
-          gg.setTransform(dpr, 0, 0, dpr, 0, 0);
-          gg.fillStyle = ink;
-          for (let y = step / 2; y < H; y += step)
-            for (let x = step / 2; x < W; x += step) {
-              gg.beginPath();
-              gg.arc(x, y, 1.1, 0, Math.PI * 2);
-              gg.fill();
-            }
+          dots(gg, 1.1);
         };
 
         const draw = (t) => {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
-          ctx.globalAlpha = 0.07;
+          const light = document.documentElement.dataset.theme === "light";
+          ctx.globalAlpha = light ? 0.035 : 0.07;
           ctx.drawImage(grid, 0, 0, W, H);
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = light ? 0.12 : narrow.matches ? 0.28 : 0.58;
           ctx.drawImage(glow, 0, 0, W, H);
           ctx.globalAlpha = 1;
           ctx.lineCap = "round";
@@ -1011,7 +1497,7 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
             ctx.strokeStyle = s.col;
             ctx.lineWidth = s.w;
             ctx.setLineDash([]);
-            ctx.globalAlpha = 0.55;
+            ctx.globalAlpha = light ? 0.82 : 0.65;
             curve(ctx, s.pts);
             ctx.stroke();
             ctx.setLineDash([2, 14]);
@@ -1025,14 +1511,14 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
           ctx.strokeStyle = ink;
           for (const o of outs) {
             ctx.setLineDash([]);
-            ctx.globalAlpha = 0.9;
-            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = narrow.matches ? 0.52 : 0.9;
+            ctx.lineWidth = narrow.matches ? 1.2 : 1.5;
             curve(ctx, o);
             ctx.stroke();
             ctx.setLineDash([2, 22]);
             ctx.lineDashOffset = -t * 30;
-            ctx.lineWidth = 3;
-            ctx.globalAlpha = 1;
+            ctx.lineWidth = narrow.matches ? 2.2 : 3;
+            ctx.globalAlpha = narrow.matches ? 0.8 : 1;
             curve(ctx, o);
             ctx.stroke();
           }
@@ -1040,7 +1526,7 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
           const bg = getComputedStyle(document.body).backgroundColor;
           for (const [x, y] of gate) {
             ctx.beginPath();
-            ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+            ctx.arc(x, y, narrow.matches ? 3 : 4.5, 0, Math.PI * 2);
             ctx.fillStyle = bg;
             ctx.fill();
             ctx.lineWidth = 1.5;
@@ -1051,9 +1537,9 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
 
         const size = () => {
           dpr = Math.min(2, window.devicePixelRatio || 1);
-          W = fig.clientWidth;
-          H = fig.clientHeight;
-          U = Math.min(H, 380);
+          W = cv.clientWidth;
+          H = cv.clientHeight;
+          U = narrow.matches ? 135 : Math.min(H, 380);
           cv.width = W * dpr;
           cv.height = H * dpr;
           build();
@@ -1064,15 +1550,14 @@ agentrinse clean --profile closeout --max-risk recoverable</code></pre>
         let last = 0,
           on = true;
         const ro = new ResizeObserver(size);
-        ro.observe(fig);
+        ro.observe(cv);
+        ro.observe(box);
+        ro.observe(document.querySelector(".lede"));
         const io = new IntersectionObserver((es) => {
           on = es[0].isIntersecting;
         });
-        io.observe(fig);
-        const themeWatch = new MutationObserver(() => {
-          paintGlow();
-          draw(last / 1000);
-        });
+        io.observe(cv);
+        const themeWatch = new MutationObserver(size);
         themeWatch.observe(document.documentElement, {
           attributes: true,
           attributeFilter: ["data-theme"],
