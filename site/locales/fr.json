@@ -56,5 +56,8 @@
   "method": "Méthode d’installation",
   "made": "Fait avec {0} par {1}",
   "love": "amour",
-  "description": "agentrinse repère les anciens arbres de travail ainsi que les journaux, caches et artefacts de compilation pris en charge. Prévisualisez chaque nettoyage avant de l’appliquer. Les fichiers en quarantaine peuvent être restaurés avant la purge."
+  "description": "agentrinse repère les anciens arbres de travail ainsi que les journaux, caches et artefacts de compilation pris en charge. Prévisualisez chaque nettoyage avant de l’appliquer. Les fichiers en quarantaine peuvent être restaurés avant la purge.",
+  "title": "Récupérez l’espace disque de vos agents de développement",
+  "tagline": "D’abord l’aperçu. Le nettoyage, à vos conditions.",
+  "social": "Repère les anciens arbres de travail, journaux, caches et artefacts de compilation. Prévisualisez chaque nettoyage avant de l’approuver."
 }

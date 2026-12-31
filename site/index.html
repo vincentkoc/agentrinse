@@ -1,5 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html
+  lang="en"
+  data-label-copied="copied"
+  data-label-failed="copy failed"
+  data-label-light="Switch to light mode"
+  data-label-dark="Switch to dark mode"
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,7 +14,29 @@
       name="description"
       content="Find old worktrees, logs, caches and build artifacts left by coding agents. Preview what AgentRinse would remove and approve cleanup locally."
     />
+    <!-- locale:start -->
     <link rel="canonical" href="https://agentrinse.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+    <meta property="og:url" content="https://agentrinse.com/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:locale:alternate" content="zh_TW" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:locale:alternate" content="ko_KR" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:locale:alternate" content="fr_FR" />
+    <meta property="og:locale:alternate" content="de_DE" />
+    <meta property="og:locale:alternate" content="ru_RU" />
+    <!-- locale:end -->
     <link
       rel="alternate"
       type="text/plain"
@@ -18,8 +46,6 @@
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="AgentRinse" />
-    <meta property="og:locale" content="en_US" />
-    <meta property="og:url" content="https://agentrinse.com/" />
     <meta property="og:title" content="AgentRinse — Reclaim disk space from coding agents" />
     <meta
       property="og:description"
@@ -76,6 +102,24 @@
     <meta name="theme-color" content="#121215" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <script>
+      // The home page sends readers to their saved or browser language. Other pages never redirect.
+      if (location.pathname === "/") {
+        const pages = ["zh-CN", "zh-TW", "ja", "ko", "es", "fr", "de", "ru"];
+        let choice;
+        try {
+          choice = localStorage.getItem("agentrinse.language");
+        } catch {
+          /* Detect instead. */
+        }
+        for (const tag of choice ? [] : navigator.languages || [navigator.language]) {
+          const code = tag.toLowerCase();
+          if (code.startsWith("zh")) choice = /^zh-(tw|hk|mo|hant)/.test(code) ? "zh-TW" : "zh-CN";
+          else choice = ["en", ...pages].find((page) => page === code.split("-")[0]);
+          if (choice) break;
+        }
+        if (pages.includes(choice))
+          location.replace(`/${choice}/${location.search}${location.hash}`);
+      }
       try {
         if (localStorage.getItem("agentrinse.theme") === "light") {
           document.documentElement.dataset.theme = "light";
@@ -1002,6 +1046,7 @@
               <select id="language" aria-label="Language">
                 <option value="en" lang="en">English</option>
                 <option value="zh-CN" lang="zh-CN">简体中文</option>
+                <option value="zh-TW" lang="zh-TW">繁體中文</option>
                 <option value="ja" lang="ja">日本語</option>
                 <option value="ko" lang="ko">한국어</option>
                 <option value="es" lang="es">Español</option>

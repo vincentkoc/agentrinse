@@ -56,5 +56,8 @@
   "method": "Método de instalación",
   "made": "Hecho con {0} por {1}",
   "love": "amor",
-  "description": "agentrinse detecta árboles de trabajo antiguos y registros, cachés y artefactos de compilación compatibles. Revisa cada limpieza antes de aplicarla. Puedes restaurar los archivos en cuarentena antes de la purga."
+  "description": "agentrinse detecta árboles de trabajo antiguos y registros, cachés y artefactos de compilación compatibles. Revisa cada limpieza antes de aplicarla. Puedes restaurar los archivos en cuarentena antes de la purga.",
+  "title": "Recupera el espacio en disco de tus agentes de programación",
+  "tagline": "Primero, la vista previa. Limpia a tu manera.",
+  "social": "Encuentra árboles de trabajo, registros, cachés y artefactos de compilación antiguos. Revisa cada limpieza antes de aprobarla."
 }

@@ -1,4 +1,4 @@
-# One canonical page, shared across browser-selected languages.
+# The English home page. Each language has its own page and canonical under /<locale>/.
 /
   Cache-Control: public, max-age=0, must-revalidate
   Link: <https://agentrinse.com/>; rel="canonical"
