@@ -10,6 +10,7 @@ import { hasContinueHeader } from "./continue/cli-log.js";
 import { deepAgentsUpdateTime } from "./deepagents/update-log.js";
 import { ompLog } from "./omp/process-log.js";
 import { geminiBackgroundPid } from "./gemini/background-log.js";
+import { claudeTaskOutputSession } from "./claude/temp-root.js";
 import { openCodeLogTime } from "./opencode/dated-logs.js";
 import { providerFileRuleSchema, type ProviderFileRule } from "./schema.js";
 export type { ProviderFileRule } from "./schema.js";
@@ -18,6 +19,7 @@ import { fileRuleDefinitions } from "./builtin.generated.js";
 export function matchesRulePath(rule: ProviderFileRule, relativePath: string): boolean {
   if ("cursorMainLog" in rule.match) return cursorMainLogTime(relativePath) !== undefined;
   if ("gooseDatedLog" in rule.match) return gooseLogTime(relativePath) !== undefined;
+  if ("claudeTaskOutput" in rule.match) return claudeTaskOutputSession(relativePath) !== undefined;
   const parts = relativePath.split(sep);
   const name = parts.pop();
   if (
@@ -91,6 +93,7 @@ function matchesName(match: NameMatch, name: string): boolean {
   if ("suffix" in match) return name.endsWith(match.suffix);
   if ("qwenDebugLog" in match) return isQwenLog(name);
   if ("cursorMainLog" in match || "gooseDatedLog" in match) return false; // Requires a dated parent.
+  if ("claudeTaskOutput" in match) return false;
   if ("kimiRotatedLog" in match) return /^kimi-code\.log\.[1-4]$/u.test(name);
   if ("nanobotRotation" in match) return /^gateway(?:\.[a-f0-9]{16})?\.log\.[1-5]$/u.test(name);
   if ("continueCliLog" in match) return /^cn[1-9]\d{0,8}\.log$/u.test(name);
@@ -130,7 +133,12 @@ function overlaps(a: NameMatch, b: NameMatch): boolean {
 
 function relativeDirectory(rule: ProviderFileRule) {
   // On Linux and under an explicit Zed root its log directory is <provider>/logs.
-  const base = rule.ownerRoot === "zed-log-root" ? ["logs"] : [];
+  const base =
+    rule.ownerRoot === "zed-log-root"
+      ? ["logs"]
+      : rule.ownerRoot === "claude-temp-root"
+        ? [":claude-temp-root"]
+        : [];
   return [...base, ...rule.directory].join("/").toLowerCase();
 }
 

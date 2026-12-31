@@ -1,0 +1,19 @@
+{
+  "rule": "claude.task-output",
+  "accept": [
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/b9t4e84pf.output",
+    "-private-var-folders-T-repo/ff378d01-b51c-46d7-93b1-20701b794e0c/tasks/bmvez2db3.output"
+  ],
+  "reject": [
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/a33a441214d057e09.output",
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/b9t4e84pf.output.tmp",
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/B9T4E84PF.output",
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/nested/b9t4e84pf.output",
+    "-Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/images/b9t4e84pf.output",
+    "-Users-me-project/not-a-session/tasks/b9t4e84pf.output",
+    "Users-me-project/0f8fad5b-d9cb-469f-a165-70867728950e/tasks/b9t4e84pf.output",
+    "s/380815762185/scratchpad/b9t4e84pf.output",
+    "-Users-me-project/tasks/b9t4e84pf.output",
+    "b9t4e84pf.output"
+  ]
+}

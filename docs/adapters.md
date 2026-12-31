@@ -9,7 +9,7 @@ the tool handles its own cleanup. For eligible logs and caches, choose a
 | Tool                                                                                                                 | What AgentRinse checks                                           | Available cleanup                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | <img width="22" src="client-openai.jpg" alt="" /> [Codex](https://github.com/openai/codex)                           | Sessions, worktrees and SQLite databases                         | [Compact supported databases offline](automation.md#compact-an-offline-codex-database)                                        |
-| <img width="22" src="client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | Sessions, workspace roots, logs and caches                       | Clean up old debug logs and the changelog cache                                                                               |
+| <img width="22" src="client-claude.jpg" alt="" /> [Claude Code](https://code.claude.com/docs/en/overview)            | Sessions, workspace roots, temp sessions, logs and caches        | Clean up old debug logs, the changelog cache and idle task output                                                             |
 | <img width="22" src="client-cursor.jpg" alt="" /> [Cursor](https://cursor.com/docs)                                  | Workspaces, global database and logs                             | Clean up old desktop logs                                                                                                     |
 | <img width="22" src="client-copilot.png" alt="" /> [GitHub Copilot CLI](https://github.com/github/copilot-cli)       | Local sessions and process logs                                  | Clean up old process logs                                                                                                     |
 | <img width="22" src="client-zed.svg" alt="" /> [Zed](https://zed.dev/docs/ai/overview)                               | Agent state and application logs                                 | Clean up the rotated log `Zed.log.old`                                                                                        |
@@ -101,6 +101,34 @@ reference](https://code.claude.com/docs/en/claude-directory) documents it as a
 release-notes cache that is refreshed in the background. AgentRinse does not
 enumerate or mutate neighboring cache files, `paste-cache`, `image-cache`,
 `remote-settings.json`, or `policy-limits.json`.
+
+Claude [creates a private temp
+directory](https://code.claude.com/docs/en/errors#temp-directory-refused-or-cannot-be-created)
+named `claude-<uid>`, mode 0700, under `/tmp` on macOS, the system temp
+directory on Linux, or
+[`CLAUDE_CODE_TMPDIR`](https://code.claude.com/docs/en/env-vars). It
+[saves background Bash output](https://code.claude.com/docs/en/errors#task-output-swap-refused)
+to `<project>/<session>/tasks/<id>.output` and keeps each
+[session scratchpad](https://code.claude.com/docs/en/claude-directory#session-scratchpad-directory)
+under `s/<id>/`. Claude deletes a scratchpad with its transcript during the
+`cleanupPeriodDays` sweep. It documents no cleanup for task output, and
+`claude purge` leaves the temp directory alone.
+
+AgentRinse reports each session folder and scratchpad with its size, idle
+time, and whether a Claude process is running. These reports never propose an
+action. Any running Claude process, an incomplete measurement, or a folder
+changed within seven days keeps the folder retained.
+
+Regular files named `b<8 characters>.output` directly under a session's
+`tasks/` may produce `provider.file-quarantine` once the session folder, its
+direct entries, and every `tasks/` entry are older than seven days. The
+`claude.task-output` rule uses the same recoverable boundary as debug logs. It
+requires Claude stopped and no open descriptor. Apply measures the session
+folder again. Subagent `.output` entries are symlinks to transcripts and never
+match. AgentRinse checks the temp root only for the default Claude root. It
+refuses a root that is not owned by the current user or that grants group or
+other access. Scratchpads, images and unrecognized folders stay in place.
+`CLAUDE_CODE_TMPDIR` set only in Claude settings is not visible to AgentRinse.
 
 ### Cursor
 

@@ -5,6 +5,13 @@ import { inspectGrokOwnerContract } from "../adapters/grok-maintenance.js";
 import { grokLogPathOverridden } from "../rules/grok/instrumentation-log.js";
 import { newestCursorLaunch } from "../rules/cursor/main-log.js";
 import { latestQwenLog } from "../rules/qwen/debug-log.js";
+import {
+  claudeSessionActivity,
+  claudeTaskOutputSession,
+  claudeTempRoot,
+  inspectClaudeTempRoot,
+} from "../rules/claude/temp-root.js";
+import { providerFilePolicy } from "../config/rule-options.js";
 import { resolveProviderRoot } from "../adapters/provider-root.js";
 import { hasOpenClawJournal } from "../adapters/openclaw-database.js";
 import { isProviderEnabled, PROVIDER_SPECS } from "../adapters/provider-specs.js";
@@ -37,6 +44,15 @@ export function resolveProviderFileOwnerRoot(
   });
   if (policy.ownerRoot === "provider-root") {
     return providerRoot;
+  }
+  if (policy.ownerRoot === "claude-temp-root") {
+    const root =
+      options.root === undefined
+        ? claudeTempRoot(options.environment ?? process.env, platform)
+        : undefined;
+    if (root === undefined)
+      throw new Error("Claude temp root requires the default Claude root on macOS or Linux");
+    return root;
   }
   if (policy.provider !== "zed") {
     throw new Error(`unsupported provider-file owner-root contract: ${policy.provider}`);
@@ -106,6 +122,21 @@ export async function authorizeProviderFileAction(
     !processLogInactive(basename(action.target.relativePath), "omp")
   )
     throw new Error("oh-my-pi process must be confirmed inactive");
+  if ("claudeTaskOutput" in policy.match) {
+    const session = claudeTaskOutputSession(action.target.relativePath)!;
+    if ((await inspectClaudeTempRoot(physicalRoot)).status !== "safe")
+      throw new Error("Claude temp root is no longer private to the current user");
+    const activity = await claudeSessionActivity(
+      join(physicalRoot, session.slug, session.session),
+      config.audit.maxEntries,
+    );
+    const minAgeMinutes = providerFilePolicy(policy, config.providerRules).minAgeMinutes;
+    if (
+      activity.status !== "measured" ||
+      now.getTime() - activity.newestMtimeMs < minAgeMinutes * 60_000
+    )
+      throw new Error("Claude session folder must remain idle past the cleanup threshold");
+  }
   if ("qwenDebugLog" in policy.match) {
     const directory = join(physicalRoot, ...policy.directory);
     if (!(await lstat(configuredRoot)).isDirectory() || !(await lstat(directory)).isDirectory())
