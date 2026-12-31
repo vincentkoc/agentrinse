@@ -133,7 +133,7 @@ to investigate a mismatch; the diagnostic cannot repair or approve it.
 
 In a partial clone, Git may receive a pack that references objects already
 on disk. If Git finds one in an ordinary local pack, its
-[index-pack step](https://github.com/git/git/blob/v2.56.0/builtin/index-pack.c#L1705-L1770)
+[index-pack step](https://github.com/git/git/blob/v2.56.0/builtin/index-pack.c#L1814-L1884)
 can start `pack-objects` to put local objects into a pack with a `.promisor`
 marker. That work happens during ingestion even with automatic maintenance
 disabled. The output goes to the shared owner's `objects/pack` directory.
@@ -148,7 +148,7 @@ marked pairs whose pack file has a later modification time. Its byte counts
 cover just the `.pack` names. A missing index leaves this comparison unknown.
 If a mixed store grows during fetches, check which copy of each object the
 index selects. Verify that selection again after any authorized index update.
-[Git can reuse the existing index](https://github.com/git/git/blob/v2.54.0/midx-write.c#L1302-L1319)
+[Git can reuse the existing index](https://github.com/git/git/blob/v2.54.0/midx-write.c#L1380-L1409)
 and report success when the set of pack names is unchanged. Timestamps alone
 cannot establish index membership, duplicate objects, a writer, or recoverable
 space. Keep all pack files and sidecars.
