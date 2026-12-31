@@ -9,6 +9,7 @@ export type GitStatusFacts = {
   untracked: number;
   conflicted: number;
   ignored: number;
+  ignoredDependencyInstalls: number;
 };
 
 function changeFlags(token: string): { staged: boolean; modified: boolean } {
@@ -16,6 +17,13 @@ function changeFlags(token: string): { staged: boolean; modified: boolean } {
     staged: token[0] !== undefined && token[0] !== ".",
     modified: token[1] !== undefined && token[1] !== ".",
   };
+}
+
+const dependencyInstallDirectory = "node_modules";
+
+function isDependencyInstallPath(path: string): boolean {
+  if (!path.endsWith("/")) return false;
+  return path.slice(0, -1).split("/").at(-1) === dependencyInstallDirectory;
 }
 
 export function parseGitStatusPorcelainV2(input: string): GitStatusFacts {
@@ -27,6 +35,7 @@ export function parseGitStatusPorcelainV2(input: string): GitStatusFacts {
     untracked: 0,
     conflicted: 0,
     ignored: 0,
+    ignoredDependencyInstalls: 0,
   };
   let expectRenameSource = false;
 
@@ -84,6 +93,7 @@ export function parseGitStatusPorcelainV2(input: string): GitStatusFacts {
     }
     if (token.startsWith("! ")) {
       facts.ignored += 1;
+      if (isDependencyInstallPath(token.slice(2))) facts.ignoredDependencyInstalls += 1;
       continue;
     }
     if (token.startsWith("# ")) {

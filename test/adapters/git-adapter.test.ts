@@ -579,7 +579,7 @@ describe("GitWorktreeAuditAdapter", () => {
     await runFixtureGit(["init", "--bare", remote], { home });
     await runFixtureGit(["init", "-b", "main", main], { home });
     await writeFile(join(main, "README.md"), "fixture\n");
-    await writeFile(join(main, ".gitignore"), ".env\n");
+    await writeFile(join(main, ".gitignore"), ".env\nnode_modules/\n");
     await runFixtureGit(["-C", main, "add", "README.md", ".gitignore"], { home });
     await runFixtureGit(["-C", main, "commit", "-m", "fixture"], { home });
     await runFixtureGit(["-C", main, "remote", "add", "origin", remote], { home });
@@ -682,7 +682,33 @@ describe("GitWorktreeAuditAdapter", () => {
       ]),
     });
 
+    await mkdir(join(linked, "node_modules", "left-pad"), { recursive: true });
+    await writeFile(join(linked, "node_modules", "left-pad", "index.js"), "module.exports = 0;\n");
+    const mixedCollection = await adapter.collect(context, await adapter.probe(context));
+    const mixedResource = mixedCollection.resources.find(
+      (resource) => resource.facts.isMain === false,
+    );
+    const mixedFinding = await adapter.classify(context, mixedResource!);
+    expect(mixedFinding.roots.map((root) => root.code)).toContain("ignored-worktree-content");
+    expect(mixedFinding.roots.map((root) => root.code)).not.toContain("ignored-dependency-install");
+
     await rm(join(linked, ".env"));
+    const installCollection = await adapter.collect(context, await adapter.probe(context));
+    const installResource = installCollection.resources.find(
+      (resource) => resource.facts.isMain === false,
+    );
+    expect(installResource?.facts).toMatchObject({ ignored: 1, ignoredDependencyInstalls: 1 });
+    const installFinding = await adapter.classify(context, installResource!);
+    expect(installFinding).toMatchObject({
+      state: "protected",
+      candidateActions: [],
+      roots: expect.arrayContaining([
+        expect.objectContaining({ code: "ignored-dependency-install" }),
+      ]),
+    });
+    expect(installFinding.roots.map((root) => root.code)).not.toContain("ignored-worktree-content");
+
+    await rm(join(linked, "node_modules"), { recursive: true });
     await runFixtureGit(["-C", linked, "update-index", "--assume-unchanged", "README.md"], {
       home,
     });
