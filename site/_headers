@@ -1,0 +1,29 @@
+# One canonical page, shared across browser-selected languages.
+/
+  Cache-Control: public, max-age=0, must-revalidate
+  Link: <https://agentrinse.com/>; rel="canonical"
+
+# Unversioned client code and translations must stay in sync with the HTML.
+/preferences.js
+  Cache-Control: no-cache
+/locales/*
+  Cache-Control: no-cache
+/robots.txt
+  Cache-Control: no-cache
+/llms.txt
+  Cache-Control: no-cache
+/sitemap.xml
+  Cache-Control: no-cache
+/favicon.svg
+  Cache-Control: public, max-age=14400, must-revalidate
+/icons/*
+  Cache-Control: public, max-age=86400, must-revalidate
+
+# Files in this directory carry a hash of their bytes in the URL.
+/social/*
+  Cache-Control: public, max-age=31536000, immutable
+
+https://agentrinse.pages.dev/*
+  X-Robots-Tag: noindex
+https://:deployment.agentrinse.pages.dev/*
+  X-Robots-Tag: noindex

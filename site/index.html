@@ -3,16 +3,76 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>agentrinse</title>
+    <title>AgentRinse — Reclaim disk space from coding agents</title>
     <meta
       name="description"
-      content="agentrinse finds old worktrees and supported logs, caches and build artifacts. Preview each cleanup before applying it, with recovery for quarantined files."
+      content="Find old worktrees, logs, caches and build artifacts left by coding agents. Preview what AgentRinse would remove and approve cleanup locally."
     />
-    <meta property="og:title" content="agentrinse" />
-    <meta property="og:description" content="Get back the disk space your coding agents use up." />
-    <meta property="og:url" content="https://agentrinse.com/" />
+    <link rel="canonical" href="https://agentrinse.com/" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="AgentRinse documentation for agents"
+      href="/llms.txt"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:site_name" content="AgentRinse" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://agentrinse.com/" />
+    <meta property="og:title" content="AgentRinse — Reclaim disk space from coding agents" />
+    <meta
+      property="og:description"
+      content="Find old worktrees, logs, caches and build artifacts. Preview each cleanup before you approve it."
+    />
+    <meta property="og:image" content="https://agentrinse.com/social/agentrinse-e1669a5c104c.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="AgentRinse — Reclaim disk space from coding agents. Preview first. Clean on your terms."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AgentRinse — Reclaim disk space from coding agents" />
+    <meta
+      name="twitter:description"
+      content="Find old worktrees, logs, caches and build artifacts. Preview each cleanup before you approve it."
+    />
+    <meta
+      name="twitter:image"
+      content="https://agentrinse.com/social/agentrinse-e1669a5c104c.png"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="AgentRinse — Reclaim disk space from coding agents. Preview first. Clean on your terms."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "url": "https://agentrinse.com/",
+            "name": "AgentRinse",
+            "about": { "@id": "https://agentrinse.com/#app" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://agentrinse.com/#app",
+            "name": "AgentRinse",
+            "url": "https://agentrinse.com/",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS, Linux, WSL, Windows (audit only)",
+            "description": "Local command-line tool for previewing and cleaning up disk space used by coding agents.",
+            "image": "https://agentrinse.com/social/agentrinse-e1669a5c104c.png",
+            "sameAs": "https://github.com/vincentkoc/agentrinse",
+            "license": "https://opensource.org/license/mit/",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
     <meta name="theme-color" content="#121215" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <script>

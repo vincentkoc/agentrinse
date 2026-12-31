@@ -1,0 +1,24 @@
+# AgentRinse
+
+> AgentRinse is an open-source, local-first CLI for finding and cleaning up disk space used by coding agents. It covers Git worktrees, logs, caches and build artifacts.
+
+Start with a read-only inventory. From a Git checkout, `npx agentrinse worktrees --measure` measures worktree disk use without removing worktrees. Review the plan and ask the owner before applying changes. Never assume that old files are safe to delete or that every action is reversible.
+
+## Getting started
+
+- [Installation and examples](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/README.md): Requirements, supported coding agents and first commands.
+- [Platform support](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/platforms.md): macOS, Linux, WSL and Windows audit-only coverage.
+- [Agent instructions](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/skills/agentrinse/SKILL.md): How to use AgentRinse on behalf of a user.
+
+## Safe cleanup
+
+- [Safety model](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/safety.md): Protected resources and checks before changes.
+- [Cleanup rules](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/cleanup-rules.md): What each rule targets and its risk.
+- [Worktrees](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/worktrees.md): Inventory and lifecycle decisions.
+- [Recovery](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/recovery.md): Quarantine, undo and recovery limits.
+
+## Optional
+
+- [Configuration](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/configuration.md): Local settings and exclusions.
+- [Automation](https://raw.githubusercontent.com/vincentkoc/agentrinse/main/docs/automation.md): Integrating checks into workflows.
+- [Releases](https://github.com/vincentkoc/agentrinse/releases): Changes by version.
