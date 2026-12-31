@@ -312,6 +312,7 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
       delete r.checkoutDevice;
       delete r.detached;
       r.nativeReview = "retain";
+      r.gwtDirectoryBindings = "unknown";
       r.finishedEvidence = null;
       if (r.adminInspection)
         r.adminInspection = {
@@ -390,6 +391,16 @@ export async function inventoryGitOwners(options: GitInventoryOptions, deps: Dep
           (r) => r.checkoutDevice === "different-from-common",
         ).length,
         unknown: registrations.filter((r) => r.checkoutDevice === undefined).length,
+      },
+      gwtDirectoryBindings: {
+        registrations: registrations.length,
+        same: registrations.filter((r) => r.gwtDirectoryBindings === "same").length,
+        deviceOnlyDifference: registrations.filter(
+          (r) => r.gwtDirectoryBindings === "device-only-difference",
+        ).length,
+        otherMismatch: registrations.filter((r) => r.gwtDirectoryBindings === "other-mismatch")
+          .length,
+        unknown: registrations.filter((r) => r.gwtDirectoryBindings === "unknown").length,
       },
       nativeListedRegistrations: registrations.filter((r) => r.nativeListed === true).length,
       adminBacklinkOnly: registrations.filter((r) => r.source === "admin-backlink").length,
@@ -490,6 +501,11 @@ export async function executeGitInventory(
     `Observed linked registrations: ${s.linkedRegistrations} (${s.nativeListedRegistrations} Git-listed, ${s.adminBacklinkOnly} admin-backlink only), ${s.reciprocal} reciprocal, ${s.missing} missing (${s.missingPrunable} prunable, ${s.missingLocked} locked), ${s.prunable} Git-prunable, ${s.locked} locked, ${s.unresolved} unresolved.`,
     `Linked checkout HEAD: ${s.detached} detached, ${s.attached} attached, ${s.unknownHeadMode} unknown.`,
     `Linked checkout directory devices (${s.checkoutDevices.registrations} observed registrations): ${s.checkoutDevices.sameAsCommon} same as the common Git directory, ${s.checkoutDevices.differentFromCommon} different, ${s.checkoutDevices.unknown} unknown.`,
+    ...(s.gwtEvidence === "not-supplied"
+      ? []
+      : [
+          `Compared GWT directory bindings for ${s.gwtDirectoryBindings.registrations} observed registrations. ${s.gwtDirectoryBindings.same} same, ${s.gwtDirectoryBindings.deviceOnlyDifference} device-only difference, ${s.gwtDirectoryBindings.otherMismatch} other mismatch, ${s.gwtDirectoryBindings.unknown} unknown. These observations do not establish device continuity or authorize cleanup.`,
+        ]),
     `Linked checkout creation age: ${s.checkoutAge.over48h} over 48 hours, ${s.checkoutAge.within48h} within 48 hours, ${s.checkoutAge.unknown} unknown. Age alone does not authorize cleanup.`,
     ...view.repositories.flatMap(
       (repo) =>

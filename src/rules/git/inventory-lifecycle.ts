@@ -132,6 +132,55 @@ export type CurrentRegistration = {
   commonStats: BigIntStats;
   ownerStats: BigIntStats;
 };
+export type GwtDirectoryBindings = "same" | "device-only-difference" | "other-mismatch" | "unknown";
+
+// Compare one registration only. A bijection describes the supplied numbers;
+// it cannot establish device continuity or grant native closeout authority.
+export function gwtDirectoryBindings(
+  input: GitLifecycleInput,
+  path: string,
+  now: CurrentRegistration,
+): GwtDirectoryBindings {
+  if (input.mode !== "inventory-v1" || input.ledger !== "present") return "unknown";
+  const rows = input.rows.get(path);
+  const proof = identity.safeParse(rows?.length === 1 ? rows[0]?.identity : undefined);
+  if (!proof.success || typeof process.geteuid !== "function") return "unknown";
+  const bindings = [
+    [proof.data.checkout, path, now.checkoutStats],
+    [proof.data.admin, now.admin, now.adminStats],
+    [proof.data.common, now.common, now.commonStats],
+    [proof.data.owner, now.owner, now.ownerStats],
+  ] as const;
+  const forward = new Map<string, string>(),
+    reverse = new Map<string, string>();
+  let other = false,
+    devices = false;
+  for (const [saved, currentPath, stats] of bindings) {
+    if (
+      !saved ||
+      resolve(saved.path) !== saved.path ||
+      saved.path.includes("\0") ||
+      !/^(?:0|[1-9]\d*)$/u.test(saved.dev) ||
+      !/^[1-9]\d*$/u.test(saved.ino) ||
+      !stats.isDirectory() ||
+      stats.uid !== BigInt(process.geteuid()) ||
+      stats.ino <= 0n
+    )
+      return "unknown";
+    const device = stats.dev.toString();
+    if (
+      (forward.has(saved.dev) && forward.get(saved.dev) !== device) ||
+      (reverse.has(device) && reverse.get(device) !== saved.dev)
+    )
+      return "unknown";
+    forward.set(saved.dev, device);
+    reverse.set(device, saved.dev);
+    other ||= saved.path !== currentPath || saved.ino !== stats.ino.toString();
+    devices ||= saved.dev !== device;
+  }
+  return other ? "other-mismatch" : devices ? "device-only-difference" : "same";
+}
+
 function sameId(stats: BigIntStats, path: string, proof: z.infer<typeof id>) {
   return (
     proof !== null &&

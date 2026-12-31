@@ -111,6 +111,24 @@ GWT input and survives redaction. It does not identify a physical disk, an APFS
 space pool, alternates or caches, inspect holders, predict reclaim or authorize cleanup.
 Moving a checkout does not move its shared Git directory.
 
+With a supplied compact GWT ledger marked `present`, each registration also has
+`gwtDirectoryBindings`: `same`, `device-only-difference`, `other-mismatch` or
+`unknown`. This compares the saved checkout, admin, common and owner directory
+paths, device numbers and inodes with fresh, stable observations. A device-only
+difference requires all four paths and inodes to match and a bijective mapping
+between saved and current device numbers **within that registration**. A known
+path or inode difference is `other-mismatch`. Missing, legacy, malformed,
+duplicate, withheld, changing or nonbijective evidence is `unknown`.
+
+`summary.gwtDirectoryBindings` counts `same`, `deviceOnlyDifference`,
+`otherMismatch` and `unknown` across its `registrations` observed rows. Unvisited
+registrations are outside that denominator. JSON and human reports expose only
+these observations, without raw device numbers or inodes, including after
+redaction. This does not establish physical device continuity, a global device
+conversion or the cause of a difference. Native review grades, report status,
+selection and cleanup authority remain unchanged. Use the native owner workflow
+to investigate a mismatch; the diagnostic cannot repair or approve it.
+
 ### Investigate repeated growth after fetches
 
 In a partial clone, Git may receive a pack that references objects already
