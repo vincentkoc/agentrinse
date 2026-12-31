@@ -1,0 +1,5 @@
+# Language pages use BCP 47 casing; accept the lowercase spelling too.
+/zh-cn /zh-CN/ 301
+/zh-cn/* /zh-CN/:splat 301
+/zh-tw /zh-TW/ 301
+/zh-tw/* /zh-TW/:splat 301

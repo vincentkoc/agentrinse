@@ -56,5 +56,8 @@
   "method": "Installationsmethode",
   "made": "Mit {0} gemacht von {1}",
   "love": "Liebe",
-  "description": "agentrinse findet alte Worktrees sowie unterstützte Logs, Caches und Build-Artefakte. Prüfe jede Bereinigung vorab in der Vorschau. Dateien in Quarantäne lassen sich wiederherstellen."
+  "description": "agentrinse findet alte Worktrees sowie unterstützte Logs, Caches und Build-Artefakte. Prüfe jede Bereinigung vorab in der Vorschau. Dateien in Quarantäne lassen sich wiederherstellen.",
+  "title": "Speicherplatz von Coding-Agenten zurückholen",
+  "tagline": "Erst die Vorschau. Aufräumen nach deinen Regeln.",
+  "social": "Findet alte Worktrees, Logs, Caches und Build-Artefakte. Prüfe jede Bereinigung vorab, bevor du sie freigibst."
 }

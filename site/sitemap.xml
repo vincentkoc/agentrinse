@@ -1,4 +1,120 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://agentrinse.com/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://agentrinse.com/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/zh-CN/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/zh-TW/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/ko/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/es/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/de/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
+  <url>
+    <loc>https://agentrinse.com/ru/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://agentrinse.com/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://agentrinse.com/zh-CN/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://agentrinse.com/zh-TW/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://agentrinse.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://agentrinse.com/ko/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://agentrinse.com/es/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://agentrinse.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://agentrinse.com/de/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://agentrinse.com/ru/" />
+  </url>
 </urlset>

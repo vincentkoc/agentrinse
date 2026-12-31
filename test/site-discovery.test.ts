@@ -13,7 +13,40 @@ const meta = Object.fromEntries(
   ]),
 );
 
-test("search crawlers discover one canonical page without running scripts", () => {
+const locales = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]!);
+const pageUrl = (locale: string) => (locale === "en" ? home : `${home}${locale}/`);
+const page = (locale: string) => (locale === "en" ? html : text(`${locale}/index.html`));
+const metaOf = (source: string) =>
+  Object.fromEntries(
+    [...source.matchAll(/<meta\s+(?:name|property)="([^"]+)"\s+content="([^"]+)"/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+
+test.each(locales)("the %s page has its own canonical, alternates and share card", (locale) => {
+  const source = page(locale);
+  const own = metaOf(source);
+  expect(source).toContain(`<html\n  lang="${locale}"`);
+  expect(source).toContain(`<link rel="canonical" href="${pageUrl(locale)}" />`);
+  expect(source).toContain(`<link rel="alternate" hreflang="x-default" href="${home}" />`);
+  for (const other of locales) {
+    expect(source).toContain(
+      `<link rel="alternate" hreflang="${other}" href="${pageUrl(other)}" />`,
+    );
+  }
+  expect(own["og:url"]).toBe(pageUrl(locale));
+  expect(source.match(/property="og:locale:alternate"/g)).toHaveLength(locales.length - 1);
+  const image = new URL(own["og:image"]!);
+  const tag = locale === "en" ? "" : `${locale}-`;
+  expect(image.pathname).toMatch(new RegExp(`^/social/agentrinse-${tag}[a-f0-9]{12}\\.png$`));
+  const png = readFileSync(new URL(image.pathname.slice(1), site));
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+  expect(own["twitter:image"]).toBe(own["og:image"]);
+  expect(text("sitemap.xml")).toContain(`<loc>${pageUrl(locale)}</loc>`);
+});
+
+test("search crawlers discover the English home page without running scripts", () => {
   expect(html).toContain(`<link rel="canonical" href="${home}"`);
   expect(meta["og:url"]).toBe(home);
   expect(meta.robots).toContain("max-image-preview:large");
