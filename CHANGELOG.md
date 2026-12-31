@@ -16,6 +16,8 @@ The project follows semantic versioning after its first supported release.
 
 - Find native checks for macOS Content Caching in `storage-rules` without scanning the cache.
 
+- Treat running Antigravity CLI (`agy`) and Antigravity app processes as owners of the Gemini root, so they block Gemini CLI log cleanup. The Gemini adapter also reports the `antigravity-cli` and `antigravity` folders without proposing changes.
+
 ### Fixed
 
 - Report logical length and observed allocated bytes for an explicitly supplied regular virtual-disk file without opening it or estimating reclaim.
