@@ -13,7 +13,7 @@ const meta = Object.fromEntries(
   ]),
 );
 
-const locales = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+const locales = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]!);
 const pageUrl = (locale: string) => (locale === "en" ? home : `${home}${locale}/`);
 const page = (locale: string) => (locale === "en" ? html : text(`${locale}/index.html`));
 const metaOf = (source: string) =>

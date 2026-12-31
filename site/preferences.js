@@ -25,9 +25,14 @@
   });
   language.value = root.lang;
   language.title = language.getAttribute("aria-label");
+  // Navigate only to a page this document already lists as an alternate.
   language.addEventListener("change", () => {
-    save("language", language.value);
-    location.href = language.value === "en" ? "/" : `/${language.value}/`;
+    const page = [...document.querySelectorAll('link[rel="alternate"][hreflang]')].find(
+      (link) => link.hreflang === language.value,
+    );
+    if (!page) return;
+    save("language", page.hreflang);
+    location.href = new URL(page.href).pathname;
   });
   updateTheme();
   document.querySelector(".preferences").hidden = false;
