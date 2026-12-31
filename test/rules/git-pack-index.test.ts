@@ -71,14 +71,23 @@ describe("pack index selection", () => {
     const rows = chunks();
     if (position > 2 ** 32) rows.set("LOFF", u64(position));
     const parsed = parse(midx(rows));
+    expect(parsed.referenced).toEqual(new Set([sample, other]));
     expect(comparePackIndex(packIndex(position), sample, parsed)).toMatchObject({
       objects: 2,
       selectedMarked: 1,
       selectedUnmarked: 1,
       unmapped: 0,
-      selectedPacks: new Set([sample.name, other.name]),
     });
     expect(() => comparePackIndex(packIndex(position + 1), sample, parsed)).toThrow();
+  });
+  it.each([2 ** 31, 2 ** 32 + 10])("bounds offset %i before sampling", (position) => {
+    const rows = chunks().set("OOFF", Buffer.concat([u32(0), u32(12), u32(1), u32(0x80000000)]));
+    if (position > 2 ** 32) rows.set("LOFF", u64(position));
+    const bytes = midx(rows);
+    const read = (size: number) =>
+      parseMultiPackIndex(bytes, 20, new Map(known).set(other.name, { ...other, size }));
+    expect(read(position + 21).objects).toBe(2);
+    expect(() => read(position + 20)).toThrow();
   });
   it("refuses bad checksums, non-standalone formats, wrong order, missing names and invalid tables", () => {
     const bytes = midx();

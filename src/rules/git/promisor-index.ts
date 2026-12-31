@@ -93,11 +93,12 @@ export async function comparePromisorIndex(
     const second = { path: join(root, sample.name + ".idx"), file: pair.index };
     const payload = await readIndex(second, directory, mounts);
     if (!payload) return unavailable("unreadable-pack-index");
-    const { objects, selectedPacks, ...counts } = comparePackIndex(payload, sample, index);
-    // A selected copy can live in another pack. Its size bounds the offset,
-    // and an in-place change would not change the directory timestamps.
+    const { objects, ...counts } = comparePackIndex(payload, sample, index);
+    // Recheck every size used for an offset bound. The sample can be omitted
+    // or unreferenced, and in-place writes leave directory timestamps intact.
+    index.referenced.add(sample);
     const files: Sample[] = [];
-    for (const name of selectedPacks) {
+    for (const { name } of index.referenced) {
       const file = pairs.get(name)?.pack?.file;
       if (!file) return unavailable("incomplete-pack-directory");
       files.push({ path: join(root, name + ".pack"), file });

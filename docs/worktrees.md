@@ -185,9 +185,13 @@ in place of `auto` on both runs. Redacted identifiers change between runs.
 
 The optional check reads at most one standalone v1 or v2 multi-pack index
 and one v2 pack index, each limited to 128 MiB. It verifies the index
-checksums and compares their tables in memory. It never reads Git object
-payloads or writes an index. The sample cannot establish store-wide coverage,
-validate the pack contents, prove the writer or predict space recovery.
+checksums and compares their tables in memory. It checks every multi-pack
+index offset against the size of its referenced pack, including objects
+outside the sample. If an offset lands in or beyond the checksum trailer,
+or a contributing pack changes during the check, it withholds the counts.
+It never reads Git object payloads or writes an index.
+The sample cannot establish store-wide coverage, validate the pack contents,
+prove the writer or predict space recovery.
 
 ### Check a commit without fetching missing objects
 

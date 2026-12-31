@@ -93,11 +93,13 @@ export function parseMultiPackIndex(bytes: Buffer, width: Width, known: Map<stri
   check(offsets.length === 8 * objects && (!large || large.length % 8 === 0));
   // Invalid ordinals or offsets outside the sample still invalidate this
   // index as evidence. Check every row without opening the named packs.
+  const referenced = new Set<Pack>();
   for (let i = 0; i < offsets.length; i += 8) {
-    check(offsets.readUInt32BE(i) < count);
-    offset(offsets.readUInt32BE(i + 4), large);
+    const pack = packs[offsets.readUInt32BE(i)];
+    check(pack && offset(offsets.readUInt32BE(i + 4), large) < pack.size - width);
+    referenced.add(pack);
   }
-  return { indexed, objects, ids, offsets, large, packs, width };
+  return { indexed, objects, ids, offsets, large, packs, width, referenced };
 }
 
 export function comparePackIndex(
@@ -116,7 +118,6 @@ export function comparePackIndex(
   const end = base + count * 4;
   check(end <= data.length - width && (data.length - width - end) % 8 === 0);
   const extended = data.subarray(end, -width);
-  const selectedPacks = new Set<string>([sample.name]);
   let cursor = 0,
     selectedMarked = 0,
     selectedUnmarked = 0,
@@ -139,13 +140,11 @@ export function comparePackIndex(
     const entry = (cursor / width) * 8;
     const selected = packs[offsets.readUInt32BE(entry)];
     check(selected);
-    const mapped = offset(offsets.readUInt32BE(entry + 4), large);
-    check(mapped < selected.size - width);
-    if (selected.name === sample.name) check(mapped === position);
-    selectedPacks.add(selected.name);
+    if (selected.name === sample.name)
+      check(offset(offsets.readUInt32BE(entry + 4), large) === position);
     if (selected.marked) selectedMarked++;
     else selectedUnmarked++;
   }
   check(!unmapped || !midx.indexed.has(sample.name));
-  return { objects: count, selectedMarked, selectedUnmarked, unmapped, selectedPacks };
+  return { objects: count, selectedMarked, selectedUnmarked, unmapped };
 }

@@ -10,6 +10,10 @@ The project follows semantic versioning after its first supported release.
 
 - Report per-registration GWT directory binding comparisons and counts in `git-inventory`, distinguishing device-only differences from other mismatches or unknown evidence without changing native closeout decisions.
 
+### Fixed
+
+- Withhold `git-inventory --promisor-index` counts when a multi-pack index offset falls outside the referenced pack's object data or that pack changes during the check, even for objects outside the sample.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added

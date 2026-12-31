@@ -159,6 +159,48 @@ describe("git-inventory --promisor-index", () => {
       "Review fetch-time repacking",
     );
   });
+  it.each([
+    ["sha1", 1, true],
+    ["sha256", 2, false],
+  ] as const)("rechecks packs outside the %s selection", async (format, version, preferred) => {
+    const { repo, dir, ordinary, marked, midx, options, write } = await fixture(format, version);
+    // Sample the smaller pack. The newer commit exists only in the other pack.
+    await rename(join(dir, marked + ".promisor"), join(dir, ordinary + ".promisor"));
+    await rename(midx, join(options.home, "original-index"));
+    await write(preferred ? ordinary : marked);
+    const path = join(dir, (preferred ? marked : ordinary) + ".pack");
+    await chmod(path, 0o600);
+    const opened = vi.spyOn(pinned, "openPinnedProviderFile");
+    const baseline = await inventoryGitOwners(options, { mounts });
+    expect(baseline.data.repositories[0]?.packs?.promisorIndex).toMatchObject({
+      coverage: "sampled",
+      indexedObjects: 3,
+      sample: { id: ordinary + ".pack", objects: 2, indexed: true },
+      selectedMarked: preferred ? 2 : 0,
+      selectedUnmarked: preferred ? 0 : 2,
+    });
+    expect(opened.mock.calls.map(([p]) => p).filter((p) => p.startsWith(dir))).toEqual([
+      midx,
+      join(dir, ordinary + ".idx"),
+    ]);
+    const original = owner.recheckOwner;
+    vi.spyOn(owner, "recheckOwner").mockImplementationOnce(async (...args) => {
+      await truncate(path, 12);
+      return original(...args);
+    });
+    const changed = await inventoryGitOwners(options, { mounts });
+    expect(changed.status).toBe("degraded");
+    expect(changed.data.repositories[0]?.packs?.promisorIndex).toEqual({
+      coverage: "unavailable",
+      reason: "changed-index-sample",
+    });
+    const invalid = await executeGitInventory({ ...options, redact: true, json: true }, { mounts });
+    expect(JSON.parse(invalid).data.repositories[0].packs.promisorIndex).toEqual({
+      coverage: "unavailable",
+      reason: "invalid-or-unsupported-index",
+    });
+    for (const value of [repo, marked, ordinary]) expect(invalid).not.toContain(value);
+  });
   it("requires a single explicit owner and a marked basename", async () => {
     const { repo, home, ordinary, options } = await fixture();
     for (const bad of ["", "../" + ordinary + ".pack", ordinary + ".idx", "auto\n"])
