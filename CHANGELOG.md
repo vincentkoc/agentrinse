@@ -6,6 +6,8 @@ The project follows semantic versioning after its first supported release.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-31
+
 ### Added
 
 - Report `ignored-dependency-install` for a linked checkout whose only ignored content is `node_modules` directories, so stale checkouts holding just a dependency install stand out from ones holding other ignored files. Both reasons still keep the checkout out of quarantine.
