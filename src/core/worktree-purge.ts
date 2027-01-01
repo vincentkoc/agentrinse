@@ -1,3 +1,4 @@
+import { relative, sep } from "node:path";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { pathExists } from "./path-exists.js";
@@ -99,7 +100,25 @@ async function removeIsolatedWorktree(
   const windows = process.platform === "win32";
   const reparse = windows ? await import("./windows-reparse.js") : undefined;
   const detached =
-    reparse === undefined ? [] : await reparse.detachWindowsReparsePoints(isolationPath);
+    reparse === undefined
+      ? []
+      : await reparse.detachWindowsReparsePoints(isolationPath, {
+          // Tracked symlinks stay in place so Git's clean-worktree check does not
+          // see the purge's own moves as deletions. Git removes tracked symlinks
+          // as links.
+          keepInPlace: async (path) => {
+            const relativePath = relative(isolationPath, path).split(sep).join("/");
+            const listed = await dependencies.runGit([
+              "-C",
+              isolationPath,
+              "ls-files",
+              "-z",
+              "--",
+              relativePath,
+            ]);
+            return listed.split("\0").includes(relativePath);
+          },
+        });
   try {
     // The default runner also checks after its asynchronous Git filter probe.
     await dependencies.runGit(

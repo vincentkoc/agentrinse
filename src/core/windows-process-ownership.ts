@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import type { ProcessOwnershipResult } from "./process-ownership.js";
@@ -7,12 +7,16 @@ import {
   readWindowsReparseKind,
   type WindowsReparseKind,
   type WindowsRestartManagerResult,
+  probeWindowsDirectoryDeleteAccess,
+  type WindowsDirectoryUse,
 } from "./windows-native.js";
 
 export type WindowsOwnershipDependencies = {
   readReparse?: (path: string) => Promise<WindowsReparseKind>;
   listDirectory?: (path: string) => Promise<string[]>;
   listHolders?: (paths: readonly string[]) => Promise<WindowsRestartManagerResult>;
+  isDirectory?: (path: string) => Promise<boolean>;
+  probeDirectory?: (path: string) => Promise<WindowsDirectoryUse>;
   maxEntries?: number;
 };
 
@@ -22,24 +26,33 @@ function unknown(reason: string): ProcessOwnershipResult {
   return { status: "unknown", matches: [], reason, scope: "path" };
 }
 
+type CollectedResources =
+  | { status: "complete"; files: string[]; directories: string[] }
+  | { status: "unknown"; reason: string };
+
 /**
- * Collects the target and every entry below it without following reparse points.
- * Windows keeps a process's current directory open, so registering directories
- * also detects processes whose working directory lies inside the target.
+ * Collects files and directories below the target without following reparse
+ * points. Restart Manager only accepts files, so directories are checked
+ * separately with a delete-access probe.
  */
 async function collectResources(
   target: string,
   exact: boolean,
   dependencies: WindowsOwnershipDependencies,
-): Promise<{ status: "complete"; paths: string[] } | { status: "unknown"; reason: string }> {
+): Promise<CollectedResources> {
   const readReparse = dependencies.readReparse ?? readWindowsReparseKind;
   const listDirectory = dependencies.listDirectory ?? ((path: string) => readdir(path));
+  const isDirectory =
+    dependencies.isDirectory ?? (async (path: string) => (await lstat(path)).isDirectory());
   const maxEntries = dependencies.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const rootKind = await readReparse(target);
   if (rootKind.kind === "missing") return { status: "unknown", reason: `${target} is missing` };
   if (rootKind.kind === "unknown") return { status: "unknown", reason: rootKind.reason };
-  const paths = [target];
-  if (exact || rootKind.kind !== "none") return { status: "complete", paths };
+  const files: string[] = [];
+  const directories: string[] = [];
+  const rootIsDirectory = rootKind.kind === "none" && (await isDirectory(target));
+  (rootIsDirectory ? directories : files).push(target);
+  if (exact || !rootIsDirectory) return { status: "complete", files, directories };
 
   const pending = [target];
   while (pending.length > 0) {
@@ -48,9 +61,6 @@ async function collectResources(
     try {
       names = await listDirectory(directory);
     } catch (error) {
-      // Files are registered too; listing a file fails with ENOTDIR, which is expected.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "ENOTDIR") continue;
       return {
         status: "unknown",
         reason: `could not list ${directory}: ${error instanceof Error ? error.message : String(error)}`,
@@ -58,7 +68,7 @@ async function collectResources(
     }
     for (const name of names) {
       const path = join(directory, name);
-      if (paths.length >= maxEntries) {
+      if (files.length + directories.length >= maxEntries) {
         return {
           status: "unknown",
           reason: `ownership scan of ${target} exceeded ${maxEntries} entries`,
@@ -67,12 +77,16 @@ async function collectResources(
       const kind = await readReparse(path);
       if (kind.kind === "missing") continue;
       if (kind.kind === "unknown") return { status: "unknown", reason: kind.reason };
-      paths.push(path);
       // Never descend through junctions, symlinks, mount points, or other reparse points.
-      if (kind.kind === "none") pending.push(path);
+      if (kind.kind === "none" && (await isDirectory(path))) {
+        directories.push(path);
+        pending.push(path);
+      } else {
+        files.push(path);
+      }
     }
   }
-  return { status: "complete", paths };
+  return { status: "complete", files, directories };
 }
 
 export async function inspectWindowsProcessOwnership(
@@ -84,9 +98,25 @@ export async function inspectWindowsProcessOwnership(
     const resolvedTarget = resolve(target);
     const resources = await collectResources(resolvedTarget, exact, dependencies);
     if (resources.status === "unknown") return unknown(resources.reason);
-    const holders = await (dependencies.listHolders ?? listWindowsResourceHolders)(resources.paths);
-    if (holders.status === "unknown") return unknown(holders.reason);
-    const pids = [...new Set(holders.pids)].sort((left, right) => left - right);
+    const probeDirectory = dependencies.probeDirectory ?? probeWindowsDirectoryDeleteAccess;
+    for (const directory of resources.directories) {
+      const use = await probeDirectory(directory);
+      if (use === "busy") {
+        return { status: "busy", matches: [{ pid: 0, source: "cwd", path: directory }] };
+      }
+      if (use !== "free") {
+        return unknown(`delete access to ${directory} could not be checked`);
+      }
+    }
+    let pids: number[] = [];
+    if (resources.files.length > 0) {
+      const holders = await (dependencies.listHolders ?? listWindowsResourceHolders)(
+        resources.files,
+      );
+      if (holders.status === "unknown") return unknown(holders.reason);
+      pids = holders.pids;
+    }
+    pids = [...new Set(pids)].sort((left, right) => left - right);
     if (pids.length === 0) return { status: "idle", matches: [] };
     return {
       status: "busy",

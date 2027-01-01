@@ -86,18 +86,18 @@ async function loadBindings(): Promise<Bindings> {
   });
   return {
     getLastError: kernel32.func("uint32_t __stdcall GetLastError()"),
-    getFileAttributes: kernel32.func("uint32_t __stdcall GetFileAttributesW(const str16 *path)"),
+    getFileAttributes: kernel32.func("uint32_t __stdcall GetFileAttributesW(const char16_t *path)"),
     createFile: kernel32.func(
-      "intptr_t __stdcall CreateFileW(const str16 *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, intptr_t template)",
+      "intptr_t __stdcall CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, intptr_t template)",
     ),
     closeHandle: kernel32.func("bool __stdcall CloseHandle(intptr_t handle)"),
     deviceIoControl: kernel32.func(
       "bool __stdcall DeviceIoControl(intptr_t handle, uint32_t code, void *inBuffer, uint32_t inSize, _Out_ uint8_t *outBuffer, uint32_t outSize, _Out_ uint32_t *returned, void *overlapped)",
     ),
-    removeDirectory: kernel32.func("bool __stdcall RemoveDirectoryW(const str16 *path)"),
-    deleteFile: kernel32.func("bool __stdcall DeleteFileW(const str16 *path)"),
+    removeDirectory: kernel32.func("bool __stdcall RemoveDirectoryW(const char16_t *path)"),
+    deleteFile: kernel32.func("bool __stdcall DeleteFileW(const char16_t *path)"),
     moveFile: kernel32.func(
-      "bool __stdcall MoveFileExW(const str16 *source, const str16 *destination, uint32_t flags)",
+      "bool __stdcall MoveFileExW(const char16_t *source, const char16_t *destination, uint32_t flags)",
     ),
     findFirstVolume: kernel32.func(
       "intptr_t __stdcall FindFirstVolumeW(_Out_ char16_t *name, uint32_t length)",
@@ -107,7 +107,7 @@ async function loadBindings(): Promise<Bindings> {
     ),
     findVolumeClose: kernel32.func("bool __stdcall FindVolumeClose(intptr_t handle)"),
     getVolumePathNames: kernel32.func(
-      "bool __stdcall GetVolumePathNamesForVolumeNameW(const str16 *volume, _Out_ char16_t *paths, uint32_t length, _Out_ uint32_t *returned)",
+      "bool __stdcall GetVolumePathNamesForVolumeNameW(const char16_t *volume, _Out_ char16_t *paths, uint32_t length, _Out_ uint32_t *returned)",
     ),
     openProcess: kernel32.func(
       "intptr_t __stdcall OpenProcess(uint32_t access, bool inherit, uint32_t pid)",
@@ -123,7 +123,7 @@ async function loadBindings(): Promise<Bindings> {
     ),
     rmEndSession: restartManager.func("uint32_t __stdcall RmEndSession(uint32_t session)"),
     rmRegisterResources: restartManager.func(
-      "uint32_t __stdcall RmRegisterResources(uint32_t session, uint32_t fileCount, const str16 **files, uint32_t applicationCount, void *applications, uint32_t serviceCount, void *services)",
+      "uint32_t __stdcall RmRegisterResources(uint32_t session, uint32_t fileCount, const char16_t **files, uint32_t applicationCount, void *applications, uint32_t serviceCount, void *services)",
     ),
     rmGetList: restartManager.func(
       "uint32_t __stdcall RmGetList(uint32_t session, _Inout_ uint32_t *needed, _Inout_ uint32_t *count, _Out_ uint8_t *info, _Inout_ uint32_t *rebootReasons)",
@@ -314,6 +314,34 @@ export async function openWindowsExclusiveFile(
   };
 }
 
+export type WindowsDirectoryUse = "free" | "busy" | "unknown";
+
+/**
+ * Checks whether a directory can be opened for deletion. Windows refuses with a
+ * sharing violation while any process uses the directory or an ancestor chain
+ * holds it, including a process whose current directory is inside it.
+ */
+export async function probeWindowsDirectoryDeleteAccess(
+  path: string,
+): Promise<WindowsDirectoryUse> {
+  const api = await native();
+  const handle = api.createFile(
+    toExtendedWindowsPath(path),
+    0x0001_0000, // DELETE
+    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    null,
+    OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    0,
+  );
+  if (isInvalidHandle(handle)) {
+    const code = api.getLastError() as number;
+    return code === WINDOWS_ERROR_SHARING_VIOLATION ? "busy" : "unknown";
+  }
+  api.closeHandle(handle);
+  return "free";
+}
+
 export type WindowsProcessStart =
   | { status: "alive"; created: string }
   | { status: "dead" }
@@ -404,9 +432,10 @@ export async function listWindowsVolumePaths(): Promise<WindowsVolumePaths> {
       }
       const code = api.getLastError() as number;
       if (code !== WINDOWS_ERROR_MORE_DATA) {
-        // A volume that is not mounted anywhere has no paths.
-        listed = true;
-        break;
+        return {
+          status: "unknown",
+          reason: `GetVolumePathNamesForVolumeNameW failed with Win32 error ${code}`,
+        };
       }
       length = Math.max(length * 2, returned[0] ?? 0);
     }

@@ -249,6 +249,7 @@ describe("Windows process ownership", () => {
     const seen: string[][] = [];
     const result = await inspectWindowsProcessOwnership(target, false, {
       readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      probeDirectory: async () => "free",
       listHolders: async (paths) => {
         seen.push([...paths]);
         return { status: "complete", pids: [] };
@@ -265,12 +266,14 @@ describe("Windows process ownership", () => {
     await expect(
       inspectWindowsProcessOwnership(target, false, {
         readReparse: reparseReader({ links: new Map() }),
+        probeDirectory: async () => "free",
         listHolders: async () => ({ status: "complete", pids: [42, 42] }),
       }),
     ).resolves.toMatchObject({ status: "busy", matches: [{ pid: 42 }] });
     await expect(
       inspectWindowsProcessOwnership(target, false, {
         readReparse: reparseReader({ links: new Map() }),
+        probeDirectory: async () => "free",
         listHolders: async () => ({ status: "unknown", reason: "RmGetList failed" }),
       }),
     ).resolves.toMatchObject({ status: "unknown" });
@@ -279,6 +282,35 @@ describe("Windows process ownership", () => {
         readReparse: async () => ({ kind: "unknown", reason: "access denied" }),
       }),
     ).resolves.toMatchObject({ status: "unknown" });
+  });
+
+  it("treats a directory that refuses delete access as busy and never registers directories as files", async () => {
+    const root = await fixture();
+    const { target } = await buildTree(root);
+    const registered: string[] = [];
+    const result = await inspectWindowsProcessOwnership(target, false, {
+      readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      probeDirectory: async (path) => (path === join(target, "nested") ? "busy" : "free"),
+      listHolders: async (paths) => {
+        registered.push(...paths);
+        return { status: "complete", pids: [] };
+      },
+    });
+    expect(result).toMatchObject({ status: "busy", matches: [{ path: join(target, "nested") }] });
+    expect(registered).toEqual([]);
+
+    const idle = await inspectWindowsProcessOwnership(target, false, {
+      readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      probeDirectory: async () => "free",
+      listHolders: async (paths) => {
+        registered.push(...paths);
+        return { status: "complete", pids: [] };
+      },
+    });
+    expect(idle.status).toBe("idle");
+    expect(registered).toContain(join(target, "junction"));
+    expect(registered).not.toContain(target);
+    expect(registered).not.toContain(join(target, "nested"));
   });
 });
 

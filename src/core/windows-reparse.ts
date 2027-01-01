@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -14,6 +13,8 @@ import {
 export type ReparseReader = (path: string) => Promise<WindowsReparseKind>;
 
 export type WindowsTreeDependencies = {
+  /** Returns true for links that must stay in place, such as Git-tracked symlinks. */
+  keepInPlace?: (path: string) => Promise<boolean>;
   readReparse?: ReparseReader;
   isDirectory?: (path: string) => Promise<boolean | undefined>;
   listDirectory?: (path: string) => Promise<string[]>;
@@ -122,10 +123,8 @@ export async function detachWindowsReparsePoints(
 ): Promise<DetachedReparsePoint[]> {
   const deps = resolved(dependencies);
   const move = dependencies.moveNoReplace ?? moveNoReplaceDefault;
-  const holdingDirectory = join(
-    dirname(root),
-    `.${basename(root)}.agentrinse-links-${randomUUID()}`,
-  );
+  const holdingDirectory = windowsLinkHoldingDirectory(root);
+  await recoverDetachedWindowsReparsePoints(root, dependencies);
   const detached: DetachedReparsePoint[] = [];
   let visited = 0;
   let holdingCreated = false;
@@ -153,7 +152,13 @@ export async function detachWindowsReparsePoints(
           await mkdir(holdingDirectory, { mode: 0o700 });
           holdingCreated = true;
         }
+        if (dependencies.keepInPlace !== undefined && (await dependencies.keepInPlace(path))) {
+          continue;
+        }
         const heldPath = join(holdingDirectory, `${detached.length}-${name}`);
+        const record = { originalPath: path, heldPath, holdingDirectory };
+        // Record the mapping durably before moving so an interrupted purge can restore it.
+        await writeLinkManifest(holdingDirectory, [...detached, record], root);
         await move(path, heldPath);
         detached.push({ originalPath: path, heldPath, holdingDirectory });
         continue;
@@ -186,7 +191,11 @@ export async function restoreWindowsReparsePoints(
     await move(entry.heldPath, entry.originalPath);
   }
   const holding = detached[0]?.holdingDirectory;
-  if (holding !== undefined) await deps.removeDirectoryEntry(holding);
+  if (holding !== undefined) {
+    const { rm } = await import("node:fs/promises");
+    await rm(join(holding, LINK_MANIFEST), { force: true });
+    await deps.removeDirectoryEntry(holding);
+  }
 }
 
 /** Deletes detached reparse points themselves after the tree they came from is gone. */
@@ -208,5 +217,100 @@ export async function discardWindowsReparsePoints(
     }
   }
   const holding = detached[0]?.holdingDirectory;
-  if (holding !== undefined) await deps.removeDirectoryEntry(holding);
+  if (holding !== undefined) {
+    const { rm } = await import("node:fs/promises");
+    await rm(join(holding, LINK_MANIFEST), { force: true });
+    await deps.removeDirectoryEntry(holding);
+  }
+}
+
+const LINK_MANIFEST = "manifest.json";
+
+export function windowsLinkHoldingDirectory(root: string): string {
+  return join(dirname(root), `.${basename(root)}.agentrinse-links`);
+}
+
+async function writeLinkManifest(
+  holdingDirectory: string,
+  detached: readonly DetachedReparsePoint[],
+  root: string,
+): Promise<void> {
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(
+    join(holdingDirectory, LINK_MANIFEST),
+    `${JSON.stringify({
+      schemaVersion: 1,
+      root,
+      links: detached.map(({ originalPath, heldPath }) => ({ originalPath, heldPath })),
+    })}\n`,
+    "utf8",
+  );
+}
+
+/** Reads a persisted detach mapping for root, if an earlier purge left one behind. */
+export async function readDetachedWindowsReparsePoints(
+  root: string,
+): Promise<DetachedReparsePoint[] | undefined> {
+  const { readFile } = await import("node:fs/promises");
+  const holdingDirectory = windowsLinkHoldingDirectory(root);
+  let raw: string;
+  try {
+    raw = await readFile(join(holdingDirectory, LINK_MANIFEST), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  const parsed = JSON.parse(raw) as {
+    root?: unknown;
+    links?: { originalPath?: unknown; heldPath?: unknown }[];
+  };
+  if (parsed.root !== root || !Array.isArray(parsed.links)) {
+    throw new WindowsTreeError(`link manifest in ${holdingDirectory} does not match ${root}`);
+  }
+  return parsed.links.map((link) => {
+    if (typeof link.originalPath !== "string" || typeof link.heldPath !== "string") {
+      throw new WindowsTreeError(`link manifest in ${holdingDirectory} is malformed`);
+    }
+    return { originalPath: link.originalPath, heldPath: link.heldPath, holdingDirectory };
+  });
+}
+
+/**
+ * Restores links left detached by an interrupted purge. A recorded link that is
+ * already back at its original path and absent from the holding directory is
+ * skipped.
+ */
+export async function recoverDetachedWindowsReparsePoints(
+  root: string,
+  dependencies: WindowsTreeDependencies = {},
+): Promise<void> {
+  const detached = await readDetachedWindowsReparsePoints(root);
+  if (detached === undefined) return;
+  const deps = resolved(dependencies);
+  const move = dependencies.moveNoReplace ?? moveNoReplaceDefault;
+  const { lstat } = await import("node:fs/promises");
+  const exists = async (path: string) =>
+    lstat(path).then(
+      () => true,
+      () => false,
+    );
+  for (const entry of [...detached].reverse()) {
+    const held = await exists(entry.heldPath);
+    const original = await exists(entry.originalPath);
+    if (!held && original) continue;
+    if (!held || original) {
+      throw new WindowsTreeError(
+        `detached link ${entry.heldPath} cannot be restored to ${entry.originalPath}`,
+      );
+    }
+    await move(entry.heldPath, entry.originalPath);
+  }
+  const { rm } = await import("node:fs/promises");
+  await rm(
+    join(detached[0]?.holdingDirectory ?? windowsLinkHoldingDirectory(root), LINK_MANIFEST),
+    {
+      force: true,
+    },
+  );
+  await deps.removeDirectoryEntry(windowsLinkHoldingDirectory(root)).catch(() => undefined);
 }
