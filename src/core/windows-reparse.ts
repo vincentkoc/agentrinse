@@ -405,6 +405,7 @@ export async function recoverDetachedWindowsReparsePoints(
     if (heldKind.kind !== "name-surrogate") {
       throw new WindowsTreeError(`held entry ${entry.heldPath} is no longer a link`);
     }
+    await assertRealDirectoryChain(root, dirname(entry.originalPath), deps.readReparse);
     await move(entry.heldPath, entry.originalPath);
   }
   const { rm } = await import("node:fs/promises");
@@ -415,4 +416,26 @@ export async function recoverDetachedWindowsReparsePoints(
     },
   );
   await deps.removeDirectoryEntry(windowsLinkHoldingDirectory(root)).catch(() => undefined);
+}
+
+/** Fails unless every directory from root down to parent is a real directory, not a reparse point. */
+async function assertRealDirectoryChain(
+  root: string,
+  parent: string,
+  readReparse: ReparseReader,
+): Promise<void> {
+  let current = parent;
+  for (;;) {
+    const kind = await readReparse(current);
+    if (kind.kind !== "none") {
+      throw new WindowsTreeError(
+        `refusing to restore through ${current}, which is not a real directory`,
+      );
+    }
+    if (current === root || dirname(current) === current) return;
+    if (!current.startsWith(root)) {
+      throw new WindowsTreeError(`${parent} is outside ${root}`);
+    }
+    current = dirname(current);
+  }
 }

@@ -312,6 +312,13 @@ async function resumeInterruptedPurge(
       return rollbackPurgeIsolation(entry, isolationPath, options, dependencies, error);
     }
   }
+  if (!quarantineExists && !isolationExists && process.platform === "win32") {
+    // Git already removed the isolated worktree. Finish discarding links that an
+    // interrupted purge left in the sibling holding directory.
+    const reparse = await import("./windows-reparse.js");
+    const leftover = await reparse.readDetachedWindowsReparsePoints(isolationPath);
+    if (leftover !== undefined) await reparse.discardWindowsReparsePoints(leftover);
+  }
   if (!quarantineExists && !isolationExists) {
     assertSupportedPlatform(entry, options);
     assertManifestPath(entry, options);

@@ -14,7 +14,8 @@ export function windowsPathKey(path: string): string {
   const normalized = win32.normalize(stripExtendedPrefix(path).replaceAll("/", "\\"));
   const root = win32.parse(normalized).root;
   const trimmed = normalized.length > root.length ? normalized.replace(/\\+$/u, "") : normalized;
-  return trimmed.toUpperCase();
+  // ASCII-only case folding: Unicode uppercasing can expand characters and merge distinct names.
+  return trimmed.replace(/[a-z]/gu, (letter) => letter.toUpperCase());
 }
 
 export function sameWindowsPath(left: string, right: string): boolean {
