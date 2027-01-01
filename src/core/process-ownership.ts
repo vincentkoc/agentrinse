@@ -398,7 +398,9 @@ async function inspectOwnership(
     return inspectWithLsof(resolve(target), options, exactFile);
   }
   if (platform === "win32") {
-    return inspectWindowsProcessOwnership(target, exactFile);
+    return inspectWindowsProcessOwnership(target, exactFile, {
+      timeoutMs: options.timeoutMs ?? DEFAULT_PROCESS_OWNERSHIP_TIMEOUT_MS,
+    });
   }
   return {
     status: "unknown",

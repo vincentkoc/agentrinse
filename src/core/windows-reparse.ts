@@ -15,6 +15,7 @@ import {
   clearWindowsReadOnlyAttribute,
   pinWindowsDirectory,
   readWindowsLinkCount,
+  windowsEntryIsReadOnly,
   windowsEntryIsDirectory,
   type WindowsReparseKind,
 } from "./windows-native.js";
@@ -33,6 +34,7 @@ export type WindowsTreeDependencies = {
   identify?: (path: string) => Promise<string>;
   pinDirectory?: (path: string) => Promise<{ close(): Promise<void> }>;
   linkCount?: (path: string) => Promise<number | undefined>;
+  isReadOnly?: (path: string) => Promise<boolean>;
   moveNoReplace?: (source: string, destination: string) => Promise<void>;
   maxEntries?: number;
 };
@@ -57,6 +59,9 @@ function resolved(dependencies: WindowsTreeDependencies) {
         ? pinWindowsDirectory
         : async () => ({ close: async () => undefined })),
     linkCount: dependencies.linkCount ?? readWindowsLinkCount,
+    isReadOnly:
+      dependencies.isReadOnly ??
+      (process.platform === "win32" ? windowsEntryIsReadOnly : async () => false),
     clearReadOnly:
       dependencies.clearReadOnly ??
       (process.platform === "win32" ? clearWindowsReadOnlyAttribute : async () => undefined),
@@ -147,6 +152,29 @@ export async function removeWindowsTreeNoFollow(
     await assertStillBound();
   };
 
+  // A read-only file with other hard links cannot be deleted without clearing an
+  // attribute those links share. Refuse before deleting anything so the tree is
+  // not left partially removed.
+  const refuseSharedReadOnly = async (directory: string): Promise<void> => {
+    for (const name of await deps.listDirectory(directory)) {
+      const path = join(directory, name);
+      const reparse = await deps.readReparse(path);
+      if (reparse.kind !== "none") continue;
+      if ((await deps.isDirectory(path)) === true) {
+        await refuseSharedReadOnly(path);
+        continue;
+      }
+      if ((await deps.isReadOnly(path)) && ((await deps.linkCount(path)) ?? 2) > 1) {
+        throw new WindowsTreeError(
+          path + " is read-only and has other hard links; clear it or remove the other links first",
+        );
+      }
+    }
+  };
+  const rootKind = await deps.readReparse(root);
+  if (rootKind.kind === "none" && (await deps.isDirectory(root)) === true) {
+    await refuseSharedReadOnly(root);
+  }
   await removeEntry(root, true);
 }
 

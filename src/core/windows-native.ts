@@ -378,6 +378,14 @@ export async function pinWindowsDirectory(path: string): Promise<WindowsDirector
   };
 }
 
+/** Returns whether the entry itself is read-only. Unknown state counts as read-only. */
+export async function windowsEntryIsReadOnly(path: string): Promise<boolean> {
+  const api = await native();
+  const attributes = api.getFileAttributes(toExtendedWindowsPath(path)) as number;
+  if (attributes === INVALID_FILE_ATTRIBUTES) return true;
+  return (attributes & FILE_ATTRIBUTE_READONLY) !== 0;
+}
+
 /** Returns the link count of a file, or undefined when it cannot be read. */
 export async function readWindowsLinkCount(path: string): Promise<number | undefined> {
   const { lstat } = await import("node:fs/promises");

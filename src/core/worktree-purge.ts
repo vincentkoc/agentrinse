@@ -167,8 +167,8 @@ async function removeIsolatedWorktree(
       }
       await writeFile(markerPath, entry.entryId + "\n", { encoding: "utf8", flag: "wx" });
     } else {
-      // Deletion already started. Refuse if anything other than our own deletions
-      // shows up, unless Git metadata is already gone and status cannot run.
+      // Deletion already started. Only our own unstaged deletions may show up.
+      // A failed status check cannot prove that, so it fails closed.
       const status = await dependencies
         .runGit([
           "-C",
@@ -181,13 +181,19 @@ async function removeIsolatedWorktree(
           "--untracked-files=all",
           "--ignore-submodules=none",
         ])
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          throw new WorktreeRecoveryError(
+            "QUARANTINE_GIT_STATE_CHANGED",
+            "could not check the isolated worktree after purge deletion started",
+            entry,
+            { cause: error },
+          );
+        });
       if (
-        status !== undefined &&
         status
           .split("\0")
           .filter((record) => record.length > 0)
-          .some((record) => !/^ ?D /u.test(record) && !/^D/u.test(record))
+          .some((record) => !record.startsWith(" D "))
       ) {
         await refuse("isolated worktree changed after purge deletion started");
       }

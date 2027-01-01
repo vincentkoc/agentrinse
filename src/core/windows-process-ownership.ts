@@ -19,6 +19,8 @@ export type WindowsOwnershipDependencies = {
   isDirectory?: (path: string) => Promise<boolean>;
   probeDirectory?: (path: string) => Promise<WindowsDirectoryUse>;
   maxEntries?: number;
+  timeoutMs?: number;
+  now?: () => number;
 };
 
 const DEFAULT_MAX_ENTRIES = 100_000;
@@ -39,7 +41,7 @@ type CollectedResources =
 async function collectResources(
   target: string,
   exact: boolean,
-  dependencies: WindowsOwnershipDependencies,
+  dependencies: WindowsOwnershipDependencies & { expired?: () => boolean },
 ): Promise<CollectedResources> {
   const readReparse = dependencies.readReparse ?? readWindowsReparseKind;
   const listDirectory = dependencies.listDirectory ?? ((path: string) => readdir(path));
@@ -47,6 +49,7 @@ async function collectResources(
   // directory attribute, which describes the link itself.
   const isDirectory = dependencies.isDirectory ?? windowsEntryIsDirectory;
   const maxEntries = dependencies.maxEntries ?? DEFAULT_MAX_ENTRIES;
+  const expired = dependencies.expired ?? (() => false);
   const rootKind = await readReparse(target);
   if (rootKind.kind === "missing") return { status: "unknown", reason: `${target} is missing` };
   if (rootKind.kind === "unknown") return { status: "unknown", reason: rootKind.reason };
@@ -59,6 +62,9 @@ async function collectResources(
   const pending = [target];
   while (pending.length > 0) {
     const directory = pending.pop()!;
+    if (expired()) {
+      return { status: "unknown", reason: "ownership scan of " + target + " timed out" };
+    }
     let names: string[];
     try {
       names = await listDirectory(directory);
@@ -100,12 +106,17 @@ export async function inspectWindowsProcessOwnership(
   exact: boolean,
   dependencies: WindowsOwnershipDependencies = {},
 ): Promise<ProcessOwnershipResult> {
+  const now = dependencies.now ?? Date.now;
+  const deadline =
+    dependencies.timeoutMs === undefined ? undefined : now() + dependencies.timeoutMs;
+  const expired = () => deadline !== undefined && now() >= deadline;
   try {
     const resolvedTarget = resolve(target);
-    const resources = await collectResources(resolvedTarget, exact, dependencies);
+    const resources = await collectResources(resolvedTarget, exact, { ...dependencies, expired });
     if (resources.status === "unknown") return unknown(resources.reason);
     const probeDirectory = dependencies.probeDirectory ?? probeWindowsDirectoryDeleteAccess;
     for (const directory of resources.directories) {
+      if (expired()) return unknown("ownership scan of " + resolvedTarget + " timed out");
       const use = await probeDirectory(directory);
       if (use === "busy") {
         return { status: "busy", matches: [{ pid: 0, source: "cwd", path: directory }] };
