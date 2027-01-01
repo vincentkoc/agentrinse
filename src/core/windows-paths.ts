@@ -48,10 +48,26 @@ export function windowsDriveRoot(path: string): string | undefined {
  * separator spelling, so only a real alias (junction, symlink, or mount point)
  * should count as a difference there.
  */
-export function sameCanonicalPath(
+export async function sameCanonicalPath(
   resolved: string,
   original: string,
   platform: NodeJS.Platform = process.platform,
-): boolean {
-  return platform === "win32" ? sameWindowsPath(resolved, original) : resolved === original;
+): Promise<boolean> {
+  if (platform !== "win32") return resolved === original;
+  if (!sameWindowsPath(resolved, original)) return false;
+  const normalize = (path: string) =>
+    win32.normalize(stripExtendedPrefix(path)).replace(/[\\/]+$/u, "");
+  if (normalize(resolved) === normalize(original)) return true;
+  // The paths differ only by case. A case-sensitive directory, for example one
+  // created from WSL, can make those different entries, so require the same file.
+  const { lstat } = await import("node:fs/promises");
+  try {
+    const [left, right] = await Promise.all([
+      lstat(resolved, { bigint: true }),
+      lstat(original, { bigint: true }),
+    ]);
+    return left.dev === right.dev && left.ino === right.ino && left.ino !== 0n;
+  } catch {
+    return false;
+  }
 }

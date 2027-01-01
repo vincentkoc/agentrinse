@@ -117,9 +117,18 @@ async function removeIsolatedWorktree(
     const markerPath = ISOLATION_MARKER(isolationPath);
     const { lstat, writeFile, rm } = await import("node:fs/promises");
     const marker = await lstat(markerPath).catch(() => undefined);
-    const deletionStarted = marker !== undefined && marker.isFile() && !marker.isSymbolicLink();
-    if (marker !== undefined && !deletionStarted) {
-      await refuse("purge deletion marker is not a regular file");
+    let deletionStarted = false;
+    if (marker !== undefined) {
+      const { readFile } = await import("node:fs/promises");
+      // Only a marker written by this quarantine entry proves deletion started.
+      if (
+        !marker.isFile() ||
+        marker.isSymbolicLink() ||
+        (await readFile(markerPath, "utf8")) !== entry.entryId + "\n"
+      ) {
+        await refuse("purge deletion marker does not belong to this quarantine entry");
+      }
+      deletionStarted = true;
     }
     if (!deletionStarted) {
       const staged = await dependencies.runGit(["-C", isolationPath, "ls-files", "-z", "--stage"]);
@@ -140,7 +149,48 @@ async function removeIsolatedWorktree(
       if (status.length > 0) {
         await refuse("isolated worktree has modified or untracked files");
       }
-      await writeFile(markerPath, "agentrinse-purge-deleting\n", { encoding: "utf8", flag: "wx" });
+      // Git also refuses removal while the worktree's administrative modules
+      // directory exists, even if the current branch has no gitlinks.
+      const modulesPath = (
+        await dependencies.runGit(["-C", isolationPath, "rev-parse", "--git-path", "modules"])
+      ).trim();
+      if (modulesPath.length === 0) {
+        await refuse("isolated worktree administrative directory could not be located");
+      }
+      const modules = await lstat(
+        modulesPath.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(modulesPath)
+          ? modulesPath
+          : join(isolationPath, modulesPath),
+      ).catch(() => undefined);
+      if (modules !== undefined) {
+        await refuse("isolated worktree retains submodule metadata");
+      }
+      await writeFile(markerPath, entry.entryId + "\n", { encoding: "utf8", flag: "wx" });
+    } else {
+      // Deletion already started. Refuse if anything other than our own deletions
+      // shows up, unless Git metadata is already gone and status cannot run.
+      const status = await dependencies
+        .runGit([
+          "-C",
+          isolationPath,
+          "-c",
+          "status.showUntrackedFiles=all",
+          "status",
+          "--porcelain=v1",
+          "-z",
+          "--untracked-files=all",
+          "--ignore-submodules=none",
+        ])
+        .catch(() => undefined);
+      if (
+        status !== undefined &&
+        status
+          .split("\0")
+          .filter((record) => record.length > 0)
+          .some((record) => !/^ ?D /u.test(record) && !/^D/u.test(record))
+      ) {
+        await refuse("isolated worktree changed after purge deletion started");
+      }
     }
     options.assertAuthorized?.();
     await reparse.removeWindowsTreeNoFollow(isolationPath);

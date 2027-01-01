@@ -235,7 +235,14 @@ export async function readWindowsReparseKind(path: string): Promise<WindowsRepar
 export async function windowsEntryIsDirectory(path: string): Promise<boolean | undefined> {
   const api = await native();
   const attributes = api.getFileAttributes(toExtendedWindowsPath(path)) as number;
-  if (attributes === INVALID_FILE_ATTRIBUTES) return undefined;
+  if (attributes === INVALID_FILE_ATTRIBUTES) {
+    const code = api.getLastError() as number;
+    // Only confirmed absence counts as gone; any other failure must fail closed.
+    if (code === WINDOWS_ERROR_FILE_NOT_FOUND || code === WINDOWS_ERROR_PATH_NOT_FOUND) {
+      return undefined;
+    }
+    throw new WindowsNativeError("could not classify " + path, code);
+  }
   return (attributes & WINDOWS_FILE_ATTRIBUTE_DIRECTORY) !== 0;
 }
 

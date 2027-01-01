@@ -26,7 +26,7 @@ export async function projectWorktreeRoots(
         if (
           !stats.isDirectory() ||
           stats.dev !== device ||
-          !sameCanonicalPath(await realpath(current), current)
+          !(await sameCanonicalPath(await realpath(current), current))
         )
           throw new Error("unsafe project worktree container");
       }

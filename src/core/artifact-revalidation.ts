@@ -125,11 +125,11 @@ export async function revalidateArtifactRemove(
       realpath(cwd),
     ]);
     if (
-      !sameCanonicalPath(homeReal, resolve(home)) ||
-      !sameCanonicalPath(projectReal, projectRoot) ||
-      !sameCanonicalPath(targetReal, targetPath) ||
+      !(await sameCanonicalPath(homeReal, resolve(home))) ||
+      !(await sameCanonicalPath(projectReal, projectRoot)) ||
+      !(await sameCanonicalPath(targetReal, targetPath)) ||
       !isPathInside(homeReal, projectReal) ||
-      !sameCanonicalPath(targetReal, resolve(join(projectReal, action.target.name)))
+      !(await sameCanonicalPath(targetReal, resolve(join(projectReal, action.target.name))))
     ) {
       return stale(
         action,

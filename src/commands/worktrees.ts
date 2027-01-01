@@ -187,7 +187,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         current &&
         sameDirectoryBinding(stats, current) &&
         (await realpath(item.path)
-          .then((real) => sameCanonicalPath(real, item.path))
+          .then(async (real) => sameCanonicalPath(real, item.path))
           .catch(() => false))
       ) {
         Object.assign(
@@ -232,7 +232,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
   }
 
   async function readRepository(path: string, explicit = false) {
-    if (!sameCanonicalPath(await realpath(path), path)) throw new Error("aliased checkout");
+    if (!(await sameCanonicalPath(await realpath(path), path))) throw new Error("aliased checkout");
     const top = (await git(path, ["rev-parse", "--show-toplevel"], deadline)).replace(
       /\r?\n$/u,
       "",
@@ -417,7 +417,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       deadline.throwIfAborted();
       const stats = await lstat(path, { bigint: true });
       deadline.throwIfAborted();
-      if (!stats.isDirectory() || !sameCanonicalPath(await realpath(path), path))
+      if (!stats.isDirectory() || !(await sameCanonicalPath(await realpath(path), path)))
         throw new Error("unsafe root");
       if (group && !sameDirectoryBinding(group, stats)) throw new Error("group replaced");
       try {
@@ -460,7 +460,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         !deadline.aborted &&
         !(projectMounts && coveringMount(path, projectMounts)?.access !== "local") &&
         !withheldContainers.some((root) => path === root || path.startsWith(root + sep)) &&
-        sameCanonicalPath(await realpath(dirname(path)), dirname(path))
+        (await sameCanonicalPath(await realpath(dirname(path)), dirname(path)))
       ) {
         deadline.throwIfAborted();
         const stats = await lstat(path);
@@ -487,7 +487,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       try {
         const stats = await lstat(parent);
         deadline.throwIfAborted();
-        if (!stats.isDirectory() || !sameCanonicalPath(await realpath(parent), parent)) {
+        if (!stats.isDirectory() || !(await sameCanonicalPath(await realpath(parent), parent))) {
           entry(path, "unresolved");
           continue;
         }

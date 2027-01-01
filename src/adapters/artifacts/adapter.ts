@@ -101,7 +101,7 @@ export class ArtifactAuditAdapter implements AuditAdapter {
           });
           continue;
         }
-        if (!sameCanonicalPath(await realpath(root), root)) {
+        if (!(await sameCanonicalPath(await realpath(root), root))) {
           diagnostics.push({
             severity: "error",
             code: "ARTIFACT_PROJECT_NONCANONICAL",

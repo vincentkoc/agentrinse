@@ -60,10 +60,16 @@ describe("Windows path comparison", () => {
     expect(isWindowsPathInside("C:\\", "C:\\Users")).toBe(true);
   });
 
-  it("treats only real aliases as canonical differences on Windows", () => {
-    expect(sameCanonicalPath("C:\\Users\\Dev", "c:\\users\\dev", "win32")).toBe(true);
-    expect(sameCanonicalPath("D:\\real", "D:\\junction", "win32")).toBe(false);
-    expect(sameCanonicalPath("/tmp/A", "/tmp/a", "linux")).toBe(false);
+  it("treats only real aliases as canonical differences on Windows", async () => {
+    await expect(sameCanonicalPath("C:\\Users\\Dev", "C:/Users/Dev/", "win32")).resolves.toBe(true);
+    // Case-only differences count as the same path only when both name the same file.
+    await expect(sameCanonicalPath("C:\\Users\\Dev", "c:\\users\\dev", "win32")).resolves.toBe(
+      false,
+    );
+    await expect(sameCanonicalPath("D:\\real", "D:\\junction", "win32")).resolves.toBe(false);
+    await expect(sameCanonicalPath("/tmp/A", "/tmp/a", "linux")).resolves.toBe(false);
+    const root = await fixture();
+    await expect(sameCanonicalPath(root, root, "win32")).resolves.toBe(true);
   });
 
   it("accepts fully qualified drive and UNC paths only", () => {
