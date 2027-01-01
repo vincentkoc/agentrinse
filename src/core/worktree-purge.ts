@@ -75,6 +75,7 @@ async function removeWindowsWorktreeRegistration(
     const { sameWindowsPath } = await import("./windows-paths.js");
     if (sameWindowsPath(worktreePath, isolationPath)) matches.push(join(adminRoot, name));
   }
+  if (matches.length === 0) return;
   if (matches.length !== 1) {
     throw new WorktreeRecoveryError(
       "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
@@ -222,7 +223,12 @@ async function removeIsolatedWorktree(
       if (modules !== undefined) {
         await refuse("isolated worktree retains submodule metadata");
       }
-      await writeFile(markerPath, entry.entryId + "\n", { encoding: "utf8", flag: "wx" });
+      // Publish a complete marker with a no-replace rename so a crash cannot
+      // leave an empty marker that looks foreign.
+      const temporaryMarker = markerPath + "." + process.pid + ".tmp";
+      await writeFile(temporaryMarker, entry.entryId + "\n", { encoding: "utf8", flag: "wx" });
+      const { renameNoReplace } = await import("./no-clobber-rename.js");
+      await renameNoReplace(temporaryMarker, markerPath, "win32");
     } else {
       // Deletion already started. Only our own unstaged deletions may show up.
       // A failed status check cannot prove that, so it fails closed.
@@ -256,7 +262,21 @@ async function removeIsolatedWorktree(
       }
     }
     options.assertAuthorized?.();
-    await reparse.removeWindowsTreeNoFollow(isolationPath);
+    if (
+      deletionStarted &&
+      (await lstat(join(isolationPath, ".git")).catch(() => undefined)) === undefined
+    ) {
+      // Deletion was interrupted after the .git file was removed. Git checks can
+      // no longer run, so finish only if nothing except the empty root remains.
+      const { readdir, rmdir } = await import("node:fs/promises");
+      const remaining = await readdir(isolationPath);
+      if (remaining.length > 0) {
+        await refuse("isolated worktree lost its Git metadata before deletion finished");
+      }
+      await rmdir(isolationPath);
+    } else {
+      await reparse.removeWindowsTreeNoFollow(isolationPath);
+    }
     windowsPurgeMarker = { markerPath, rm };
   }
   if (windows) {
@@ -436,6 +456,8 @@ async function resumeInterruptedPurge(
     const reparse = await import("./windows-reparse.js");
     const leftover = await reparse.readDetachedWindowsReparsePoints(isolationPath);
     if (leftover !== undefined) await reparse.discardWindowsReparsePoints(leftover);
+    // The checkout can be gone while its registration removal was interrupted.
+    await removeWindowsWorktreeRegistration(entry, isolationPath);
     const { rm } = await import("node:fs/promises");
     await rm(ISOLATION_MARKER(isolationPath), { force: true });
   }
