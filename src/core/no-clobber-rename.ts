@@ -1,6 +1,16 @@
 import type { LibraryHandle } from "koffi";
 
 import { nativeError, unsupportedOperation } from "./native-error.js";
+import {
+  moveWindowsPathNoReplaceSync,
+  WINDOWS_ERROR_ACCESS_DENIED,
+  WINDOWS_ERROR_ALREADY_EXISTS,
+  WINDOWS_ERROR_DIR_NOT_EMPTY,
+  WINDOWS_ERROR_FILE_EXISTS,
+  WINDOWS_ERROR_FILE_NOT_FOUND,
+  WINDOWS_ERROR_PATH_NOT_FOUND,
+  WINDOWS_ERROR_SHARING_VIOLATION,
+} from "./windows-native.js";
 
 type RenameResult = {
   result: number;
@@ -31,6 +41,29 @@ function bindByPlatform<T>(load: (platform: NodeJS.Platform) => Promise<T>) {
 const nativeMove = bindByPlatform((platform) => loadNativeRename(platform, "move"));
 const nativeSwap = bindByPlatform((platform) => loadNativeRename(platform, "exchange"));
 const nativeMoveAt = bindByPlatform(loadNativeRenameAt);
+
+const WINDOWS_ERROR_NOT_SAME_DEVICE = 17;
+
+function windowsMoveErrorCode(code: number): string {
+  if (code === WINDOWS_ERROR_FILE_NOT_FOUND || code === WINDOWS_ERROR_PATH_NOT_FOUND)
+    return "ENOENT";
+  if (code === WINDOWS_ERROR_FILE_EXISTS || code === WINDOWS_ERROR_ALREADY_EXISTS) return "EEXIST";
+  if (code === WINDOWS_ERROR_DIR_NOT_EMPTY) return "ENOTEMPTY";
+  if (code === WINDOWS_ERROR_ACCESS_DENIED) return "EACCES";
+  if (code === WINDOWS_ERROR_SHARING_VIOLATION) return "EBUSY";
+  if (code === WINDOWS_ERROR_NOT_SAME_DEVICE) return "EXDEV";
+  return "EIO";
+}
+
+function windowsRenameError(source: string, destination: string, win32Code: number) {
+  const code = windowsMoveErrorCode(win32Code);
+  return Object.assign(
+    new Error(
+      `atomic no-replace rename failed from ${source} to ${destination}: ${code} (Win32 error ${win32Code})`,
+    ),
+    { code, path: source, dest: destination, syscall: "rename", win32Code },
+  );
+}
 
 function renameError(
   source: string,
@@ -128,6 +161,15 @@ function checkRename(source: string, destination: string, result: RenameResult) 
 export async function prepareRenameNoReplace(
   platform: NodeJS.Platform = process.platform,
 ): Promise<(source: string, destination: string) => Promise<void>> {
+  if (platform === "win32") {
+    // Load the Win32 binding up front so the move itself does not yield.
+    const { preloadWindowsNative } = await import("./windows-native.js");
+    await preloadWindowsNative();
+    return async (source, destination) => {
+      const moved = moveWindowsPathNoReplaceSync(source, destination);
+      if (!moved.ok) throw windowsRenameError(source, destination, moved.win32Code);
+    };
+  }
   const rename = await nativeMove(platform);
   // Dispatch the prepared syscall before yielding to any other asynchronous work.
   return async (source, destination) => {

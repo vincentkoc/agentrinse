@@ -365,7 +365,11 @@ export async function executeArtifactRemove(
       );
     }
 
-    if (dependencies.remove === undefined) {
+    if (dependencies.remove === undefined && process.platform === "win32") {
+      // Delete without traversing junctions, directory symlinks, or mount points.
+      const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
+      await removeWindowsTreeNoFollow(isolationPath);
+    } else if (dependencies.remove === undefined) {
       rmSync(isolationPath, {
         recursive: true,
         force: false,

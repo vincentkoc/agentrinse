@@ -3,6 +3,7 @@ import { lstat, opendir, readlink } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 import type { Stats } from "node:fs";
 import { isErrno } from "./error-code.js";
+import type { WindowsReparseKind } from "./windows-native.js";
 import type { DirectoryChangeProof } from "./directory-change-proof.js";
 
 const VCS_METADATA_NAMES = new Set([".git", ".hg", ".svn", ".jj"]);
@@ -41,6 +42,9 @@ export type MeasureDependencies = {
   inspect?: (path: string) => Promise<Stats>;
   openDirectory?: (path: string) => Promise<DirectoryReader>;
   readLink?: (path: string) => Promise<string>;
+  /** Windows reparse classification; defaults to the Win32 attribute and tag check on win32. */
+  readReparse?: (path: string) => Promise<WindowsReparseKind>;
+  platform?: NodeJS.Platform;
 };
 
 async function closeDirectory(directory: DirectoryReader): Promise<void> {
@@ -65,6 +69,12 @@ export async function measurePath(
   const inspect = dependencies.inspect ?? lstat;
   const openDirectory = dependencies.openDirectory ?? opendir;
   const readLink = dependencies.readLink ?? readlink;
+  const platform = dependencies.platform ?? process.platform;
+  const readReparse =
+    dependencies.readReparse ??
+    (platform === "win32"
+      ? async (path: string) => (await import("./windows-native.js")).readWindowsReparseKind(path)
+      : undefined);
   const result: Measurement = {
     bytes: 0,
     entries: 0,
@@ -101,7 +111,30 @@ export async function measurePath(
       continue;
     }
 
-    const stats = await inspect(path);
+    // Classify reparse points before lstat: on Windows, lstat can retry a volume
+    // mount point as a following stat and report the mounted volume instead.
+    const reparse = readReparse === undefined ? undefined : await readReparse(path);
+    let stats: Stats;
+    if (reparse?.kind === "name-surrogate") {
+      const linkStats = await lstat(path).catch(() => undefined);
+      if (linkStats === undefined) {
+        // The mount point itself is unreadable; count the link and never its target.
+        result.entries += 1;
+        result.symlinksSkipped += 1;
+        continue;
+      }
+      stats = linkStats;
+    } else {
+      stats = await inspect(path);
+    }
+    const linkLike =
+      stats.isSymbolicLink() ||
+      reparse?.kind === "name-surrogate" ||
+      (reparse !== undefined &&
+        reparse.kind !== "none" &&
+        reparse.kind !== "other-reparse" &&
+        reparse.kind !== "missing");
+    const unsupportedReparse = reparse?.kind === "other-reparse" || reparse?.kind === "unknown";
     rootDevice ??= stats.dev;
     result.entries += 1;
     result.newestMtimeMs = Math.max(result.newestMtimeMs, stats.mtimeMs);
@@ -113,7 +146,7 @@ export async function measurePath(
       size: stats.size,
       mtimeMs: stats.mtimeMs,
       ...(path === root ? {} : { ctimeMs: stats.ctimeMs }),
-      type: stats.isSymbolicLink()
+      type: linkLike
         ? "symlink"
         : stats.isDirectory()
           ? "directory"
@@ -121,6 +154,7 @@ export async function measurePath(
             ? "file"
             : "special",
       ...(stats.isSymbolicLink() ? { link: await readLink(path) } : {}),
+      ...(reparse !== undefined && reparse.kind !== "none" ? { reparse: reparse.kind } : {}),
     };
     fingerprint.update(`${JSON.stringify(identity)}\n`);
 
@@ -140,7 +174,12 @@ export async function measurePath(
       continue;
     }
 
-    if (stats.isSymbolicLink()) {
+    if (unsupportedReparse) {
+      result.specialEntries += 1;
+      continue;
+    }
+
+    if (linkLike) {
       result.symlinksSkipped += 1;
       continue;
     }

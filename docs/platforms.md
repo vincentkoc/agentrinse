@@ -64,15 +64,35 @@ mount behavior for that exact setup.
 
 ## Native Windows
 
-Native Windows supports read-only audits.
+Native Windows phase 1 supports read-only audits plus cleanup of explicitly
+configured rebuildable artifacts and idle linked Git worktrees. Both use the
+same preview, plan authorization, revalidation, journal, quarantine, undo, and
+explicit purge flow as macOS and Linux.
+
+- Isolation and quarantine moves use `MoveFileExW` without replacement or
+  cross-volume copy flags, so an existing destination is never overwritten and
+  a move across drives fails instead of copying.
+- Process ownership uses the Windows Restart Manager over the target and every
+  entry below it. An incomplete scan leaves the target blocked.
+- Apply-lock process identity uses the process creation time, and stale-lock
+  recovery uses an exclusive file handle that the kernel releases on exit.
+- Junctions, directory and file symlinks, and mount points are never followed.
+  Measurement skips them, removal deletes the link itself, and worktree purge
+  moves them aside before `git worktree remove` and restores them if removal
+  fails. Other reparse tags, such as cloud placeholders, block cleanup.
+- Volume boundaries come from every mounted volume path, including drive
+  letters and NTFS directory mount points, so targets on any drive are checked.
+  Worktree quarantine stays beside the worktree on the same volume.
+- Path comparisons ignore drive-letter case and separator spelling, while a
+  resolved path that differs by more than case is still treated as an alias.
 
 Audit and plan evidence persists with verified current-user or local
 Administrators ownership and explicit current-user, `SYSTEM`, and
 Administrators access rules.
 
-Process start identity, descriptor ownership, path semantics, and atomic
-isolation have not reached the mutation proof bar. Doctor reports this
-limitation and recommends WSL for supported artifact apply.
+Later phases remain unavailable on native Windows: provider-file cleanup,
+Codex and owner database maintenance, runtime cleanup, and provider retention
+quarantine. Those commands stay blocked or report-only.
 
 ## Docker Isolation
 

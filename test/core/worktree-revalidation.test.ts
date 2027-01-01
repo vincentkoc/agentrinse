@@ -223,11 +223,11 @@ describe("revalidateWorktreeQuarantine", () => {
     );
   }, 30_000);
 
-  it("blocks mutation on native Windows", async () => {
+  it("blocks mutation on unsupported platforms", async () => {
     const audit = vi.fn(async () => report());
 
     const result = await revalidateWorktreeQuarantine(ACTION, "/tmp", DEFAULT_CONFIG, {
-      platform: "win32",
+      platform: "freebsd",
       audit,
     });
 
@@ -236,5 +236,19 @@ describe("revalidateWorktreeQuarantine", () => {
       diagnostic: { code: "WORKTREE_PLATFORM_UNSUPPORTED" },
     });
     expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("allows worktree revalidation on native Windows", async () => {
+    const audit = vi.fn(async () => report());
+
+    const result = await revalidateWorktreeQuarantine(ACTION, "/tmp", DEFAULT_CONFIG, {
+      platform: "win32",
+      audit,
+    });
+
+    expect(result).not.toMatchObject({
+      diagnostic: { code: "WORKTREE_PLATFORM_UNSUPPORTED" },
+    });
+    expect(audit).toHaveBeenCalled();
   });
 }, 30000);

@@ -24,6 +24,7 @@ import {
 } from "../../core/process-ownership.js";
 import type { ReachabilityIndex } from "../../core/reachability.js";
 import { isPathInside } from "../../core/safety.js";
+import { sameCanonicalPath } from "../../core/windows-paths.js";
 
 type ArtifactOptions = AgentRinseConfig["artifacts"] &
   Pick<AgentRinseConfig["audit"], "maxEntries" | "measureBytes">;
@@ -100,7 +101,7 @@ export class ArtifactAuditAdapter implements AuditAdapter {
           });
           continue;
         }
-        if ((await realpath(root)) !== root) {
+        if (!(await sameCanonicalPath(await realpath(root), root))) {
           diagnostics.push({
             severity: "error",
             code: "ARTIFACT_PROJECT_NONCANONICAL",

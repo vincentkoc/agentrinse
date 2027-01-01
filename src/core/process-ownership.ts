@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "node:path";
 import { isPathInside } from "./safety.js";
 
 import { runBoundedCommand } from "./bounded-command.js";
+import { inspectWindowsProcessOwnership } from "./windows-process-ownership.js";
 
 const DEFAULT_PROCESS_OWNERSHIP_TIMEOUT_MS = 10_000;
 const DEFAULT_PROCESS_OWNERSHIP_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -395,6 +396,11 @@ async function inspectOwnership(
   }
   if (platform === "darwin") {
     return inspectWithLsof(resolve(target), options, exactFile);
+  }
+  if (platform === "win32") {
+    return inspectWindowsProcessOwnership(target, exactFile, {
+      timeoutMs: options.timeoutMs ?? DEFAULT_PROCESS_OWNERSHIP_TIMEOUT_MS,
+    });
   }
   return {
     status: "unknown",

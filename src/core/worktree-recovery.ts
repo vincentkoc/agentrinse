@@ -190,7 +190,7 @@ export function assertSupportedPlatform(
   options: WorktreeRecoveryOptions,
 ): void {
   const platform = options.dependencies?.platform ?? process.platform;
-  if (!["darwin", "linux"].includes(platform)) {
+  if (!["darwin", "linux", "win32"].includes(platform)) {
     throw new WorktreeRecoveryError(
       "WORKTREE_PLATFORM_UNSUPPORTED",
       `worktree recovery mutation is unsupported on ${platform}`,

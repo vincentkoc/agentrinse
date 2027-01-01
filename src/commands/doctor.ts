@@ -124,9 +124,11 @@ function platformCheck(platform: NodeJS.Platform): DoctorCheck {
   if (platform === "win32") {
     return {
       id: "platform",
-      status: "warning",
-      summary: "native Windows is audit-only",
-      remediation: "Use WSL for supported safe artifact cleanup.",
+      status: "pass",
+      summary:
+        "native Windows supports audit, configured artifact cleanup, and recoverable worktree quarantine",
+      detail:
+        "Phase 1 covers explicitly configured rebuildable artifacts and idle linked Git worktrees. Junctions, symlinks, and mount points are never followed. Provider-file, database, and runtime cleanup stay unavailable on native Windows.",
     };
   }
   return {
@@ -227,8 +229,9 @@ async function processOwnershipCheck(
   if (platform === "win32") {
     return {
       id: "process-ownership",
-      status: "warning",
-      summary: "native Windows process ownership proof is unavailable",
+      status: "pass",
+      summary: "Windows Restart Manager checks open files and working directories",
+      detail: "Cleanup stays blocked whenever the Restart Manager scan is incomplete.",
     };
   }
   let procfsError: unknown;

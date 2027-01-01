@@ -36,10 +36,11 @@ export function registrationProtections(input: RegistrationFacts): CheapWorktree
       detail: "The main worktree is always protected.",
     });
   }
-  if (!["darwin", "linux"].includes(input.platform)) {
+  if (!["darwin", "linux", "win32"].includes(input.platform)) {
     protections.push({
       code: "worktree-mutation-unsupported",
-      detail: "Recoverable worktree quarantine is supported only on macOS and Linux.",
+      detail:
+        "Recoverable worktree quarantine is supported only on macOS, Linux, and native Windows.",
     });
   }
   if (input.bare || input.prunable !== undefined) {
