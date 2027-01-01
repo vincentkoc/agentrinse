@@ -99,8 +99,9 @@ async function removeWindowsWorktreeRegistration(
         entry,
       );
     }
+    const recordedIdentity = marker?.split("\n")[2];
     const admin = join(adminRoot, recorded);
-    const stats = await lstat(admin).catch((error: unknown) => {
+    const stats = await lstat(admin, { bigint: true }).catch((error: unknown) => {
       if (missing(error)) return undefined;
       throw error;
     });
@@ -111,6 +112,40 @@ async function removeWindowsWorktreeRegistration(
         "worktree registration path is not a real directory",
         entry,
       );
+    }
+    // Git can reuse a freed registration name for another worktree. Only finish
+    // removing the directory this purge verified, and never one whose gitdir
+    // now points at a different checkout.
+    if (
+      recordedIdentity === undefined ||
+      recordedIdentity === "" ||
+      stats.ino === 0n ||
+      recordedIdentity !== stats.dev + ":" + stats.ino
+    ) {
+      throw new WorktreeRecoveryError(
+        "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+        "worktree registration changed since purge deletion started",
+        entry,
+      );
+    }
+    const currentGitdir = await readFile(join(admin, "gitdir"), "utf8").catch((error: unknown) => {
+      if (missing(error)) return undefined;
+      throw error;
+    });
+    if (currentGitdir !== undefined) {
+      const recordedPath = currentGitdir.trim();
+      const absolute =
+        recordedPath.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(recordedPath)
+          ? recordedPath
+          : join(admin, recordedPath);
+      const { sameWindowsPath } = await import("./windows-paths.js");
+      if (!sameWindowsPath(absolute.replace(/[\\/]\.git$/u, ""), isolationPath)) {
+        throw new WorktreeRecoveryError(
+          "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+          "worktree registration now belongs to a different checkout",
+          entry,
+        );
+      }
     }
     const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
     await removeWindowsTreeNoFollow(admin);
@@ -145,7 +180,12 @@ async function removeWindowsWorktreeRegistration(
   const markerPath = ISOLATION_MARKER(isolationPath);
   const { writeFile, rename } = await import("node:fs/promises");
   const temporaryMarker = markerPath + "." + process.pid + ".tmp";
-  await writeFile(temporaryMarker, entry.entryId + "\n" + basename(admin) + "\n", "utf8");
+  const adminStats = await lstat(admin, { bigint: true });
+  await writeFile(
+    temporaryMarker,
+    entry.entryId + "\n" + basename(admin) + "\n" + adminStats.dev + ":" + adminStats.ino + "\n",
+    "utf8",
+  );
   await rename(temporaryMarker, markerPath);
   const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
   await removeWindowsTreeNoFollow(admin);

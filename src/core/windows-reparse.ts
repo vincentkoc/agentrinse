@@ -166,7 +166,15 @@ export async function removeWindowsTreeNoFollow(
     for (const name of await deps.listDirectory(directory)) {
       const path = join(directory, name);
       const reparse = await deps.readReparse(path);
-      if (reparse.kind !== "none") continue;
+      if (reparse.kind === "missing" || reparse.kind === "name-surrogate") continue;
+      if (reparse.kind === "unknown") {
+        throw new WindowsTreeError("reparse state of " + path + " is unknown: " + reparse.reason);
+      }
+      if (reparse.kind === "other-reparse") {
+        throw new WindowsTreeError(
+          path + " is a reparse point with unsupported tag 0x" + reparse.tag.toString(16),
+        );
+      }
       if ((await deps.isDirectory(path)) === true) {
         await refuseSharedReadOnly(path);
         continue;
