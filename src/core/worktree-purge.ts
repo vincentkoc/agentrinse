@@ -62,9 +62,19 @@ async function removeWindowsWorktreeRegistration(
   const commonDir = entry.target.repositoryCommonDir;
   const adminRoot = join(commonDir, "worktrees");
   const matches: string[] = [];
-  for (const name of await readdir(adminRoot).catch(() => [] as string[])) {
+  const missing = (error: unknown) =>
+    (error as NodeJS.ErrnoException).code === "ENOENT" ||
+    (error as NodeJS.ErrnoException).code === "ENOTDIR";
+  const names = await readdir(adminRoot).catch((error: unknown) => {
+    if (missing(error)) return [] as string[];
+    throw error;
+  });
+  for (const name of names) {
     const gitdirFile = join(adminRoot, name, "gitdir");
-    const raw = await readFile(gitdirFile, "utf8").catch(() => undefined);
+    const raw = await readFile(gitdirFile, "utf8").catch((error: unknown) => {
+      if (missing(error)) return undefined;
+      throw error;
+    });
     if (raw === undefined) continue;
     const recorded = raw.trim();
     const absolute =
@@ -160,6 +170,7 @@ async function removeIsolatedWorktree(
   // traversed. Instead prove the worktree is clean, delete it without following
   // reparse points, and then remove only the registration of the missing tree.
   const windows = process.platform === "win32";
+  let resumedEmptyRoot = false;
   let windowsPurgeMarker:
     | { markerPath: string; rm: (path: string, options: { force: boolean }) => Promise<void> }
     | undefined;
@@ -173,6 +184,25 @@ async function removeIsolatedWorktree(
     // A marker beside the isolated tree records that deletion started, so a retry
     // after a partial deletion does not mistake our own deletions for user changes.
     const markerPath = ISOLATION_MARKER(isolationPath);
+    // Bind Git to the isolated worktree explicitly so core.worktree cannot point
+    // status or ls-files at a different checkout.
+    const gitFile = await (
+      await import("node:fs/promises")
+    )
+      .readFile(join(isolationPath, ".git"), "utf8")
+      .catch(() => undefined);
+    const gitDirLine = gitFile?.split(/\r?\n/u).find((line) => line.startsWith("gitdir:"));
+    const recordedGitDir = gitDirLine?.slice("gitdir:".length).trim();
+    const boundGitDir =
+      recordedGitDir === undefined
+        ? undefined
+        : recordedGitDir.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(recordedGitDir)
+          ? recordedGitDir
+          : join(isolationPath, recordedGitDir);
+    const boundGit =
+      boundGitDir === undefined
+        ? ["-C", isolationPath]
+        : ["--git-dir", boundGitDir, "--work-tree", isolationPath];
     const { lstat, writeFile, rm } = await import("node:fs/promises");
     const marker = await lstat(markerPath).catch(() => undefined);
     let deletionStarted = false;
@@ -189,13 +219,15 @@ async function removeIsolatedWorktree(
       deletionStarted = true;
     }
     if (!deletionStarted) {
-      const staged = await dependencies.runGit(["-C", isolationPath, "ls-files", "-z", "--stage"]);
+      if (boundGitDir === undefined) {
+        await refuse("isolated worktree Git directory could not be identified");
+      }
+      const staged = await dependencies.runGit([...boundGit, "ls-files", "-z", "--stage"]);
       if (staged.split("\0").some((record) => record.startsWith("160000 "))) {
         await refuse("isolated worktree contains submodule entries");
       }
       const status = await dependencies.runGit([
-        "-C",
-        isolationPath,
+        ...boundGit,
         "-c",
         "status.showUntrackedFiles=all",
         "status",
@@ -210,7 +242,7 @@ async function removeIsolatedWorktree(
       // Git also refuses removal while the worktree's administrative modules
       // directory exists, even if the current branch has no gitlinks.
       const modulesPath = (
-        await dependencies.runGit(["-C", isolationPath, "rev-parse", "--git-path", "modules"])
+        await dependencies.runGit([...boundGit, "rev-parse", "--git-path", "modules"])
       ).trim();
       if (modulesPath.length === 0) {
         await refuse("isolated worktree administrative directory could not be located");
@@ -229,13 +261,15 @@ async function removeIsolatedWorktree(
       await writeFile(temporaryMarker, entry.entryId + "\n", { encoding: "utf8", flag: "wx" });
       const { renameNoReplace } = await import("./no-clobber-rename.js");
       await renameNoReplace(temporaryMarker, markerPath, "win32");
+    } else if ((await lstat(join(isolationPath, ".git")).catch(() => undefined)) === undefined) {
+      // Deletion already removed the .git file. Finish only if the root is empty.
+      resumedEmptyRoot = true;
     } else {
       // Deletion already started. Only our own unstaged deletions may show up.
       // A failed status check cannot prove that, so it fails closed.
       const status = await dependencies
         .runGit([
-          "-C",
-          isolationPath,
+          ...boundGit,
           "-c",
           "status.showUntrackedFiles=all",
           "status",
@@ -262,10 +296,7 @@ async function removeIsolatedWorktree(
       }
     }
     options.assertAuthorized?.();
-    if (
-      deletionStarted &&
-      (await lstat(join(isolationPath, ".git")).catch(() => undefined)) === undefined
-    ) {
+    if (resumedEmptyRoot) {
       // Deletion was interrupted after the .git file was removed. Git checks can
       // no longer run, so finish only if nothing except the empty root remains.
       const { readdir, rmdir } = await import("node:fs/promises");
