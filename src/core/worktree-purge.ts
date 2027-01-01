@@ -1,3 +1,4 @@
+import { basename, dirname, join } from "node:path";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { pathExists } from "./path-exists.js";
@@ -43,6 +44,9 @@ async function assertNoStashProtection(
 }
 
 // Fresh and resumed purges must rebind the Git registration and prove isolation again after the live protection check.
+const ISOLATION_MARKER = (isolationPath: string): string =>
+  join(dirname(isolationPath), "." + basename(isolationPath) + ".agentrinse-deleting");
+
 async function removeIsolatedWorktree(
   entry: QuarantineEntry,
   isolationPath: string,
@@ -98,6 +102,9 @@ async function removeIsolatedWorktree(
   // traversed. Instead prove the worktree is clean, delete it without following
   // reparse points, and let Git remove only the registration of the missing tree.
   const windows = process.platform === "win32";
+  let windowsPurgeMarker:
+    | { markerPath: string; rm: (path: string, options: { force: boolean }) => Promise<void> }
+    | undefined;
   if (windows) {
     const reparse = await import("./windows-reparse.js");
     // Put back links that an earlier interrupted purge moved aside.
@@ -105,32 +112,48 @@ async function removeIsolatedWorktree(
     const refuse = async (reason: string): Promise<never> => {
       throw new WorktreeRecoveryError("QUARANTINE_GIT_STATE_CHANGED", reason, entry);
     };
-    const staged = await dependencies.runGit(["-C", isolationPath, "ls-files", "-z", "--stage"]);
-    if (staged.split("\0").some((record) => record.startsWith("160000 "))) {
-      await refuse("isolated worktree contains submodule entries");
+    // A marker beside the isolated tree records that deletion started, so a retry
+    // after a partial deletion does not mistake our own deletions for user changes.
+    const markerPath = ISOLATION_MARKER(isolationPath);
+    const { lstat, writeFile, rm } = await import("node:fs/promises");
+    const marker = await lstat(markerPath).catch(() => undefined);
+    const deletionStarted = marker !== undefined && marker.isFile() && !marker.isSymbolicLink();
+    if (marker !== undefined && !deletionStarted) {
+      await refuse("purge deletion marker is not a regular file");
     }
-    const status = await dependencies.runGit([
-      "-C",
-      isolationPath,
-      "-c",
-      "status.showUntrackedFiles=all",
-      "status",
-      "--porcelain=v1",
-      "-z",
-      "--untracked-files=all",
-      "--ignore-submodules=none",
-    ]);
-    if (status.length > 0) {
-      await refuse("isolated worktree has modified or untracked files");
+    if (!deletionStarted) {
+      const staged = await dependencies.runGit(["-C", isolationPath, "ls-files", "-z", "--stage"]);
+      if (staged.split("\0").some((record) => record.startsWith("160000 "))) {
+        await refuse("isolated worktree contains submodule entries");
+      }
+      const status = await dependencies.runGit([
+        "-C",
+        isolationPath,
+        "-c",
+        "status.showUntrackedFiles=all",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+      ]);
+      if (status.length > 0) {
+        await refuse("isolated worktree has modified or untracked files");
+      }
+      await writeFile(markerPath, "agentrinse-purge-deleting\n", { encoding: "utf8", flag: "wx" });
     }
     options.assertAuthorized?.();
     await reparse.removeWindowsTreeNoFollow(isolationPath);
+    windowsPurgeMarker = { markerPath, rm };
   }
   // The default runner also checks after its asynchronous Git filter probe.
   await dependencies.runGit(
     ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
     options.assertAuthorized,
   );
+  if (windowsPurgeMarker !== undefined) {
+    await windowsPurgeMarker.rm(windowsPurgeMarker.markerPath, { force: true });
+  }
 }
 
 async function rollbackPurgeIsolation(
@@ -293,6 +316,8 @@ async function resumeInterruptedPurge(
     const reparse = await import("./windows-reparse.js");
     const leftover = await reparse.readDetachedWindowsReparsePoints(isolationPath);
     if (leftover !== undefined) await reparse.discardWindowsReparsePoints(leftover);
+    const { rm } = await import("node:fs/promises");
+    await rm(ISOLATION_MARKER(isolationPath), { force: true });
   }
   if (!quarantineExists && !isolationExists) {
     assertSupportedPlatform(entry, options);
