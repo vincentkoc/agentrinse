@@ -9,6 +9,12 @@ function stripExtendedPrefix(path: string): string {
   return path;
 }
 
+function trimTrailingSeparators(path: string): string {
+  let end = path.length;
+  while (end > 0 && (path[end - 1] === "\\" || path[end - 1] === "/")) end -= 1;
+  return path.slice(0, end);
+}
+
 /** Normalizes a Windows path for comparison: extended prefix removed, separators unified, case folded. */
 export function windowsPathKey(path: string): string {
   const normalized = win32.normalize(stripExtendedPrefix(path).replaceAll("/", "\\"));
@@ -56,7 +62,7 @@ export async function sameCanonicalPath(
   if (platform !== "win32") return resolved === original;
   if (!sameWindowsPath(resolved, original)) return false;
   const normalize = (path: string) =>
-    win32.normalize(stripExtendedPrefix(path)).replace(/[\\/]+$/u, "");
+    trimTrailingSeparators(win32.normalize(stripExtendedPrefix(path)));
   if (normalize(resolved) === normalize(original)) return true;
   // The paths differ only by case. A case-sensitive directory, for example one
   // created from WSL, can make those different entries, so require the same file.
