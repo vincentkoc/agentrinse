@@ -1,4 +1,3 @@
-import { relative, sep } from "node:path";
 import { parseWorktreePorcelain } from "../adapters/git/porcelain.js";
 import { quarantineEntrySchema, type QuarantineEntry } from "../contracts/quarantine.js";
 import { pathExists } from "./path-exists.js";
@@ -94,95 +93,44 @@ async function removeIsolatedWorktree(
   await verifyBinding?.();
   await assertNoStashProtection(entry, dependencies);
   options.assertAuthorized?.();
-  // On Windows, move junctions, directory symlinks, and mount points out of the
-  // tree first so Git never descends through them. They are links only; their
-  // targets stay untouched. A failed removal puts them back before rollback.
+  // On Windows, never let Git delete the tree: Git for Windows before 2.54.0
+  // follows NTFS junctions, and a junction added after any scan could still be
+  // traversed. Instead prove the worktree is clean, delete it without following
+  // reparse points, and let Git remove only the registration of the missing tree.
   const windows = process.platform === "win32";
-  const reparse = windows ? await import("./windows-reparse.js") : undefined;
-  const detached =
-    reparse === undefined
-      ? []
-      : await reparse.detachWindowsReparsePoints(isolationPath, {
-          // Only ignored, untracked links are moved aside. Tracked symlinks stay so
-          // Git's clean-worktree check does not see deletions, and visible
-          // untracked links stay so Git still refuses to remove the worktree.
-          keepInPlace: async (path) => {
-            const relativePath = relative(isolationPath, path).split(sep).join("/");
-            const listed = await dependencies.runGit([
-              "-C",
-              isolationPath,
-              "ls-files",
-              "-z",
-              "--",
-              relativePath,
-            ]);
-            if (listed.split("\0").includes(relativePath)) return true;
-            try {
-              await dependencies.runGit([
-                "-C",
-                isolationPath,
-                "check-ignore",
-                "-q",
-                "--",
-                relativePath,
-              ]);
-              return false;
-            } catch {
-              return true;
-            }
-          },
-        });
-  if (reparse !== undefined) {
-    // Links left in place must be tracked. An untracked link that Git status
-    // hides (status.showUntrackedFiles=no) could otherwise be followed by Git.
-    try {
-      for (const path of await reparse.listWindowsReparsePoints(isolationPath)) {
-        const relativePath = relative(isolationPath, path).split(sep).join("/");
-        const listed = await dependencies.runGit([
-          "-C",
-          isolationPath,
-          "ls-files",
-          "-z",
-          "--",
-          relativePath,
-        ]);
-        if (!listed.split("\0").includes(relativePath)) {
-          throw new WorktreeRecoveryError(
-            "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
-            `untracked reparse point remains in the isolated worktree: ${relativePath}`,
-            entry,
-          );
-        }
-      }
-    } catch (error) {
-      if (detached.length > 0) await reparse.restoreWindowsReparsePoints(detached);
-      throw error;
+  if (windows) {
+    const reparse = await import("./windows-reparse.js");
+    // Put back links that an earlier interrupted purge moved aside.
+    await reparse.recoverDetachedWindowsReparsePoints(isolationPath);
+    const refuse = async (reason: string): Promise<never> => {
+      throw new WorktreeRecoveryError("QUARANTINE_GIT_STATE_CHANGED", reason, entry);
+    };
+    const staged = await dependencies.runGit(["-C", isolationPath, "ls-files", "-z", "--stage"]);
+    if (staged.split("\0").some((record) => record.startsWith("160000 "))) {
+      await refuse("isolated worktree contains submodule entries");
     }
-  }
-  try {
-    // The default runner also checks after its asynchronous Git filter probe.
-    await dependencies.runGit(
-      ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
-      options.assertAuthorized,
-    );
-  } catch (error) {
-    if (reparse !== undefined && detached.length > 0) {
-      try {
-        await reparse.restoreWindowsReparsePoints(detached);
-      } catch (restoreError) {
-        throw new WorktreeRecoveryError(
-          "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
-          `Git removal failed and detached reparse points could not be restored; inspect ${detached[0]!.holdingDirectory}`,
-          entry,
-          { cause: restoreError },
-        );
-      }
+    const status = await dependencies.runGit([
+      "-C",
+      isolationPath,
+      "-c",
+      "status.showUntrackedFiles=all",
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--ignore-submodules=none",
+    ]);
+    if (status.length > 0) {
+      await refuse("isolated worktree has modified or untracked files");
     }
-    throw error;
+    options.assertAuthorized?.();
+    await reparse.removeWindowsTreeNoFollow(isolationPath);
   }
-  if (reparse !== undefined && detached.length > 0) {
-    await reparse.discardWindowsReparsePoints(detached);
-  }
+  // The default runner also checks after its asynchronous Git filter probe.
+  await dependencies.runGit(
+    ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
+    options.assertAuthorized,
+  );
 }
 
 async function rollbackPurgeIsolation(

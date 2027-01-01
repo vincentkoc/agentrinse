@@ -219,6 +219,12 @@ export async function detachWindowsReparsePoints(
           await mkdir(holdingDirectory, { mode: 0o700 });
           // Node ignores the mkdir mode on Windows, so restrict the ACL explicitly.
           await ensurePrivateDirectory(holdingDirectory);
+          // Mark the directory as ours so recovery never deletes a sibling it did not create.
+          const { writeFile } = await import("node:fs/promises");
+          await writeFile(join(holdingDirectory, LINK_OWNER), OWNER_CONTENT, {
+            encoding: "utf8",
+            flag: "wx",
+          });
           holdingCreated = true;
           guards.push(await deps.pinDirectory(holdingDirectory));
         }
@@ -283,7 +289,11 @@ export async function restoreWindowsReparsePoints(
   if (holding !== undefined) {
     const { rm } = await import("node:fs/promises");
     await rm(join(holding, LINK_MANIFEST), { force: true });
-    await deps.removeDirectoryEntry(holding);
+    if (await holdingDirectoryIsOwned(holding)) {
+      await removeOwnedHoldingDirectory(holding);
+    } else {
+      await deps.removeDirectoryEntry(holding);
+    }
   }
 }
 
@@ -309,11 +319,42 @@ export async function discardWindowsReparsePoints(
   if (holding !== undefined) {
     const { rm } = await import("node:fs/promises");
     await rm(join(holding, LINK_MANIFEST), { force: true });
-    await deps.removeDirectoryEntry(holding);
+    if (await holdingDirectoryIsOwned(holding)) {
+      await removeOwnedHoldingDirectory(holding);
+    } else {
+      await deps.removeDirectoryEntry(holding);
+    }
   }
 }
 
 const LINK_MANIFEST = "manifest.json";
+const LINK_OWNER = "owner";
+const OWNER_CONTENT = "agentrinse-link-holding\n";
+
+async function holdingDirectoryIsOwned(holdingDirectory: string): Promise<boolean> {
+  const { readFile } = await import("node:fs/promises");
+  const marker = join(holdingDirectory, LINK_OWNER);
+  const stats = await lstat(marker).catch(() => undefined);
+  if (stats === undefined || !stats.isFile() || stats.isSymbolicLink()) return false;
+  return (await readFile(marker, "utf8")) === OWNER_CONTENT;
+}
+
+async function removeTemporaryManifests(holdingDirectory: string): Promise<void> {
+  const { rm } = await import("node:fs/promises");
+  for (const name of await readdir(holdingDirectory)) {
+    if (/^manifest\.json\.\d+\.tmp$/u.test(name)) {
+      await rm(join(holdingDirectory, name), { force: true });
+    }
+  }
+}
+
+async function removeOwnedHoldingDirectory(holdingDirectory: string): Promise<void> {
+  const { rm } = await import("node:fs/promises");
+  await removeTemporaryManifests(holdingDirectory);
+  await rm(join(holdingDirectory, LINK_OWNER), { force: true });
+  const { rmdir } = await import("node:fs/promises");
+  await rmdir(holdingDirectory);
+}
 
 export function windowsLinkHoldingDirectory(root: string): string {
   return join(dirname(root), `.${basename(root)}.agentrinse-links`);
@@ -432,22 +473,23 @@ export async function recoverDetachedWindowsReparsePoints(
     // An interruption between creating the holding directory and writing its
     // manifest leaves it empty. Reclaim it only if it is a real, empty directory.
     const holdingDirectory = windowsLinkHoldingDirectory(root);
-    const { lstat, readdir, rmdir } = await import("node:fs/promises");
+    const { lstat, readdir } = await import("node:fs/promises");
     const stats = await lstat(holdingDirectory).catch(() => undefined);
     if (stats === undefined) return;
     const kind = await (dependencies.readReparse ?? readWindowsReparseKind)(holdingDirectory);
     if (kind.kind !== "none" || !stats.isDirectory()) {
       throw new WindowsTreeError(`link holding path ${holdingDirectory} is not a real directory`);
     }
-    const names = await readdir(holdingDirectory);
+    // Only reclaim a directory this tool created, proven by its ownership marker.
+    if (!(await holdingDirectoryIsOwned(holdingDirectory))) return;
+    await assertPrivateDirectory(holdingDirectory);
+    const names = (await readdir(holdingDirectory)).filter((name) => name !== LINK_OWNER);
     // A crash during the first atomic manifest write can leave only its temp file,
     // before any link moved. Reclaim only that verified temporary file.
     const onlyTemporaryManifest =
       names.length > 0 && names.every((name) => /^manifest\.json\.\d+\.tmp$/u.test(name));
     if (names.length === 0 || onlyTemporaryManifest) {
-      const { rm } = await import("node:fs/promises");
-      for (const name of names) await rm(join(holdingDirectory, name), { force: true });
-      await rmdir(holdingDirectory);
+      await removeOwnedHoldingDirectory(holdingDirectory);
     }
     return;
   }
@@ -476,13 +518,15 @@ export async function recoverDetachedWindowsReparsePoints(
     await move(entry.heldPath, entry.originalPath);
   }
   const { rm } = await import("node:fs/promises");
-  await rm(
-    join(detached[0]?.holdingDirectory ?? windowsLinkHoldingDirectory(root), LINK_MANIFEST),
-    {
-      force: true,
-    },
-  );
-  await deps.removeDirectoryEntry(windowsLinkHoldingDirectory(root)).catch(() => undefined);
+  const holdingDirectory = windowsLinkHoldingDirectory(root);
+  await rm(join(holdingDirectory, LINK_MANIFEST), { force: true });
+  // Remove interrupted manifest temp files too, so the holding directory can go away
+  // and the next detach attempt does not fail with EEXIST.
+  if (await holdingDirectoryIsOwned(holdingDirectory)) {
+    await removeOwnedHoldingDirectory(holdingDirectory);
+  } else {
+    await deps.removeDirectoryEntry(holdingDirectory);
+  }
 }
 
 /** Fails unless every directory from root down to parent is a real directory, not a reparse point. */
