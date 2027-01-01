@@ -1,11 +1,13 @@
 import { lstat, readdir } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { isWindowsPathInside, sameWindowsPath } from "./windows-paths.js";
 
 import {
   moveWindowsPathNoReplace,
   readWindowsReparseKind,
   removeWindowsDirectoryEntry,
   removeWindowsFileEntry,
+  clearWindowsReadOnlyAttribute,
   windowsEntryIsDirectory,
   type WindowsReparseKind,
 } from "./windows-native.js";
@@ -20,6 +22,8 @@ export type WindowsTreeDependencies = {
   listDirectory?: (path: string) => Promise<string[]>;
   removeDirectoryEntry?: (path: string) => Promise<void>;
   removeFileEntry?: (path: string) => Promise<void>;
+  clearReadOnly?: (path: string) => Promise<void>;
+  identify?: (path: string) => Promise<string>;
   moveNoReplace?: (source: string, destination: string) => Promise<void>;
   maxEntries?: number;
 };
@@ -38,6 +42,15 @@ function resolved(dependencies: WindowsTreeDependencies) {
     listDirectory: dependencies.listDirectory ?? ((path: string) => readdir(path)),
     removeDirectoryEntry: dependencies.removeDirectoryEntry ?? removeWindowsDirectoryEntry,
     removeFileEntry: dependencies.removeFileEntry ?? removeWindowsFileEntry,
+    clearReadOnly:
+      dependencies.clearReadOnly ??
+      (process.platform === "win32" ? clearWindowsReadOnlyAttribute : async () => undefined),
+    identify:
+      dependencies.identify ??
+      (async (path: string) => {
+        const stats = await lstat(path, { bigint: true });
+        return `${stats.dev}:${stats.ino}`;
+      }),
     maxEntries: dependencies.maxEntries ?? DEFAULT_MAX_ENTRIES,
   };
 }
@@ -84,12 +97,26 @@ export async function removeWindowsTreeNoFollow(
       return;
     }
     if (!directory) {
+      await deps.clearReadOnly(path);
       await deps.removeFileEntry(path);
       return;
     }
-    for (const name of await deps.listDirectory(path)) {
+    const identity = await deps.identify(path);
+    const assertStillBound = async () => {
+      const current = await deps.readReparse(path);
+      if (current.kind !== "none" || (await deps.identify(path)) !== identity) {
+        throw new WindowsTreeError(`directory ${path} changed during removal`);
+      }
+    };
+    await assertStillBound();
+    const names = await deps.listDirectory(path);
+    await assertStillBound();
+    for (const name of names) {
+      await assertStillBound();
       await removeEntry(join(path, name), false);
     }
+    await assertStillBound();
+    await deps.clearReadOnly(path);
     await deps.removeDirectoryEntry(path);
   };
 
@@ -235,9 +262,10 @@ async function writeLinkManifest(
   detached: readonly DetachedReparsePoint[],
   root: string,
 ): Promise<void> {
-  const { writeFile } = await import("node:fs/promises");
+  const { writeFile, rename } = await import("node:fs/promises");
+  const temporary = join(holdingDirectory, `${LINK_MANIFEST}.${process.pid}.tmp`);
   await writeFile(
-    join(holdingDirectory, LINK_MANIFEST),
+    temporary,
     `${JSON.stringify({
       schemaVersion: 1,
       root,
@@ -245,6 +273,8 @@ async function writeLinkManifest(
     })}\n`,
     "utf8",
   );
+  // Replace atomically so an interrupted write leaves the previous manifest intact.
+  await rename(temporary, join(holdingDirectory, LINK_MANIFEST));
 }
 
 /** Reads a persisted detach mapping for root, if an earlier purge left one behind. */
@@ -267,9 +297,33 @@ export async function readDetachedWindowsReparsePoints(
   if (parsed.root !== root || !Array.isArray(parsed.links)) {
     throw new WindowsTreeError(`link manifest in ${holdingDirectory} does not match ${root}`);
   }
+  const holdingKind = await readWindowsReparseKind(holdingDirectory).catch(
+    (): WindowsReparseKind => ({ kind: "unknown", reason: "holding directory unreadable" }),
+  );
+  if (holdingKind.kind !== "none") {
+    throw new WindowsTreeError(
+      `link holding directory ${holdingDirectory} is not a real directory`,
+    );
+  }
   return parsed.links.map((link) => {
     if (typeof link.originalPath !== "string" || typeof link.heldPath !== "string") {
       throw new WindowsTreeError(`link manifest in ${holdingDirectory} is malformed`);
+    }
+    const originalInside =
+      isWindowsPathInside(root, link.originalPath) && !sameWindowsPath(root, link.originalPath);
+    const heldInside =
+      isWindowsPathInside(holdingDirectory, link.heldPath) &&
+      !sameWindowsPath(holdingDirectory, link.heldPath) &&
+      sameWindowsPath(dirname(link.heldPath), holdingDirectory);
+    if (
+      !originalInside ||
+      !heldInside ||
+      resolve(link.originalPath) !== link.originalPath ||
+      resolve(link.heldPath) !== link.heldPath
+    ) {
+      throw new WindowsTreeError(
+        `link manifest in ${holdingDirectory} names a path outside the quarantined worktree`,
+      );
     }
     return { originalPath: link.originalPath, heldPath: link.heldPath, holdingDirectory };
   });
@@ -302,6 +356,10 @@ export async function recoverDetachedWindowsReparsePoints(
       throw new WindowsTreeError(
         `detached link ${entry.heldPath} cannot be restored to ${entry.originalPath}`,
       );
+    }
+    const heldKind = await deps.readReparse(entry.heldPath);
+    if (heldKind.kind !== "name-surrogate") {
+      throw new WindowsTreeError(`held entry ${entry.heldPath} is no longer a link`);
     }
     await move(entry.heldPath, entry.originalPath);
   }

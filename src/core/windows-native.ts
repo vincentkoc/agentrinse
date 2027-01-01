@@ -56,6 +56,7 @@ type Bindings = Record<
   | "deviceIoControl"
   | "removeDirectory"
   | "deleteFile"
+  | "setFileAttributes"
   | "moveFile"
   | "findFirstVolume"
   | "findNextVolume"
@@ -95,6 +96,9 @@ async function loadBindings(): Promise<Bindings> {
       "bool __stdcall DeviceIoControl(intptr_t handle, uint32_t code, void *inBuffer, uint32_t inSize, _Out_ uint8_t *outBuffer, uint32_t outSize, _Out_ uint32_t *returned, void *overlapped)",
     ),
     removeDirectory: kernel32.func("bool __stdcall RemoveDirectoryW(const char16_t *path)"),
+    setFileAttributes: kernel32.func(
+      "bool __stdcall SetFileAttributesW(const char16_t *path, uint32_t attributes)",
+    ),
     deleteFile: kernel32.func("bool __stdcall DeleteFileW(const char16_t *path)"),
     moveFile: kernel32.func(
       "bool __stdcall MoveFileExW(const char16_t *source, const char16_t *destination, uint32_t flags)",
@@ -251,6 +255,24 @@ export async function removeWindowsFileEntry(path: string): Promise<void> {
   const api = await native();
   if (!(api.deleteFile(toExtendedWindowsPath(path)) as boolean)) {
     throw new WindowsNativeError(`could not remove file ${path}`, api.getLastError() as number);
+  }
+}
+
+const FILE_ATTRIBUTE_READONLY = 0x0000_0001;
+
+/** Clears the read-only attribute on the entry itself; reparse points are opened as links, not followed. */
+export async function clearWindowsReadOnlyAttribute(path: string): Promise<void> {
+  const api = await native();
+  const nativePath = toExtendedWindowsPath(path);
+  const attributes = api.getFileAttributes(nativePath) as number;
+  if (attributes === INVALID_FILE_ATTRIBUTES) return;
+  if ((attributes & FILE_ATTRIBUTE_READONLY) === 0) return;
+  const next = (attributes & ~FILE_ATTRIBUTE_READONLY) >>> 0;
+  if (!(api.setFileAttributes(nativePath, next === 0 ? FILE_ATTRIBUTE_NORMAL : next) as boolean)) {
+    throw new WindowsNativeError(
+      `could not clear the read-only attribute on ${path}`,
+      api.getLastError() as number,
+    );
   }
 }
 

@@ -81,6 +81,10 @@ async function collectResources(
       if (kind.kind === "none" && (await isDirectory(path))) {
         directories.push(path);
         pending.push(path);
+      } else if (kind.kind === "name-surrogate" && (await isDirectory(path))) {
+        // A directory junction or symlink is a directory to the Restart Manager.
+        // Probe the link itself without following it, and never descend.
+        directories.push(path);
       } else {
         files.push(path);
       }
