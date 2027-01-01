@@ -1,5 +1,6 @@
 import {
   lstat,
+  stat,
   mkdir,
   rmdir,
   mkdtemp,
@@ -249,6 +250,14 @@ describe("Windows process ownership", () => {
     const seen: string[][] = [];
     const result = await inspectWindowsProcessOwnership(target, false, {
       readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      isDirectory: async (path) => {
+        const stats = await lstat(path);
+        if (!stats.isSymbolicLink()) return stats.isDirectory();
+        return stat(path).then(
+          (target) => target.isDirectory(),
+          () => false,
+        );
+      },
       probeDirectory: async () => "free",
       listHolders: async (paths) => {
         seen.push([...paths]);
@@ -266,6 +275,14 @@ describe("Windows process ownership", () => {
     await expect(
       inspectWindowsProcessOwnership(target, false, {
         readReparse: reparseReader({ links: new Map() }),
+        isDirectory: async (path) => {
+          const stats = await lstat(path);
+          if (!stats.isSymbolicLink()) return stats.isDirectory();
+          return stat(path).then(
+            (target) => target.isDirectory(),
+            () => false,
+          );
+        },
         probeDirectory: async () => "free",
         listHolders: async () => ({ status: "complete", pids: [42, 42] }),
       }),
@@ -273,6 +290,14 @@ describe("Windows process ownership", () => {
     await expect(
       inspectWindowsProcessOwnership(target, false, {
         readReparse: reparseReader({ links: new Map() }),
+        isDirectory: async (path) => {
+          const stats = await lstat(path);
+          if (!stats.isSymbolicLink()) return stats.isDirectory();
+          return stat(path).then(
+            (target) => target.isDirectory(),
+            () => false,
+          );
+        },
         probeDirectory: async () => "free",
         listHolders: async () => ({ status: "unknown", reason: "RmGetList failed" }),
       }),
@@ -290,6 +315,14 @@ describe("Windows process ownership", () => {
     const registered: string[] = [];
     const result = await inspectWindowsProcessOwnership(target, false, {
       readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      isDirectory: async (path) => {
+        const stats = await lstat(path);
+        if (!stats.isSymbolicLink()) return stats.isDirectory();
+        return stat(path).then(
+          (target) => target.isDirectory(),
+          () => false,
+        );
+      },
       probeDirectory: async (path) => (path === join(target, "nested") ? "busy" : "free"),
       listHolders: async (paths) => {
         registered.push(...paths);
@@ -301,6 +334,14 @@ describe("Windows process ownership", () => {
 
     const idle = await inspectWindowsProcessOwnership(target, false, {
       readReparse: reparseReader({ links: new Map([[join(target, "junction"), "dir"]]) }),
+      isDirectory: async (path) => {
+        const stats = await lstat(path);
+        if (!stats.isSymbolicLink()) return stats.isDirectory();
+        return stat(path).then(
+          (target) => target.isDirectory(),
+          () => false,
+        );
+      },
       probeDirectory: async () => "free",
       listHolders: async (paths) => {
         registered.push(...paths);
@@ -308,7 +349,7 @@ describe("Windows process ownership", () => {
       },
     });
     expect(idle.status).toBe("idle");
-    expect(registered).toContain(join(target, "junction"));
+    expect(registered).not.toContain(join(target, "junction"));
     expect(registered).not.toContain(target);
     expect(registered).not.toContain(join(target, "nested"));
   });

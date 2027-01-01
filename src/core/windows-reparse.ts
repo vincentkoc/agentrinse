@@ -8,6 +8,8 @@ import {
   removeWindowsDirectoryEntry,
   removeWindowsFileEntry,
   clearWindowsReadOnlyAttribute,
+  pinWindowsDirectory,
+  readWindowsLinkCount,
   windowsEntryIsDirectory,
   type WindowsReparseKind,
 } from "./windows-native.js";
@@ -24,6 +26,8 @@ export type WindowsTreeDependencies = {
   removeFileEntry?: (path: string) => Promise<void>;
   clearReadOnly?: (path: string) => Promise<void>;
   identify?: (path: string) => Promise<string>;
+  pinDirectory?: (path: string) => Promise<{ close(): Promise<void> }>;
+  linkCount?: (path: string) => Promise<number | undefined>;
   moveNoReplace?: (source: string, destination: string) => Promise<void>;
   maxEntries?: number;
 };
@@ -42,6 +46,12 @@ function resolved(dependencies: WindowsTreeDependencies) {
     listDirectory: dependencies.listDirectory ?? ((path: string) => readdir(path)),
     removeDirectoryEntry: dependencies.removeDirectoryEntry ?? removeWindowsDirectoryEntry,
     removeFileEntry: dependencies.removeFileEntry ?? removeWindowsFileEntry,
+    pinDirectory:
+      dependencies.pinDirectory ??
+      (process.platform === "win32"
+        ? pinWindowsDirectory
+        : async () => ({ close: async () => undefined })),
+    linkCount: dependencies.linkCount ?? readWindowsLinkCount,
     clearReadOnly:
       dependencies.clearReadOnly ??
       (process.platform === "win32" ? clearWindowsReadOnlyAttribute : async () => undefined),
@@ -97,10 +107,24 @@ export async function removeWindowsTreeNoFollow(
       return;
     }
     if (!directory) {
-      await deps.clearReadOnly(path);
+      // Clearing read-only changes the underlying file, which a hard link elsewhere may share.
+      if (((await deps.linkCount(path)) ?? 2) <= 1) await deps.clearReadOnly(path);
       await deps.removeFileEntry(path);
       return;
     }
+    // Hold the directory open without FILE_SHARE_DELETE so it cannot be renamed
+    // or replaced by a junction while its children are enumerated and removed.
+    const guard = await deps.pinDirectory(path);
+    try {
+      await removeDirectoryContents(path);
+    } finally {
+      await guard.close();
+    }
+    await deps.clearReadOnly(path);
+    await deps.removeDirectoryEntry(path);
+  };
+
+  const removeDirectoryContents = async (path: string): Promise<void> => {
     const identity = await deps.identify(path);
     const assertStillBound = async () => {
       const current = await deps.readReparse(path);
@@ -116,8 +140,6 @@ export async function removeWindowsTreeNoFollow(
       await removeEntry(join(path, name), false);
     }
     await assertStillBound();
-    await deps.clearReadOnly(path);
-    await deps.removeDirectoryEntry(path);
   };
 
   await removeEntry(root, true);
@@ -174,13 +196,13 @@ export async function detachWindowsReparsePoints(
         );
       }
       if (reparse.kind === "name-surrogate") {
+        if (dependencies.keepInPlace !== undefined && (await dependencies.keepInPlace(path))) {
+          continue;
+        }
         if (!holdingCreated) {
           const { mkdir } = await import("node:fs/promises");
           await mkdir(holdingDirectory, { mode: 0o700 });
           holdingCreated = true;
-        }
-        if (dependencies.keepInPlace !== undefined && (await dependencies.keepInPlace(path))) {
-          continue;
         }
         const heldPath = join(holdingDirectory, `${detached.length}-${name}`);
         const record = { originalPath: path, heldPath, holdingDirectory };
@@ -339,7 +361,20 @@ export async function recoverDetachedWindowsReparsePoints(
   dependencies: WindowsTreeDependencies = {},
 ): Promise<void> {
   const detached = await readDetachedWindowsReparsePoints(root);
-  if (detached === undefined) return;
+  if (detached === undefined) {
+    // An interruption between creating the holding directory and writing its
+    // manifest leaves it empty. Reclaim it only if it is a real, empty directory.
+    const holdingDirectory = windowsLinkHoldingDirectory(root);
+    const { lstat, readdir, rmdir } = await import("node:fs/promises");
+    const stats = await lstat(holdingDirectory).catch(() => undefined);
+    if (stats === undefined) return;
+    const kind = await (dependencies.readReparse ?? readWindowsReparseKind)(holdingDirectory);
+    if (kind.kind !== "none" || !stats.isDirectory()) {
+      throw new WindowsTreeError(`link holding path ${holdingDirectory} is not a real directory`);
+    }
+    if ((await readdir(holdingDirectory)).length === 0) await rmdir(holdingDirectory);
+    return;
+  }
   const deps = resolved(dependencies);
   const move = dependencies.moveNoReplace ?? moveNoReplaceDefault;
   const { lstat } = await import("node:fs/promises");

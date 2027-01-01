@@ -336,12 +336,58 @@ export async function openWindowsExclusiveFile(
   };
 }
 
+export type WindowsDirectoryGuard = { close(): Promise<void> };
+
+/**
+ * Opens a directory without FILE_SHARE_DELETE, so it cannot be renamed or
+ * replaced by a junction while the handle is held. Fails if the path is a
+ * reparse point or cannot be pinned.
+ */
+export async function pinWindowsDirectory(path: string): Promise<WindowsDirectoryGuard> {
+  const api = await native();
+  const kind = await readWindowsReparseKind(path);
+  if (kind.kind !== "none") {
+    throw new WindowsNativeError(`refusing to pin ${path} because it is not a real directory`, 0);
+  }
+  const handle = api.createFile(
+    toExtendedWindowsPath(path),
+    0x0000_0080, // FILE_READ_ATTRIBUTES
+    FILE_SHARE_READ | FILE_SHARE_WRITE,
+    null,
+    OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    0,
+  );
+  if (isInvalidHandle(handle)) {
+    throw new WindowsNativeError(`could not pin directory ${path}`, api.getLastError() as number);
+  }
+  let closed = false;
+  return {
+    async close() {
+      if (closed) return;
+      closed = true;
+      api.closeHandle(handle);
+    },
+  };
+}
+
+/** Returns the link count of a file, or undefined when it cannot be read. */
+export async function readWindowsLinkCount(path: string): Promise<number | undefined> {
+  const { lstat } = await import("node:fs/promises");
+  try {
+    return (await lstat(path)).nlink;
+  } catch {
+    return undefined;
+  }
+}
+
 export type WindowsDirectoryUse = "free" | "busy" | "unknown";
 
 /**
- * Checks whether a directory can be opened for deletion. Windows refuses with a
- * sharing violation while any process uses the directory or an ancestor chain
- * holds it, including a process whose current directory is inside it.
+ * Checks whether a directory can be opened with no sharing. Windows refuses with
+ * a sharing violation while any other handle to the directory is open, including
+ * a process whose current directory is that directory, whatever share mode that
+ * handle used.
  */
 export async function probeWindowsDirectoryDeleteAccess(
   path: string,
@@ -349,8 +395,8 @@ export async function probeWindowsDirectoryDeleteAccess(
   const api = await native();
   const handle = api.createFile(
     toExtendedWindowsPath(path),
-    0x0001_0000, // DELETE
-    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    0x0000_0080, // FILE_READ_ATTRIBUTES
+    0, // no sharing: any other open handle, including one that shares delete, conflicts
     null,
     OPEN_EXISTING,
     FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,

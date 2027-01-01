@@ -1,4 +1,4 @@
-import { lstat, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import type { ProcessOwnershipResult } from "./process-ownership.js";
@@ -8,6 +8,7 @@ import {
   type WindowsReparseKind,
   type WindowsRestartManagerResult,
   probeWindowsDirectoryDeleteAccess,
+  windowsEntryIsDirectory,
   type WindowsDirectoryUse,
 } from "./windows-native.js";
 
@@ -42,8 +43,9 @@ async function collectResources(
 ): Promise<CollectedResources> {
   const readReparse = dependencies.readReparse ?? readWindowsReparseKind;
   const listDirectory = dependencies.listDirectory ?? ((path: string) => readdir(path));
-  const isDirectory =
-    dependencies.isDirectory ?? (async (path: string) => (await lstat(path)).isDirectory());
+  // lstat reports junctions and directory symlinks as links, so use the native
+  // directory attribute, which describes the link itself.
+  const isDirectory = dependencies.isDirectory ?? windowsEntryIsDirectory;
   const maxEntries = dependencies.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const rootKind = await readReparse(target);
   if (rootKind.kind === "missing") return { status: "unknown", reason: `${target} is missing` };
