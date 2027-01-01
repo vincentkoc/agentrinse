@@ -75,7 +75,9 @@ export async function comparePromisorIndex(
     const index = parseMultiPackIndex(bytes, format === "sha1" ? 20 : 32, known);
     let largest: Pack | undefined,
       omitted: Pack | undefined,
-      unindexedMarkedPacks = 0;
+      secondOmitted: Pack | undefined,
+      unindexedMarkedPacks = 0,
+      unindexedMarkedLogicalBytes = 0n;
     // Prefer the largest omitted marked pack. A newly written MIDX may have
     // reused old selections, so do not rely on file times for membership.
     for (const pack of known.values()) {
@@ -83,7 +85,14 @@ export async function comparePromisorIndex(
       largest = larger(pack, largest);
       if (!index.indexed.has(pack.name)) {
         unindexedMarkedPacks++;
-        omitted = larger(pack, omitted);
+        unindexedMarkedLogicalBytes += BigInt(pack.size);
+        if (larger(pack, omitted) === pack) {
+          secondOmitted = omitted;
+          omitted = pack;
+        } else secondOmitted = larger(pack, secondOmitted);
+        // Every omitted size contributes to the total and ranking, even when
+        // this invocation samples a different pack. Recheck each only once.
+        index.referenced.add(pack);
       }
     }
     const sample = automatic ? (omitted ?? largest) : named;
@@ -110,6 +119,10 @@ export async function comparePromisorIndex(
         indexedPacks: index.indexed.size,
         indexedObjects: index.objects,
         unindexedMarkedPacks,
+        unindexedMarkedLogicalBytes: unindexedMarkedLogicalBytes.toString(),
+        secondLargestUnindexedMarkedPack: secondOmitted
+          ? { id: secondOmitted.name + ".pack", logicalBytes: secondOmitted.size.toString() }
+          : null,
         sample: {
           id,
           objects,

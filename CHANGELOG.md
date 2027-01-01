@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Report the total logical bytes and second-largest omitted marked pack in `git-inventory --promisor-index`, without reading another index or pack body.
+
 - Report per-registration GWT directory binding comparisons and counts in `git-inventory`, distinguishing device-only differences from other mismatches or unknown evidence without changing native closeout decisions.
 
 ### Fixed

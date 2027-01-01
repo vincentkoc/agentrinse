@@ -165,6 +165,15 @@ index, or the largest marked pack if all are listed. Size here means logical
 pack bytes. Ties use the first basename in lexical order. Read
 `packs.promisorIndex` in the repository result.
 
+- `unindexedMarkedLogicalBytes` totals the logical bytes of all omitted marked
+  packs. `secondLargestUnindexedMarkedPack` gives the second-largest one's `id`
+  and `logicalBytes`, or `null` when fewer than two are omitted. Both byte counts
+  are decimal strings. Ranking uses the same lexical tie-break as `auto`.
+  With `auto` and at least two omitted marked packs, add the sample's
+  `logicalBytes` and the second-largest pack's `logicalBytes`, then compare that
+  sum with `unindexedMarkedLogicalBytes`. Do not add these sizes for a named
+  sample because it may be the second-largest pack itself and need not be the
+  largest. Logical sizes alone cannot establish overlap or reclaimable space.
 - `selectedMarked` and `selectedUnmarked` count sample objects that the index
   maps to marked and unmarked packs. A nonzero unmarked count warrants
   investigating repeated fetch-time repacking before another fetch. Zero
@@ -188,7 +197,9 @@ and one v2 pack index, each limited to 128 MiB. It verifies the index
 checksums and compares their tables in memory. It checks every multi-pack
 index offset against the size of its referenced pack, including objects
 outside the sample. If an offset lands in or beyond the checksum trailer,
-or a contributing pack changes during the check, it withholds the counts.
+or a contributing pack changes during the check, it withholds the report.
+The final metadata recheck includes every omitted marked pack contributing to
+the byte total and ranking. It does not read any additional index or pack body.
 It never reads Git object payloads or writes an index.
 The sample cannot establish store-wide coverage, validate the pack contents,
 prove the writer or predict space recovery.
