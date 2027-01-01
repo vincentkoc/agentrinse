@@ -126,7 +126,7 @@ export async function removeWindowsTreeNoFollow(
     // or replaced by a junction while its children are enumerated and removed.
     const guard = await deps.pinDirectory(path);
     try {
-      await removeDirectoryContents(path);
+      await removeDirectoryContents(path, isRoot);
     } finally {
       await guard.close();
     }
@@ -134,7 +134,7 @@ export async function removeWindowsTreeNoFollow(
     await deps.removeDirectoryEntry(path);
   };
 
-  const removeDirectoryContents = async (path: string): Promise<void> => {
+  const removeDirectoryContents = async (path: string, isRoot: boolean): Promise<void> => {
     const identity = await deps.identify(path);
     const assertStillBound = async () => {
       const current = await deps.readReparse(path);
@@ -147,7 +147,14 @@ export async function removeWindowsTreeNoFollow(
     await assertStillBound();
     for (const name of names) {
       await assertStillBound();
+      // Keep a linked worktree's .git file until last so an interrupted purge can
+      // still run Git checks against the remaining tree.
+      if (isRoot && name === ".git") continue;
       await removeEntry(join(path, name), false);
+    }
+    if (isRoot && names.includes(".git")) {
+      await assertStillBound();
+      await removeEntry(join(path, ".git"), false);
     }
     await assertStillBound();
   };

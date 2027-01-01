@@ -538,6 +538,7 @@ const RM_PROCESS_INFO_SIZE = 4 + 8 + 256 * 2 + 64 * 2 + 4 + 4 + 4 + 4;
 /** Uses the Restart Manager to list processes that hold any of the given files or directories open. */
 export async function listWindowsResourceHolders(
   paths: readonly string[],
+  expired: () => boolean = () => false,
 ): Promise<WindowsRestartManagerResult> {
   const api = await native();
   const session = [0];
@@ -550,6 +551,7 @@ export async function listWindowsResourceHolders(
   try {
     const batchSize = 256;
     for (let index = 0; index < paths.length; index += batchSize) {
+      if (expired()) return { status: "unknown", reason: "Restart Manager scan timed out" };
       const batch = paths.slice(index, index + batchSize);
       const registered = api.rmRegisterResources(
         handle,
@@ -569,6 +571,7 @@ export async function listWindowsResourceHolders(
     }
     let capacity = 16;
     for (let attempt = 0; attempt < 6; attempt += 1) {
+      if (expired()) return { status: "unknown", reason: "Restart Manager scan timed out" };
       const needed = [0];
       const count = [capacity];
       const reasons = [0];

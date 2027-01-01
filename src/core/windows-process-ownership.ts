@@ -15,7 +15,10 @@ import {
 export type WindowsOwnershipDependencies = {
   readReparse?: (path: string) => Promise<WindowsReparseKind>;
   listDirectory?: (path: string) => Promise<string[]>;
-  listHolders?: (paths: readonly string[]) => Promise<WindowsRestartManagerResult>;
+  listHolders?: (
+    paths: readonly string[],
+    expired?: () => boolean,
+  ) => Promise<WindowsRestartManagerResult>;
   isDirectory?: (path: string) => Promise<boolean>;
   probeDirectory?: (path: string) => Promise<WindowsDirectoryUse>;
   maxEntries?: number;
@@ -127,8 +130,10 @@ export async function inspectWindowsProcessOwnership(
     }
     let pids: number[] = [];
     if (resources.files.length > 0) {
+      if (expired()) return unknown("ownership scan of " + resolvedTarget + " timed out");
       const holders = await (dependencies.listHolders ?? listWindowsResourceHolders)(
         resources.files,
+        expired,
       );
       if (holders.status === "unknown") return unknown(holders.reason);
       pids = holders.pids;

@@ -82,7 +82,7 @@ if (-not ($owner.Equals($currentUser) -or $owner.Equals($administrators))) { thr
 foreach ($rule in @($acl.Access)) {
   if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
   $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-  if ($allowedSids -notcontains $sid) { throw "private directory grants access to $sid: $path" }
+  if ($allowedSids -notcontains $sid) { throw "private directory grants access to $\${sid}: $path" }
 }
 `;
 

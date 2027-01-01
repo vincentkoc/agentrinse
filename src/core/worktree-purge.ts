@@ -47,6 +47,63 @@ async function assertNoStashProtection(
 const ISOLATION_MARKER = (isolationPath: string): string =>
   join(dirname(isolationPath), "." + basename(isolationPath) + ".agentrinse-deleting");
 
+async function removeWindowsWorktreeRegistration(
+  entry: QuarantineEntry,
+  isolationPath: string,
+): Promise<void> {
+  const { lstat, readdir, readFile, rm } = await import("node:fs/promises");
+  if ((await lstat(isolationPath).catch(() => undefined)) !== undefined) {
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+      "isolated worktree path exists after deletion",
+      entry,
+    );
+  }
+  const commonDir = entry.target.repositoryCommonDir;
+  const adminRoot = join(commonDir, "worktrees");
+  const matches: string[] = [];
+  for (const name of await readdir(adminRoot).catch(() => [] as string[])) {
+    const gitdirFile = join(adminRoot, name, "gitdir");
+    const raw = await readFile(gitdirFile, "utf8").catch(() => undefined);
+    if (raw === undefined) continue;
+    const recorded = raw.trim();
+    const absolute =
+      recorded.startsWith("/") || /^[A-Za-z]:[\\/]/u.test(recorded)
+        ? recorded
+        : join(adminRoot, name, recorded);
+    const worktreePath = absolute.replace(/[\\/]\.git$/u, "");
+    const { sameWindowsPath } = await import("./windows-paths.js");
+    if (sameWindowsPath(worktreePath, isolationPath)) matches.push(join(adminRoot, name));
+  }
+  if (matches.length !== 1) {
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+      "could not identify exactly one registration for the deleted worktree",
+      entry,
+    );
+  }
+  const admin = matches[0]!;
+  const locked = await lstat(join(admin, "locked")).catch(() => undefined);
+  if (locked !== undefined) {
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+      "deleted worktree registration is locked",
+      entry,
+    );
+  }
+  const stats = await lstat(admin);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) {
+    throw new WorktreeRecoveryError(
+      "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+      "worktree registration path is not a real directory",
+      entry,
+    );
+  }
+  const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
+  await removeWindowsTreeNoFollow(admin);
+  await rm(admin, { recursive: false, force: true }).catch(() => undefined);
+}
+
 async function removeIsolatedWorktree(
   entry: QuarantineEntry,
   isolationPath: string,
@@ -100,7 +157,7 @@ async function removeIsolatedWorktree(
   // On Windows, never let Git delete the tree: Git for Windows before 2.54.0
   // follows NTFS junctions, and a junction added after any scan could still be
   // traversed. Instead prove the worktree is clean, delete it without following
-  // reparse points, and let Git remove only the registration of the missing tree.
+  // reparse points, and then remove only the registration of the missing tree.
   const windows = process.platform === "win32";
   let windowsPurgeMarker:
     | { markerPath: string; rm: (path: string, options: { force: boolean }) => Promise<void> }
@@ -202,11 +259,18 @@ async function removeIsolatedWorktree(
     await reparse.removeWindowsTreeNoFollow(isolationPath);
     windowsPurgeMarker = { markerPath, rm };
   }
-  // The default runner also checks after its asynchronous Git filter probe.
-  await dependencies.runGit(
-    ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
-    options.assertAuthorized,
-  );
+  if (windows) {
+    // Remove only the registration. Git decides whether to delete files from
+    // whether the path exists when it runs, so a recreated path could be deleted
+    // by Git, and older Git for Windows can follow junctions while doing so.
+    await removeWindowsWorktreeRegistration(entry, isolationPath);
+  } else {
+    // The default runner also checks after its asynchronous Git filter probe.
+    await dependencies.runGit(
+      ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
+      options.assertAuthorized,
+    );
+  }
   if (windowsPurgeMarker !== undefined) {
     await windowsPurgeMarker.rm(windowsPurgeMarker.markerPath, { force: true });
   }
