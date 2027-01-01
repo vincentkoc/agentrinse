@@ -562,13 +562,18 @@ export async function executeGitInventory(
           sample,
           indexedPacks,
           unindexedMarkedPacks,
+          unindexedMarkedLogicalBytes,
+          secondLargestUnindexedMarkedPack,
           selectedMarked,
           selectedUnmarked,
           unmapped,
         } = selection;
         lookup =
-          `. The index lists ${indexedPacks} packs and omits ${unindexedMarkedPacks} marked packs. ` +
-          `Sample ${sample.id} (${sample.objects} objects) maps to ${selectedMarked} marked copies, ${selectedUnmarked} unmarked copies and ${unmapped} unindexed objects.`;
+          `. The index lists ${indexedPacks} packs and omits ${unindexedMarkedPacks} marked packs (${unindexedMarkedLogicalBytes} logical bytes). ` +
+          (secondLargestUnindexedMarkedPack
+            ? `The second-largest omitted marked pack is ${secondLargestUnindexedMarkedPack.id} (${secondLargestUnindexedMarkedPack.logicalBytes} logical bytes). `
+            : "") +
+          `Sample ${sample.id} (${sample.logicalBytes} logical bytes, ${sample.objects} objects) maps to ${selectedMarked} marked copies, ${selectedUnmarked} unmarked copies and ${unmapped} unindexed objects.`;
         if (selectedUnmarked)
           lookup += " Review fetch-time repacking before another fetch. Preserve all packs.";
       } else if (selection?.coverage === "unavailable")
