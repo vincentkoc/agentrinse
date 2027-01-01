@@ -439,3 +439,34 @@ async function assertRealDirectoryChain(
     current = dirname(current);
   }
 }
+
+/** Lists name-surrogate reparse points inside root without following any of them. */
+export async function listWindowsReparsePoints(
+  root: string,
+  dependencies: WindowsTreeDependencies = {},
+): Promise<string[]> {
+  const deps = resolved(dependencies);
+  const found: string[] = [];
+  const visit = async (directory: string): Promise<void> => {
+    for (const name of await deps.listDirectory(directory)) {
+      const path = join(directory, name);
+      const reparse = await deps.readReparse(path);
+      if (reparse.kind === "missing") continue;
+      if (reparse.kind === "unknown") {
+        throw new WindowsTreeError(`reparse state of ${path} is unknown: ${reparse.reason}`);
+      }
+      if (reparse.kind === "other-reparse") {
+        throw new WindowsTreeError(
+          `${path} is a reparse point with unsupported tag 0x${reparse.tag.toString(16)}`,
+        );
+      }
+      if (reparse.kind === "name-surrogate") {
+        found.push(path);
+        continue;
+      }
+      if ((await deps.isDirectory(path)) === true) await visit(path);
+    }
+  };
+  await visit(root);
+  return found;
+}

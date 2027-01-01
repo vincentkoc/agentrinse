@@ -132,6 +132,33 @@ async function removeIsolatedWorktree(
             }
           },
         });
+  if (reparse !== undefined) {
+    // Links left in place must be tracked. An untracked link that Git status
+    // hides (status.showUntrackedFiles=no) could otherwise be followed by Git.
+    try {
+      for (const path of await reparse.listWindowsReparsePoints(isolationPath)) {
+        const relativePath = relative(isolationPath, path).split(sep).join("/");
+        const listed = await dependencies.runGit([
+          "-C",
+          isolationPath,
+          "ls-files",
+          "-z",
+          "--",
+          relativePath,
+        ]);
+        if (!listed.split("\0").includes(relativePath)) {
+          throw new WorktreeRecoveryError(
+            "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+            `untracked reparse point remains in the isolated worktree: ${relativePath}`,
+            entry,
+          );
+        }
+      }
+    } catch (error) {
+      if (detached.length > 0) await reparse.restoreWindowsReparsePoints(detached);
+      throw error;
+    }
+  }
   try {
     // The default runner also checks after its asynchronous Git filter probe.
     await dependencies.runGit(
