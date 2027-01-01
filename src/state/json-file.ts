@@ -67,6 +67,58 @@ foreach ($entry in $entries) {
 }
 `;
 
+const verifyWindowsPrivateDirectoryCommand = `
+$ErrorActionPreference = 'Stop'
+$path = [Environment]::GetEnvironmentVariable('${windowsPrivateDirectoriesEnvironmentVariable}')
+$currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$administrators = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$allowedSids = @(@($currentUser, $system, $administrators) | ForEach-Object { $_.Value } | Select-Object -Unique)
+$item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+if (-not ($item -is [System.IO.DirectoryInfo]) -or (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) { throw "private directory is not a real directory: $path" }
+$acl = ([System.IO.DirectoryInfo] $item).GetAccessControl()
+$owner = $acl.GetOwner([System.Security.Principal.SecurityIdentifier])
+if (-not ($owner.Equals($currentUser) -or $owner.Equals($administrators))) { throw "private directory is not owned by the current user or local Administrators: $path" }
+foreach ($rule in @($acl.Access)) {
+  if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+  $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+  if ($allowedSids -notcontains $sid) { throw "private directory grants access to $sid: $path" }
+}
+`;
+
+/** Fails unless directory is a real directory that only the current user, SYSTEM, and Administrators can access. */
+export async function assertPrivateDirectory(directory: string): Promise<void> {
+  if (process.platform === "win32") {
+    await execFileAsync(
+      windowsPowerShellExecutable(),
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        verifyWindowsPrivateDirectoryCommand,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, [windowsPrivateDirectoriesEnvironmentVariable]: directory },
+        windowsHide: true,
+      },
+    );
+    return;
+  }
+  const stats = await lstat(directory);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) {
+    throw new Error(`private directory is not a real directory: ${directory}`);
+  }
+  const uid = process.getuid?.();
+  if (uid !== undefined && stats.uid !== uid) {
+    throw new Error(`private directory is not owned by the current user: ${directory}`);
+  }
+  if ((stats.mode & 0o077) !== 0) {
+    throw new Error(`private directory is accessible to other users: ${directory}`);
+  }
+}
+
 export function windowsPowerShellExecutable(systemRoot = process.env.SystemRoot): string {
   if (systemRoot === undefined || !windowsPath.isAbsolute(systemRoot)) {
     throw new Error("Windows SystemRoot is unavailable or not absolute");

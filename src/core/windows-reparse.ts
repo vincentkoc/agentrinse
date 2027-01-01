@@ -1,5 +1,10 @@
 import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import {
+  assertPrivateDirectory,
+  ensurePrivateDirectory,
+  syncDirectory,
+} from "../state/json-file.js";
 import { isWindowsPathInside, sameWindowsPath } from "./windows-paths.js";
 
 import {
@@ -177,9 +182,19 @@ export async function detachWindowsReparsePoints(
   const detached: DetachedReparsePoint[] = [];
   let visited = 0;
   let holdingCreated = false;
+  const guards: { close(): Promise<void> }[] = [];
 
   const visit = async (directory: string): Promise<void> => {
+    const identity = await deps.identify(directory);
+    const assertStillBound = async () => {
+      const current = await deps.readReparse(directory);
+      if (current.kind !== "none" || (await deps.identify(directory)) !== identity) {
+        throw new WindowsTreeError(`directory ${directory} changed while detaching links`);
+      }
+    };
+    await assertStillBound();
     for (const name of await deps.listDirectory(directory)) {
+      await assertStillBound();
       const path = join(directory, name);
       visited += 1;
       if (visited > deps.maxEntries) {
@@ -202,18 +217,38 @@ export async function detachWindowsReparsePoints(
         if (!holdingCreated) {
           const { mkdir } = await import("node:fs/promises");
           await mkdir(holdingDirectory, { mode: 0o700 });
+          // Node ignores the mkdir mode on Windows, so restrict the ACL explicitly.
+          await ensurePrivateDirectory(holdingDirectory);
           holdingCreated = true;
+          guards.push(await deps.pinDirectory(holdingDirectory));
         }
         const heldPath = join(holdingDirectory, `${detached.length}-${name}`);
         const record = { originalPath: path, heldPath, holdingDirectory };
         // Record the mapping durably before moving so an interrupted purge can restore it.
         await writeLinkManifest(holdingDirectory, [...detached, record], root);
+        // The containing directories stay pinned without FILE_SHARE_DELETE, but
+        // recheck the link itself right before moving it.
+        await assertStillBound();
+        const beforeMove = await deps.readReparse(path);
+        if (beforeMove.kind !== "name-surrogate") {
+          throw new WindowsTreeError(`${path} changed before it could be detached`);
+        }
         await move(path, heldPath);
         detached.push({ originalPath: path, heldPath, holdingDirectory });
         continue;
       }
-      if ((await deps.isDirectory(path)) === true) await visit(path);
+      if ((await deps.isDirectory(path)) === true) {
+        // Pin each subdirectory without FILE_SHARE_DELETE so it cannot be renamed
+        // or replaced by a junction while its links are classified and moved.
+        const guard = await deps.pinDirectory(path);
+        try {
+          await visit(path);
+        } finally {
+          await guard.close();
+        }
+      }
     }
+    await assertStillBound();
   };
 
   const rootReparse = await deps.readReparse(root);
@@ -221,10 +256,15 @@ export async function detachWindowsReparsePoints(
     throw new WindowsTreeError(`refusing to scan ${root} because it is a reparse point`);
   }
   try {
+    // Pin the parent too, because the holding directory is created beside root.
+    guards.push(await deps.pinDirectory(dirname(root)));
+    guards.push(await deps.pinDirectory(root));
     await visit(root);
   } catch (error) {
     await restoreWindowsReparsePoints(detached, dependencies).catch(() => undefined);
     throw error;
+  } finally {
+    for (const guard of guards.reverse()) await guard.close().catch(() => undefined);
   }
   return detached;
 }
@@ -284,19 +324,31 @@ async function writeLinkManifest(
   detached: readonly DetachedReparsePoint[],
   root: string,
 ): Promise<void> {
-  const { writeFile, rename } = await import("node:fs/promises");
+  const { open, rename, rm } = await import("node:fs/promises");
   const temporary = join(holdingDirectory, `${LINK_MANIFEST}.${process.pid}.tmp`);
-  await writeFile(
-    temporary,
-    `${JSON.stringify({
-      schemaVersion: 1,
-      root,
-      links: detached.map(({ originalPath, heldPath }) => ({ originalPath, heldPath })),
-    })}\n`,
-    "utf8",
-  );
-  // Replace atomically so an interrupted write leaves the previous manifest intact.
-  await rename(temporary, join(holdingDirectory, LINK_MANIFEST));
+  const handle = await open(temporary, "w", 0o600);
+  try {
+    await handle.writeFile(
+      `${JSON.stringify({
+        schemaVersion: 1,
+        root,
+        links: detached.map(({ originalPath, heldPath }) => ({ originalPath, heldPath })),
+      })}\n`,
+      "utf8",
+    );
+    // Flush before the rename so a crash cannot keep the moved link but lose its mapping.
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  try {
+    // Replace atomically so an interrupted write leaves the previous manifest intact.
+    await rename(temporary, join(holdingDirectory, LINK_MANIFEST));
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  await syncDirectory(holdingDirectory);
 }
 
 /** Reads a persisted detach mapping for root, if an earlier purge left one behind. */
@@ -305,27 +357,42 @@ export async function readDetachedWindowsReparsePoints(
 ): Promise<DetachedReparsePoint[] | undefined> {
   const { readFile } = await import("node:fs/promises");
   const holdingDirectory = windowsLinkHoldingDirectory(root);
-  let raw: string;
-  try {
-    raw = await readFile(join(holdingDirectory, LINK_MANIFEST), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+  const { lstat } = await import("node:fs/promises");
+  const holdingStats = await lstat(holdingDirectory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
     throw error;
+  });
+  if (holdingStats === undefined) return undefined;
+  // Check the holding directory is real and private before trusting anything in it.
+  const holdingKind = await readWindowsReparseKind(holdingDirectory).catch(
+    (): WindowsReparseKind => ({ kind: "unknown", reason: "holding directory unreadable" }),
+  );
+  if (holdingKind.kind !== "none" || !holdingStats.isDirectory()) {
+    throw new WindowsTreeError(
+      `link holding directory ${holdingDirectory} is not a real directory`,
+    );
   }
+  await assertPrivateDirectory(holdingDirectory).catch((error: unknown) => {
+    throw new WindowsTreeError(
+      `link holding directory ${holdingDirectory} is not private: ${String(error)}`,
+    );
+  });
+  const manifestPath = join(holdingDirectory, LINK_MANIFEST);
+  const manifestStats = await lstat(manifestPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (manifestStats === undefined) return undefined;
+  if (!manifestStats.isFile() || manifestStats.isSymbolicLink()) {
+    throw new WindowsTreeError(`link manifest ${manifestPath} is not a regular file`);
+  }
+  const raw = await readFile(manifestPath, "utf8");
   const parsed = JSON.parse(raw) as {
     root?: unknown;
     links?: { originalPath?: unknown; heldPath?: unknown }[];
   };
   if (parsed.root !== root || !Array.isArray(parsed.links)) {
     throw new WindowsTreeError(`link manifest in ${holdingDirectory} does not match ${root}`);
-  }
-  const holdingKind = await readWindowsReparseKind(holdingDirectory).catch(
-    (): WindowsReparseKind => ({ kind: "unknown", reason: "holding directory unreadable" }),
-  );
-  if (holdingKind.kind !== "none") {
-    throw new WindowsTreeError(
-      `link holding directory ${holdingDirectory} is not a real directory`,
-    );
   }
   return parsed.links.map((link) => {
     if (typeof link.originalPath !== "string" || typeof link.heldPath !== "string") {
