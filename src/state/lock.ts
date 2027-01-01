@@ -107,6 +107,29 @@ async function acquireRecoveryMutex(locksDirectory: string): Promise<RecoveryMut
   await mkdir(locksDirectory, { recursive: true, mode: 0o700 });
   const path = join(locksDirectory, "apply.recovery.lock");
   const holdCommand = 'printf "agentrinse-recovery-lock\\n"; cat >/dev/null';
+  if (process.platform === "win32") {
+    // An exclusive share-mode-zero handle is released by the kernel if this process exits.
+    const { openWindowsExclusiveFile } = await import("../core/windows-native.js");
+    const opened = await openWindowsExclusiveFile(path);
+    if ("busy" in opened) {
+      throw new LockRecoveryError("apply lock recovery is already in progress");
+    }
+    if ("error" in opened) {
+      throw new LockRecoveryError(`could not acquire recovery mutex: ${opened.error.message}`);
+    }
+    let releasedWindows = false;
+    return {
+      assertHeld() {
+        if (releasedWindows) {
+          throw new LockRecoveryError("apply lock recovery mutex was lost");
+        }
+      },
+      async release() {
+        releasedWindows = true;
+        await opened.release();
+      },
+    };
+  }
   const command =
     process.platform === "darwin" ? "lockf" : process.platform === "linux" ? "flock" : undefined;
   if (command === undefined) {

@@ -156,7 +156,7 @@ export async function revalidateWorktreeQuarantine(
   dependencies: WorktreeRevalidationDependencies = {},
 ): Promise<WorktreeRevalidationResult> {
   const platform = dependencies.platform ?? process.platform;
-  if (!["darwin", "linux"].includes(platform)) {
+  if (!["darwin", "linux", "win32"].includes(platform)) {
     return stale(
       action,
       "WORKTREE_PLATFORM_UNSUPPORTED",

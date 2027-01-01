@@ -14,6 +14,7 @@ import { measurePath, type Measurement } from "./measure.js";
 import { findMountBoundaries, type MountBoundaryResult } from "./mount-boundaries.js";
 import { findProcessesUsingPath, type ProcessOwnershipResult } from "./process-ownership.js";
 import { isPathInside } from "./safety.js";
+import { sameCanonicalPath } from "./windows-paths.js";
 
 export type ArtifactRevalidationResult =
   | { status: "valid"; measurement: Measurement }
@@ -124,11 +125,11 @@ export async function revalidateArtifactRemove(
       realpath(cwd),
     ]);
     if (
-      homeReal !== resolve(home) ||
-      projectReal !== projectRoot ||
-      targetReal !== targetPath ||
+      !sameCanonicalPath(homeReal, resolve(home)) ||
+      !sameCanonicalPath(projectReal, projectRoot) ||
+      !sameCanonicalPath(targetReal, targetPath) ||
       !isPathInside(homeReal, projectReal) ||
-      targetReal !== resolve(join(projectReal, action.target.name))
+      !sameCanonicalPath(targetReal, resolve(join(projectReal, action.target.name)))
     ) {
       return stale(
         action,

@@ -1,0 +1,56 @@
+import { win32 } from "node:path";
+
+// Windows paths compare case-insensitively and accept either separator. These
+// helpers always use win32 semantics so tests can simulate Windows elsewhere.
+
+function stripExtendedPrefix(path: string): string {
+  if (/^\\\\\?\\UNC\\/iu.test(path)) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
+}
+
+/** Normalizes a Windows path for comparison: extended prefix removed, separators unified, case folded. */
+export function windowsPathKey(path: string): string {
+  const normalized = win32.normalize(stripExtendedPrefix(path).replaceAll("/", "\\"));
+  const root = win32.parse(normalized).root;
+  const trimmed = normalized.length > root.length ? normalized.replace(/\\+$/u, "") : normalized;
+  return trimmed.toUpperCase();
+}
+
+export function sameWindowsPath(left: string, right: string): boolean {
+  return windowsPathKey(left) === windowsPathKey(right);
+}
+
+/** True when candidate is root or lies below it, comparing Windows paths case-insensitively. */
+export function isWindowsPathInside(root: string, candidate: string): boolean {
+  const rootKey = windowsPathKey(root);
+  const candidateKey = windowsPathKey(candidate);
+  if (candidateKey === rootKey) return true;
+  const prefix = rootKey.endsWith("\\") ? rootKey : `${rootKey}\\`;
+  return candidateKey.startsWith(prefix);
+}
+
+/** True for drive-letter paths such as D:\\projects and UNC paths; rejects drive-relative and rooted-relative paths. */
+export function isFullyQualifiedWindowsPath(path: string): boolean {
+  const stripped = stripExtendedPrefix(path);
+  return /^[a-zA-Z]:[\\/]/u.test(stripped) || /^\\\\[^\\/]+[\\/][^\\/]+/u.test(stripped);
+}
+
+export function windowsDriveRoot(path: string): string | undefined {
+  const stripped = stripExtendedPrefix(win32.resolve(path));
+  const root = win32.parse(stripped).root;
+  return root === "" ? undefined : root;
+}
+
+/**
+ * Compares a path with its resolved form. Windows resolves drive-letter case and
+ * separator spelling, so only a real alias (junction, symlink, or mount point)
+ * should count as a difference there.
+ */
+export function sameCanonicalPath(
+  resolved: string,
+  original: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  return platform === "win32" ? sameWindowsPath(resolved, original) : resolved === original;
+}

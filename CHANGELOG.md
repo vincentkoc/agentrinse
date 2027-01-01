@@ -8,6 +8,8 @@ The project follows semantic versioning after its first supported release.
 
 ### Added
 
+- Add native Windows phase 1 cleanup for explicitly configured rebuildable artifacts and idle linked Git worktrees, with no-replace isolation moves, Restart Manager ownership proof, process start identity, crash-safe stale-lock recovery, and quarantine, undo, and purge. Junctions, symlinks, and mount points are never followed, and volume mount points on any drive block cleanup.
+
 - Report the total logical bytes and second-largest omitted marked pack in `git-inventory --promisor-index`, without reading another index or pack body.
 
 - Report per-registration GWT directory binding comparisons and counts in `git-inventory`, distinguishing device-only differences from other mismatches or unknown evidence without changing native closeout decisions.

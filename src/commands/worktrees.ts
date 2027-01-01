@@ -42,6 +42,7 @@ import {
 } from "../rules/git/inventory-lifecycle.js";
 
 import { lastRetentionText, type LastRetention } from "./worktree-lifecycle.js";
+import { sameCanonicalPath } from "../core/windows-paths.js";
 
 const DISCOVERY_LIMIT = 50_000;
 const TIME_BUDGET_MS = 180_000;
@@ -185,7 +186,9 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       if (
         current &&
         sameDirectoryBinding(stats, current) &&
-        (await realpath(item.path).catch(() => undefined)) === item.path
+        (await realpath(item.path)
+          .then((real) => sameCanonicalPath(real, item.path))
+          .catch(() => false))
       ) {
         Object.assign(
           item,
@@ -229,7 +232,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
   }
 
   async function readRepository(path: string, explicit = false) {
-    if ((await realpath(path)) !== path) throw new Error("aliased checkout");
+    if (!sameCanonicalPath(await realpath(path), path)) throw new Error("aliased checkout");
     const top = (await git(path, ["rev-parse", "--show-toplevel"], deadline)).replace(
       /\r?\n$/u,
       "",
@@ -414,7 +417,8 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       deadline.throwIfAborted();
       const stats = await lstat(path, { bigint: true });
       deadline.throwIfAborted();
-      if (!stats.isDirectory() || (await realpath(path)) !== path) throw new Error("unsafe root");
+      if (!stats.isDirectory() || !sameCanonicalPath(await realpath(path), path))
+        throw new Error("unsafe root");
       if (group && !sameDirectoryBinding(group, stats)) throw new Error("group replaced");
       try {
         deadline.throwIfAborted();
@@ -456,7 +460,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
         !deadline.aborted &&
         !(projectMounts && coveringMount(path, projectMounts)?.access !== "local") &&
         !withheldContainers.some((root) => path === root || path.startsWith(root + sep)) &&
-        (await realpath(dirname(path))) === dirname(path)
+        sameCanonicalPath(await realpath(dirname(path)), dirname(path))
       ) {
         deadline.throwIfAborted();
         const stats = await lstat(path);
@@ -483,7 +487,7 @@ export async function inventoryWorktrees(options: Options, dependencies: Depende
       try {
         const stats = await lstat(parent);
         deadline.throwIfAborted();
-        if (!stats.isDirectory() || (await realpath(parent)) !== parent) {
+        if (!stats.isDirectory() || !sameCanonicalPath(await realpath(parent), parent)) {
           entry(path, "unresolved");
           continue;
         }

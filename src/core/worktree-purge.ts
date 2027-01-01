@@ -93,11 +93,37 @@ async function removeIsolatedWorktree(
   await verifyBinding?.();
   await assertNoStashProtection(entry, dependencies);
   options.assertAuthorized?.();
-  // The default runner also checks after its asynchronous Git filter probe.
-  await dependencies.runGit(
-    ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
-    options.assertAuthorized,
-  );
+  // On Windows, move junctions, directory symlinks, and mount points out of the
+  // tree first so Git never descends through them. They are links only; their
+  // targets stay untouched. A failed removal puts them back before rollback.
+  const windows = process.platform === "win32";
+  const reparse = windows ? await import("./windows-reparse.js") : undefined;
+  const detached =
+    reparse === undefined ? [] : await reparse.detachWindowsReparsePoints(isolationPath);
+  try {
+    // The default runner also checks after its asynchronous Git filter probe.
+    await dependencies.runGit(
+      ["--git-dir", entry.target.repositoryCommonDir, "worktree", "remove", isolationPath],
+      options.assertAuthorized,
+    );
+  } catch (error) {
+    if (reparse !== undefined && detached.length > 0) {
+      try {
+        await reparse.restoreWindowsReparsePoints(detached);
+      } catch (restoreError) {
+        throw new WorktreeRecoveryError(
+          "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+          `Git removal failed and detached reparse points could not be restored; inspect ${detached[0]!.holdingDirectory}`,
+          entry,
+          { cause: restoreError },
+        );
+      }
+    }
+    throw error;
+  }
+  if (reparse !== undefined && detached.length > 0) {
+    await reparse.discardWindowsReparsePoints(detached);
+  }
 }
 
 async function rollbackPurgeIsolation(

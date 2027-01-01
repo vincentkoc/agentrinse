@@ -18,7 +18,7 @@ agentrinse worktrees --measure
 agentrinse clean --profile closeout --max-risk recoverable
 ```
 
-[Node.js 22.12+ · macOS · Linux · WSL · Windows (audit only)](https://github.com/vincentkoc/agentrinse/blob/main/docs/platforms.md)
+[Node.js 22.12+ · macOS · Linux · WSL · Windows (phase 1 cleanup)](https://github.com/vincentkoc/agentrinse/blob/main/docs/platforms.md)
 
 ## agent integrations
 

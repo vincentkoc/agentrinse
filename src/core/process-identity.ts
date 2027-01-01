@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 
 import { errorCode } from "./error-code.js";
+import { readWindowsProcessStart } from "./windows-native.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -121,6 +122,23 @@ export async function inspectProcessIdentity(
   }
   if (platform === "darwin") {
     return inspectMacProcess(pid, dependencies);
+  }
+
+  if (platform === "win32") {
+    try {
+      const start = await readWindowsProcessStart(pid);
+      if (start.status === "alive") {
+        return { status: "alive", identity: `win32-process-start:${start.created}` };
+      }
+      return start;
+    } catch (error) {
+      return {
+        status: "unknown",
+        reason: `could not inspect Windows process start identity for PID ${pid}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
   }
 
   const status = probePid(pid);

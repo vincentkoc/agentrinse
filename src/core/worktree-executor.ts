@@ -379,7 +379,7 @@ export async function executeWorktreeQuarantine(
   const processProbe = dependencies.processProbe ?? findProcessesUsingPath;
   const mountProbe = dependencies.mountProbe ?? findMountBoundaries;
   const clock = dependencies.clock ?? (() => new Date());
-  if (!["darwin", "linux"].includes(platform)) {
+  if (!["darwin", "linux", "win32"].includes(platform)) {
     throw new WorktreeExecutionError(
       `worktree quarantine mutation is unsupported on ${platform}`,
       "failed",

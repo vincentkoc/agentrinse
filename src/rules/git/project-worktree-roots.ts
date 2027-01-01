@@ -2,6 +2,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { isPathInside } from "../../core/safety.js";
 import { mountIndex, type StorageMount } from "../../core/storage-mounts.js";
+import { sameCanonicalPath } from "../../core/windows-paths.js";
 
 export const projectWorktreeContainers = [[".worktrees"], [".claude", "worktrees"]] as const;
 
@@ -22,7 +23,11 @@ export async function projectWorktreeRoots(
         current = join(current, part);
         if (mountPaths.has(current)) throw new Error("mounted path");
         const stats = await lstat(current);
-        if (!stats.isDirectory() || stats.dev !== device || (await realpath(current)) !== current)
+        if (
+          !stats.isDirectory() ||
+          stats.dev !== device ||
+          !sameCanonicalPath(await realpath(current), current)
+        )
           throw new Error("unsafe project worktree container");
       }
       // The existing checkout scanner and byte counter cannot identify same-device bind mounts.

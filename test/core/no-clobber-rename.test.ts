@@ -148,7 +148,6 @@ describe("exchangePaths", () => {
 
 describe("unsupported platforms", () => {
   it.each([
-    ["renameNoReplace", () => renameNoReplace("/a", "/b", "win32"), "atomic no-replace rename"],
     ["exchangePaths", () => exchangePaths("/a", "/b", "win32"), "atomic path exchange"],
     [
       "renameAtNoReplace",
@@ -162,4 +161,15 @@ describe("unsupported platforms", () => {
     });
     await expect(call()).rejects.toMatchObject({ code: "ENOTSUP" });
   });
+});
+
+describe("Windows no-replace rename off Windows", () => {
+  it.skipIf(process.platform === "win32")(
+    "fails closed when Win32 APIs are unavailable",
+    async () => {
+      await expect(renameNoReplace("/a", "/b", "win32")).rejects.toMatchObject({
+        code: "ENOTSUP",
+      });
+    },
+  );
 });

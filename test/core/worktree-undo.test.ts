@@ -939,7 +939,7 @@ describe("worktree quarantine undo", () => {
     expect(persisted.status).toBe("quarantined");
   });
 
-  it("blocks recovery mutation on native Windows", async () => {
+  it("blocks recovery mutation on unsupported platforms", async () => {
     const fixture = await gitFixture();
     const quarantineDirectory = join(fixture.home, "state", "quarantine");
     const result = await executeWorktreeQuarantine(fixture.action, {
@@ -955,7 +955,7 @@ describe("worktree quarantine undo", () => {
         manifestPath: result.manifestPath,
         quarantineDirectory,
         dependencies: {
-          platform: "win32",
+          platform: "freebsd",
           runGit: fixture.runGit,
         },
       }),

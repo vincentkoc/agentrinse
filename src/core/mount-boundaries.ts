@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { isPathInside } from "./safety.js";
+import { findWindowsMountBoundaries } from "./windows-mounts.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -71,6 +72,8 @@ export async function findMountBoundaries(
         };
       }
       mountPaths = darwinMountPaths(result.stdout);
+    } else if (platform === "win32") {
+      return await findWindowsMountBoundaries(physicalTarget);
     } else {
       return {
         status: "unknown",
