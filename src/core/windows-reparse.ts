@@ -372,7 +372,16 @@ export async function recoverDetachedWindowsReparsePoints(
     if (kind.kind !== "none" || !stats.isDirectory()) {
       throw new WindowsTreeError(`link holding path ${holdingDirectory} is not a real directory`);
     }
-    if ((await readdir(holdingDirectory)).length === 0) await rmdir(holdingDirectory);
+    const names = await readdir(holdingDirectory);
+    // A crash during the first atomic manifest write can leave only its temp file,
+    // before any link moved. Reclaim only that verified temporary file.
+    const onlyTemporaryManifest =
+      names.length > 0 && names.every((name) => /^manifest\.json\.\d+\.tmp$/u.test(name));
+    if (names.length === 0 || onlyTemporaryManifest) {
+      const { rm } = await import("node:fs/promises");
+      for (const name of names) await rm(join(holdingDirectory, name), { force: true });
+      await rmdir(holdingDirectory);
+    }
     return;
   }
   const deps = resolved(dependencies);

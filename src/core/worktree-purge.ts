@@ -103,9 +103,9 @@ async function removeIsolatedWorktree(
     reparse === undefined
       ? []
       : await reparse.detachWindowsReparsePoints(isolationPath, {
-          // Tracked symlinks stay in place so Git's clean-worktree check does not
-          // see the purge's own moves as deletions. Git removes tracked symlinks
-          // as links.
+          // Only ignored, untracked links are moved aside. Tracked symlinks stay so
+          // Git's clean-worktree check does not see deletions, and visible
+          // untracked links stay so Git still refuses to remove the worktree.
           keepInPlace: async (path) => {
             const relativePath = relative(isolationPath, path).split(sep).join("/");
             const listed = await dependencies.runGit([
@@ -116,7 +116,20 @@ async function removeIsolatedWorktree(
               "--",
               relativePath,
             ]);
-            return listed.split("\0").includes(relativePath);
+            if (listed.split("\0").includes(relativePath)) return true;
+            try {
+              await dependencies.runGit([
+                "-C",
+                isolationPath,
+                "check-ignore",
+                "-q",
+                "--",
+                relativePath,
+              ]);
+              return false;
+            } catch {
+              return true;
+            }
           },
         });
   try {

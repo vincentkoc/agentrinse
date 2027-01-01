@@ -351,7 +351,7 @@ export async function pinWindowsDirectory(path: string): Promise<WindowsDirector
   }
   const handle = api.createFile(
     toExtendedWindowsPath(path),
-    0x0000_0080, // FILE_READ_ATTRIBUTES
+    GENERIC_READ,
     FILE_SHARE_READ | FILE_SHARE_WRITE,
     null,
     OPEN_EXISTING,
@@ -395,7 +395,7 @@ export async function probeWindowsDirectoryDeleteAccess(
   const api = await native();
   const handle = api.createFile(
     toExtendedWindowsPath(path),
-    0x0000_0080, // FILE_READ_ATTRIBUTES
+    GENERIC_READ,
     0, // no sharing: any other open handle, including one that shares delete, conflicts
     null,
     OPEN_EXISTING,
