@@ -139,6 +139,7 @@ export async function inspectWindowsProcessOwnership(
       pids = holders.pids;
     }
     pids = [...new Set(pids)].sort((left, right) => left - right);
+    if (expired()) return unknown("ownership scan of " + resolvedTarget + " timed out");
     if (pids.length === 0) return { status: "idle", matches: [] };
     return {
       status: "busy",

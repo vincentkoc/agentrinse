@@ -85,7 +85,37 @@ async function removeWindowsWorktreeRegistration(
     const { sameWindowsPath } = await import("./windows-paths.js");
     if (sameWindowsPath(worktreePath, isolationPath)) matches.push(join(adminRoot, name));
   }
-  if (matches.length === 0) return;
+  if (matches.length === 0) {
+    // The gitdir file may already be gone from an interrupted registration removal.
+    // The marker records which administrative directory this purge verified.
+    const marker = await readFile(ISOLATION_MARKER(isolationPath), "utf8").catch(() => undefined);
+    const recorded = marker?.split("\n")[1];
+    if (marker?.split("\n")[0] !== entry.entryId || recorded === undefined || recorded === "")
+      return;
+    if (basename(recorded) !== recorded || recorded === "." || recorded === "..") {
+      throw new WorktreeRecoveryError(
+        "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+        "purge marker names an invalid worktree registration",
+        entry,
+      );
+    }
+    const admin = join(adminRoot, recorded);
+    const stats = await lstat(admin).catch((error: unknown) => {
+      if (missing(error)) return undefined;
+      throw error;
+    });
+    if (stats === undefined) return;
+    if (!stats.isDirectory() || stats.isSymbolicLink()) {
+      throw new WorktreeRecoveryError(
+        "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
+        "worktree registration path is not a real directory",
+        entry,
+      );
+    }
+    const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
+    await removeWindowsTreeNoFollow(admin);
+    return;
+  }
   if (matches.length !== 1) {
     throw new WorktreeRecoveryError(
       "QUARANTINE_PURGE_TRANSITION_AMBIGUOUS",
@@ -110,6 +140,13 @@ async function removeWindowsWorktreeRegistration(
       entry,
     );
   }
+  // Record the verified registration before deleting it, so a retry can finish
+  // even if the gitdir file is already gone.
+  const markerPath = ISOLATION_MARKER(isolationPath);
+  const { writeFile, rename } = await import("node:fs/promises");
+  const temporaryMarker = markerPath + "." + process.pid + ".tmp";
+  await writeFile(temporaryMarker, entry.entryId + "\n" + basename(admin) + "\n", "utf8");
+  await rename(temporaryMarker, markerPath);
   const { removeWindowsTreeNoFollow } = await import("./windows-reparse.js");
   await removeWindowsTreeNoFollow(admin);
   await rm(admin, { recursive: false, force: true }).catch(() => undefined);
@@ -212,7 +249,7 @@ async function removeIsolatedWorktree(
       if (
         !marker.isFile() ||
         marker.isSymbolicLink() ||
-        (await readFile(markerPath, "utf8")) !== entry.entryId + "\n"
+        (await readFile(markerPath, "utf8")).split("\n")[0] !== entry.entryId
       ) {
         await refuse("purge deletion marker does not belong to this quarantine entry");
       }

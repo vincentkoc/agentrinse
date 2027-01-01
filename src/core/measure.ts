@@ -111,10 +111,22 @@ export async function measurePath(
       continue;
     }
 
-    const stats = await inspect(path);
-    // Node reports junctions and directory symlinks as links on Windows, but a
-    // reparse point it reports as a plain directory must still never be followed.
+    // Classify reparse points before lstat: on Windows, lstat can retry a volume
+    // mount point as a following stat and report the mounted volume instead.
     const reparse = readReparse === undefined ? undefined : await readReparse(path);
+    let stats: Stats;
+    if (reparse?.kind === "name-surrogate") {
+      const linkStats = await lstat(path).catch(() => undefined);
+      if (linkStats === undefined) {
+        // The mount point itself is unreadable; count the link and never its target.
+        result.entries += 1;
+        result.symlinksSkipped += 1;
+        continue;
+      }
+      stats = linkStats;
+    } else {
+      stats = await inspect(path);
+    }
     const linkLike =
       stats.isSymbolicLink() ||
       reparse?.kind === "name-surrogate" ||
