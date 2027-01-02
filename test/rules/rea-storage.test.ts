@@ -52,3 +52,34 @@ it("keeps missing or symlinked REA state opaque", async () => {
     coverage: "linked",
   });
 });
+
+it.each([
+  ["darwin", "rea.process-helper", "Library/Caches/rea/process-helper"],
+  ["linux", "rea.hopper-releases", ".cache/rea/hopper-releases"],
+  ["darwin", "rea.build-computer-macos", "Library/Caches/rea/build-computer"],
+  ["linux", "rea.build-computer-linux", ".cache/rea/build-computer"],
+] as const)(
+  "counts metadata only for the selected %s cache rule %s",
+  async (platform, rule, relative) => {
+    const root = await realpath(createFixtureDirectory(join(tmpdir(), "agentrinse-rea-cache-")));
+    const home = join(root, "home");
+    const path = join(home, relative);
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, "cache-file"), "example");
+    const deps = {
+      platform,
+      readMounts: async () => parseStorageMounts("linux", "1 0 8:1 / / rw - ext4 /dev/example rw"),
+    };
+    const options = { home, rule: [rule] };
+    const stat = await inventoryStorage(options, deps);
+    expect(stat.data.areas[0]).toMatchObject({ scope: "retained", coverage: "stat-only" });
+    const measured = await inventoryStorage({ ...options, measure: true }, deps);
+    expect(measured.data.areas[0]).toMatchObject({
+      path,
+      scope: "retained",
+      coverage: "tree-complete",
+      measurement: { fileBytes: { files: 1, logicalBytes: "7" } },
+    });
+    expect(measured.data.reclaimableBytes).toBeNull();
+  },
+);
